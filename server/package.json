@@ -1,0 +1,19 @@
+{
+  "name": "jarvis-server",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Always-on Jarvis server: keeps keys safe, streams fast replies, multi-AI router, phone line.",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
+    "express": "^5.3.0",
+    "twilio": "^5.13.1"
+  }
+}

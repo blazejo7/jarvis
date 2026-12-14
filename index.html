@@ -149,7 +149,9 @@ form{flex:1;display:flex}
   <h2>BRAIN SETTINGS</h2>
   <p style="margin:0 0 10px;font-size:15px;opacity:.85">Jarvis works without this. Add a Claude API key to give it a real brain: open conversation, and it decides by itself when to search, map or spin the globe. The key stays in this browser only.</p>
   <label style="display:block;font-size:14px">Your name<input id="cname" style="width:100%;height:44px;margin:4px 0 10px;background:rgba(2,14,24,.8);border:1px solid rgba(79,216,255,.4);padding:0 10px;font-size:16px"></label>
-  <label style="display:block;font-size:14px">Claude API key<input id="ckey" type="password" placeholder="sk-ant-..." style="width:100%;height:44px;margin:4px 0 10px;background:rgba(2,14,24,.8);border:1px solid rgba(79,216,255,.4);padding:0 10px;font-size:16px"></label>
+  <p id="srv" style="margin:0 0 10px;font-size:14px;color:var(--c2)"></p>
+  <label style="display:block;font-size:14px">Server token (when running on your Jarvis server)<input id="ctok" type="password" style="width:100%;height:44px;margin:4px 0 10px;background:rgba(2,14,24,.8);border:1px solid rgba(79,216,255,.4);padding:0 10px;font-size:16px"></label>
+  <label style="display:block;font-size:14px">Claude API key (no server)<input id="ckey" type="password" placeholder="sk-ant-..." style="width:100%;height:44px;margin:4px 0 10px;background:rgba(2,14,24,.8);border:1px solid rgba(79,216,255,.4);padding:0 10px;font-size:16px"></label>
   <div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" id="ccancel" class="cbtn">CANCEL</button><button class="cbtn">SAVE</button></div>
  </form>
 </div>
@@ -289,7 +291,7 @@ function nextQ(){const t=q.shift();if(!t){qBusy=false;mode='idle';setStatus(wake
  if(muted||!('speechSynthesis' in window)){nextQ();return}
  const u=new SpeechSynthesisUtterance(t);if(voice)u.voice=voice;u.rate=1.05;u.pitch=.92;u.onstart=()=>{mode='speak';setStatus('SPEAKING');pauseRec()};u.onend=u.onerror=()=>nextQ();speechSynthesis.speak(u)}
 const fillers=['On it.','One moment.','Right away.','Let me check.','Working on it.','Give me a second.','Looking into it now.'];
-function filler(){const f=fillers[Math.random()*fillers.length|0]+(Math.random()<.4?' '+userName.replace(/^./,c=>c.toUpperCase())+'.':'');speechSynthesis.cancel();q.length=0;queueSpeak(f);return f}
+function filler(){let f=fillers[Math.random()*fillers.length|0];if(Math.random()<.4)f=f.replace(/\.$/,', '+userName+'.');speechSynthesis.cancel();q.length=0;queueSpeak(f);return f}
 function setStatus(s){if(s)$('#status').textContent=s}
 
 /* ---------- holo window manager: panels tile, the orb docks in the corner ---------- */
