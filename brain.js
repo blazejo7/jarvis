@@ -35,12 +35,28 @@ async function askServer(text) {
       const line = buf.slice(0, i).replace(/^data: /, ''); buf = buf.slice(i + 2);
       let ev; try { ev = JSON.parse(line) } catch { continue }
       if (ev.type === 'say') { J.queueSpeak(ev.text); said += ev.text + ' ' }
+      else if (ev.type === 'show' && ev.tool === 'approval') showApproval(ev.input)
       else if (ev.type === 'show') { runTool(SERVER_TOOL_MAP[ev.tool] || ev.tool, ev.input) }
     }
   }
   if (said.trim()) J.log('j', said.trim());
 }
 const SERVER_TOOL_MAP = {};
+
+// Approval card for actions with side effects (send email, deploy, change data...).
+// Tapping Approve is the same as saying "yes"; the server runs the action only then.
+function showApproval({ id, say }) {
+  document.querySelector('#approval')?.remove();
+  const d = document.createElement('div');
+  d.id = 'approval';
+  d.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;max-width:min(560px,92vw);padding:14px 16px;background:rgba(2,14,24,.92);border:1px solid rgba(79,216,255,.6);border-radius:12px;color:#cfefff;font-size:15px;box-shadow:0 0 30px rgba(79,216,255,.25)';
+  const p = document.createElement('div'); p.textContent = say.replace(/ Say yes to confirm\.$/, ''); p.style.marginBottom = '10px';
+  const btn = (label, approve) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'margin-right:8px;padding:8px 16px;border-radius:8px;border:1px solid rgba(79,216,255,.6);background:' + (approve ? 'rgba(79,216,255,.25)' : 'transparent') + ';color:inherit;font-size:15px;cursor:pointer';
+    b.onclick = async () => { d.remove(); try { const r = await (await fetch('api/approvals/' + id, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + getTok() }, body: JSON.stringify({ approve }) })).json(); window.J.say(r.done ? 'Done.' : r.cancelled ? 'Cancelled.' : 'That did not work: ' + (r.error || 'unknown error')) } catch { window.J.say('I could not reach the server.') } };
+    return b };
+  d.append(p, btn('Approve', true), btn('Cancel', false));
+  document.body.append(d);
+}
 
 let client = null;
 function connect() {

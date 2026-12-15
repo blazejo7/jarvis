@@ -4,6 +4,9 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { remember, forget, facts, logEvent } from './memory.js';
 import { available, council } from './providers.js';
+import { toolSchemas, runRegistered, hasTool } from './tools.js';
+import { answerPending } from './approvals.js';
+import { integrationsPrompt } from './integrations/index.js';
 
 const client = new Anthropic(); // reads ANTHROPIC_API_KEY
 export const MODEL = process.env.VOICE_MODEL || 'claude-haiku-5-5';
@@ -38,7 +41,8 @@ Your words are spoken aloud: one to three short sentences, no markdown, no lists
 When the user asks to see or open something and you have a display tool for it, call it, then add a short remark instead of repeating what the panel shows.
 Save lasting personal facts with remember when the user shares them.
 Connected AIs: ${available().join(', ') || 'none'}.
-Not available yet: email, calendar, bookings such as taxis, smart home. Say so briefly; never claim you did something you did not do.
+${integrationsPrompt()}
+Not available yet: bookings such as taxis, smart home, WhatsApp, photos. Say so briefly; never claim you did something you did not do.
 ${f.length ? 'What you know about the user:\n- ' + f.join('\n- ') : ''}`;
 }
 
@@ -52,7 +56,8 @@ function trim(h) {
   while (h.length && (h[0].role !== 'user' || typeof h[0].content !== 'string')) h.shift();
 }
 
-async function runServerTool(name, input) {
+async function runServerTool(name, input, ctx) {
+  if (hasTool(name)) return runRegistered(name, input, ctx);
   if (name === 'remember') return { saved: true, total: remember(input.fact) };
   if (name === 'forget') return { removed: forget(input.match) };
   if (name === 'ask_other_ais') return council(input.question);
@@ -65,11 +70,16 @@ async function runServerTool(name, input) {
  */
 export async function converse({ sessionId, text, channel = 'web', name, onSentence = () => {}, onDisplay = () => {} }) {
   const h = historyFor(sessionId);
+  // A pending action (send, delete, deploy...) is approved or cancelled by the user's own words, in code, never by the model.
+  const ap = await answerPending(sessionId, text);
+  if (ap) text += ap.done ? `\n[Jarvis system: the user approved "${ap.summary}". It is done. Result: ${JSON.stringify(ap.result).slice(0, 1500)}]`
+    : ap.error ? `\n[Jarvis system: the user approved "${ap.summary}" but it failed: ${ap.error}]`
+    : `\n[Jarvis system: "${ap.summary}" was ${ap.cancelled ? 'cancelled by the user' : 'dropped because the user did not say yes'}. Nothing was done.]`;
   h.push({ role: 'user', content: text });
   logEvent(channel, 'user: ' + text);
-  const tools = channel === 'web' ? [...DISPLAY_TOOLS, ...SERVER_TOOLS] : SERVER_TOOLS;
+  const tools = [...(channel === 'web' ? DISPLAY_TOOLS : []), ...SERVER_TOOLS, ...toolSchemas()];
   let spoken = '';
-  for (let step = 0; step < 6; step++) {
+  for (let step = 0; step < 10; step++) {
     let buf = '';
     const flush = all => {
       const m = all ? [buf, buf] : buf.match(/^([\s\S]*?[.!?])(\s|$)/);
@@ -94,10 +104,13 @@ export async function converse({ sessionId, text, channel = 'web', name, onSente
     const results = await Promise.all(calls.map(async c => {
       let out;
       if (DISPLAY_TOOLS.some(t => t.name === c.name)) { onDisplay(c.name, c.input); out = { shown: true } }
-      else { try { out = await runServerTool(c.name, c.input) } catch (e) { out = { error: String(e.message || e) } } }
+      else { try { out = await runServerTool(c.name, c.input, { sessionId, channel }) } catch (e) { out = { error: String(e.message || e) } } }
       return { type: 'tool_result', tool_use_id: c.id, content: JSON.stringify(out) };
     }));
     h.push({ role: 'user', content: results });
+    // An action waiting for approval: speak the code-written read-back verbatim and stop here.
+    const ask = results.map(r => JSON.parse(r.content)).find(o => o?.pending && o.say);
+    if (ask) { onSentence(ask.say); spoken += ask.say; h.push({ role: 'assistant', content: ask.say }); onDisplay('approval', { id: ask.id, say: ask.say }); break }
   }
   trim(h);
   logEvent(channel, 'jarvis: ' + spoken.trim());
