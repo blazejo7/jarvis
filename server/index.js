@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { converse, MODEL } from './brain.js';
 import { facts, forget, recent } from './memory.js';
 import { available } from './providers.js';
-import { mountPhone, phoneReady, callMe, scheduleBriefing } from './phone.js';
+import { mountPhone, phoneReady, callMe, scheduleBriefing, wireNumber } from './phone.js';
 
 const app = express();
 app.set('trust proxy', true);
@@ -66,5 +66,6 @@ if (process.env.NODE_ENV !== 'test') {
     if (!TOKEN) console.warn('JARVIS_TOKEN is not set: the web app cannot use the server brain until it is.');
   });
   scheduleBriefing();
+  wireNumber();
 }
 export default app;

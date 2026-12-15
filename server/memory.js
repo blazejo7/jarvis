@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const FILE = process.env.MEMORY_FILE || path.join(process.env.DATA_DIR || './data', 'memory.json');
+const FILE = process.env.MEMORY_FILE || path.join(process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || './data', 'memory.json');
 const empty = () => ({ facts: [], log: [] });
 let mem = empty();
 try { mem = { ...empty(), ...JSON.parse(fs.readFileSync(FILE, 'utf8')) } } catch {}

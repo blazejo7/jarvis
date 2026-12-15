@@ -10,7 +10,7 @@ const FILLERS = ['One moment.', 'Right away.', 'Let me check.', 'On it.', 'Give 
 const pending = new Map(); // CallSid -> Promise<reply>
 
 export const phoneReady = () => !!(env('TWILIO_ACCOUNT_SID') && env('TWILIO_AUTH_TOKEN') && env('TWILIO_PHONE_NUMBER'));
-const base = () => env('PUBLIC_URL').replace(/\/$/, '');
+const base = () => (env('PUBLIC_URL') || (env('RAILWAY_PUBLIC_DOMAIN') ? 'https://' + env('RAILWAY_PUBLIC_DOMAIN') : '')).replace(/\/$/, '');
 
 // Only accept requests Twilio really signed.
 export function verifyTwilio(req, res, next) {
@@ -85,4 +85,16 @@ export function scheduleBriefing() {
     try { await callMe(await compose('Give me a cheerful 30 second morning briefing: the date, a motivating line, and anything you remember I care about.')) }
     catch (e) { console.error('briefing failed', e.message) }
   }, 20000);
+}
+
+// On start, point Jarvis's number at this server so nobody has to paste webhook URLs.
+export async function wireNumber() {
+  if (!phoneReady() || !base()) return;
+  try {
+    const client = twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN'));
+    const [num] = await client.incomingPhoneNumbers.list({ phoneNumber: env('TWILIO_PHONE_NUMBER'), limit: 1 });
+    if (!num) return console.warn('Twilio number not found on this account:', env('TWILIO_PHONE_NUMBER'));
+    const voiceUrl = base() + '/voice/incoming';
+    if (num.voiceUrl !== voiceUrl) { await client.incomingPhoneNumbers(num.sid).update({ voiceUrl, voiceMethod: 'POST' }); console.log('Phone number wired to', voiceUrl) }
+  } catch (e) { console.error('Could not wire phone number:', e.message) }
 }

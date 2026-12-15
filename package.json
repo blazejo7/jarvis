@@ -1,0 +1,7 @@
+{
+  "name": "jarvis",
+  "private": true,
+  "description": "Hosts read this to run the Jarvis server in server/.",
+  "scripts": { "build": "cd server && npm ci --omit=dev", "start": "cd server && npm start" },
+  "engines": { "node": ">=20" }
+}
