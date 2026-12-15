@@ -7,6 +7,41 @@ const $ = s => document.querySelector(s);
 const KEY = 'jarvis.claudeKey';
 const getKey = () => { try { return localStorage.getItem(KEY) || '' } catch { return '' } };
 
+// Server mode: when Jarvis is served by its own server, keys live there, memory is shared
+// across devices, and the phone line works. Needs the JARVIS_TOKEN pasted in settings.
+const TOK = 'jarvis.serverToken';
+const getTok = () => { try { return localStorage.getItem(TOK) || '' } catch { return '' } };
+let server = null; // { ais, phone }
+async function probeServer() {
+  try { const r = await fetch('api/health', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (j.ok && j.brain) server = j } catch {}
+}
+probeServer();
+const sid = (() => { try { let v = localStorage.getItem('jarvis.sid'); if (!v) { v = Math.random().toString(36).slice(2); localStorage.setItem('jarvis.sid', v) } return v } catch { return 'web' } })();
+
+async function askServer(text) {
+  const J = window.J;
+  const filler = J.filler(); J.log('j', filler);
+  const r = await fetch('api/chat', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + getTok() }, body: JSON.stringify({ text, sessionId: sid, name: J.name() }) });
+  if (r.status === 401) return J.say('The server needs your Jarvis token. Add it in settings.');
+  if (!r.ok || !r.body) throw new Error('server HTTP ' + r.status);
+  const reader = r.body.getReader(), dec = new TextDecoder();
+  let buf = '', said = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n\n')) >= 0) {
+      const line = buf.slice(0, i).replace(/^data: /, ''); buf = buf.slice(i + 2);
+      let ev; try { ev = JSON.parse(line) } catch { continue }
+      if (ev.type === 'say') { J.queueSpeak(ev.text); said += ev.text + ' ' }
+      else if (ev.type === 'show') { runTool(SERVER_TOOL_MAP[ev.tool] || ev.tool, ev.input) }
+    }
+  }
+  if (said.trim()) J.log('j', said.trim());
+}
+const SERVER_TOOL_MAP = {};
+
 let client = null;
 function connect() {
   const k = getKey();
@@ -32,6 +67,8 @@ async function runTool(name, input) {
     else if (name === 'show_globe') await J.showGlobe(input.place || null);
     else if (name === 'show_weather') await J.weather(input.place);
     else if (name === 'close_display') J.closeHolo();
+    else if (name === 'make_slides') await J.slides(input.topic);
+    else if (name === 'open_browser') await J.openSite(input.target);
     return { ok: true };
   } catch (e) { return { ok: false, error: String(e.message || e) } }
 }
@@ -98,16 +135,17 @@ async function ask(text) {
   while (history.length && (history[0].role !== 'user' || typeof history[0].content !== 'string')) history.shift();
 }
 
-window.brain = { ready: () => !!client, ask: async t => { try { return await ask(t) } catch (e) { console.error(e); history.length = 0; return window.J.say('My brain link failed: ' + (e.status === 401 ? 'that API key was rejected.' : (e.message || 'unknown error'))) } } };
+window.brain = { ready: () => !!(server && getTok()) || !!client, ask: async t => { try { return server && getTok() ? await askServer(t) : await ask(t) } catch (e) { console.error(e); history.length = 0; return window.J.say('My brain link failed: ' + (e.status === 401 ? 'that API key was rejected.' : (e.message || 'unknown error'))) } } };
 
 // Settings dialog
 const cfg = $('#cfg');
-$('#gear').onclick = () => { $('#cname').value = window.J.name(); $('#ckey').value = getKey(); cfg.hidden = false; $('#cname').focus() };
+$('#gear').onclick = () => { $('#cname').value = window.J.name(); $('#ckey').value = getKey(); $('#ctok').value = getTok(); $('#srv').textContent = server ? `Server online: ${server.ais.join(', ')}${server.phone ? ', phone line ready' : ''}.` : 'No Jarvis server here (that is fine: built-in commands and the key below still work).'; cfg.hidden = false; $('#cname').focus() };
 $('#ccancel').onclick = () => cfg.hidden = true;
 $('#cfgf').onsubmit = e => {
   e.preventDefault();
   const n = $('#cname').value.trim(); if (n) window.J.setName(n);
   try { const k = $('#ckey').value.trim(); k ? localStorage.setItem(KEY, k) : localStorage.removeItem(KEY) } catch {}
+  try { const k = $('#ctok').value.trim(); k ? localStorage.setItem(TOK, k) : localStorage.removeItem(TOK) } catch {}
   connect(); cfg.hidden = true;
-  window.J.say(client ? 'Neural link established. I can think for myself now.' : 'Settings saved. Running on built-in commands.');
+  window.J.say(server && getTok() ? 'Linked to my server. Memory and the phone line are shared across your devices.' : client ? 'Neural link established. I can think for myself now.' : 'Settings saved. Running on built-in commands.');
 };

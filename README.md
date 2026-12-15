@@ -31,6 +31,16 @@ Panels tile automatically (up to 4) and the core orb docks into the corner while
 
 Open the gear icon and paste a Claude API key. Jarvis then holds real conversations and decides by itself which panels to open. Speed: it speaks a filler line instantly, uses the fast Claude Haiku 5.5 model, and speaks each sentence as it streams in. Whatever the brain did for a phrase is saved as a shortcut and replayed instantly (no AI call) next time. The key stays in that browser only; for anything beyond personal use it must move to a server (phase 2).
 
+## Jarvis server (phase 2, optional)
+
+The `server/` folder is an always-on server. It keeps API keys off your devices, shares memory across all of them, adds a multi-AI "council", and gives Jarvis a phone line. The web app works without it.
+
+- **Run it:** `cd server && npm install && cp .env.example .env`, fill in `.env`, then `npm start` and open http://localhost:8080. In the gear menu, paste the same `JARVIS_TOKEN`.
+- **Brain:** Claude Haiku 5.5 at low effort, streamed sentence by sentence, with an instant filler line. It remembers facts you tell it (`/api/memory`) on every device and on the phone.
+- **Multi-AI:** set `OPENAI_API_KEY`, `GEMINI_API_KEY` or `XAI_API_KEY` and say "ask all the AIs ...". It asks them in parallel and Claude merges the answers.
+- **Phone (Twilio):** point the number's "A call comes in" webhook to `PUBLIC_URL/voice/incoming`. Only `MY_PHONE_NUMBER` can talk to it. Jarvis fills silence with "one moment" while it thinks. `POST /api/call-me` (with the token) makes it call you, and `DAILY_BRIEFING_TIME=08:00` gives you a morning call.
+- **Deploy:** any Node 20+ host with a persistent disk for `data/` (Railway, Render, Fly or a small VPS). Set the env vars there, never in the repo.
+
 ## Roadmap
 
 1. **Mark I (this):** HUD, voice, chat, panels, free data skills, learning shortcuts, optional Claude brain.

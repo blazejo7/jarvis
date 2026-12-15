@@ -1,0 +1,88 @@
+// Jarvis's phone line (Twilio). You call its number and talk; it can call you.
+// No dead air: while the brain thinks, Jarvis says a filler line, then gives the answer.
+import twilio from 'twilio';
+import { converse, compose, endSession } from './brain.js';
+import { logEvent } from './memory.js';
+
+const env = k => process.env[k] || '';
+const VOICE = { voice: env('TWILIO_VOICE') || 'Polly.Brian', language: 'en-GB' };
+const FILLERS = ['One moment.', 'Right away.', 'Let me check.', 'On it.', 'Give me a second.'];
+const pending = new Map(); // CallSid -> Promise<reply>
+
+export const phoneReady = () => !!(env('TWILIO_ACCOUNT_SID') && env('TWILIO_AUTH_TOKEN') && env('TWILIO_PHONE_NUMBER'));
+const base = () => env('PUBLIC_URL').replace(/\/$/, '');
+
+// Only accept requests Twilio really signed.
+export function verifyTwilio(req, res, next) {
+  if (env('TWILIO_SKIP_VERIFY') === '1') return next(); // local testing only
+  const ok = twilio.validateRequest(env('TWILIO_AUTH_TOKEN'), req.get('x-twilio-signature') || '', base() + req.originalUrl, req.body || {});
+  return ok ? next() : res.status(403).send('bad signature');
+}
+
+const gather = (vr, prompt) => {
+  const g = vr.gather({ input: 'speech', action: '/voice/turn', method: 'POST', speechTimeout: 'auto', language: 'en-GB', actionOnEmptyResult: true });
+  if (prompt) g.say(VOICE, prompt);
+  return vr;
+};
+const send = (res, vr) => res.type('text/xml').send(vr.toString());
+const isOwner = from => !env('MY_PHONE_NUMBER') || from === env('MY_PHONE_NUMBER');
+
+export function mountPhone(app) {
+  app.post('/voice/incoming', verifyTwilio, (req, res) => {
+    const vr = new twilio.twiml.VoiceResponse();
+    if (!isOwner(req.body.From)) { vr.say(VOICE, 'This is a private line. Goodbye.'); vr.hangup(); return send(res, vr) }
+    logEvent('phone', 'incoming call');
+    const h = Number(new Date().toLocaleString('en-GB', { hour: 'numeric', hour12: false, timeZone: env('TZ') || 'Asia/Bangkok' }));
+    send(res, gather(vr, `${h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'}. Jarvis here. What can I do for you?`));
+  });
+
+  app.post('/voice/turn', verifyTwilio, (req, res) => {
+    const sid = req.body.CallSid, said = (req.body.SpeechResult || '').trim();
+    const vr = new twilio.twiml.VoiceResponse();
+    if (!said) return send(res, gather(vr, 'Are you still there?'));
+    if (/^(bye|goodbye|that'?s all|hang up|nothing)\b/i.test(said)) { vr.say(VOICE, 'Very good. Goodbye.'); vr.hangup(); endSession('call:' + sid); return send(res, vr) }
+    // Start thinking now, answer straight away with a filler so there is no silence.
+    pending.set(sid, converse({ sessionId: 'call:' + sid, text: said, channel: 'phone', name: env('MY_NAME') }).catch(() => 'Apologies, my systems hiccupped. Could you say that again?'));
+    vr.say(VOICE, FILLERS[Math.floor(Math.random() * FILLERS.length)]);
+    vr.redirect({ method: 'POST' }, '/voice/answer');
+    send(res, vr);
+  });
+
+  app.post('/voice/answer', verifyTwilio, async (req, res) => {
+    const sid = req.body.CallSid, vr = new twilio.twiml.VoiceResponse();
+    const p = pending.get(sid);
+    if (!p) return send(res, gather(vr, 'What else can I do?'));
+    const reply = await Promise.race([p, new Promise(r => setTimeout(() => r(null), 9000))]);
+    if (reply === null) { vr.say(VOICE, 'Still working on it.'); vr.redirect({ method: 'POST' }, '/voice/answer'); return send(res, vr) }
+    pending.delete(sid);
+    vr.say(VOICE, reply || 'Done.');
+    send(res, gather(vr));
+  });
+}
+
+// Jarvis calls you. Used by /api/call-me and the daily briefing.
+export async function callMe(message) {
+  if (!phoneReady() || !env('MY_PHONE_NUMBER') || !base()) throw new Error('phone not configured');
+  const vr = new twilio.twiml.VoiceResponse();
+  vr.say(VOICE, message);
+  gather(vr, 'Anything you need?');
+  const client = twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN'));
+  const call = await client.calls.create({ to: env('MY_PHONE_NUMBER'), from: env('TWILIO_PHONE_NUMBER'), twiml: vr.toString() });
+  logEvent('phone', 'outgoing call: ' + message);
+  return call.sid;
+}
+
+// Optional daily briefing call, e.g. DAILY_BRIEFING_TIME=08:00 (in TZ).
+export function scheduleBriefing() {
+  const at = env('DAILY_BRIEFING_TIME');
+  if (!at || !phoneReady()) return;
+  let lastDay = '';
+  setInterval(async () => {
+    const now = new Date().toLocaleString('en-GB', { timeZone: env('TZ') || 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', day: '2-digit', hour12: false });
+    const [day, hm] = now.split(', ');
+    if (hm !== at || day === lastDay) return;
+    lastDay = day;
+    try { await callMe(await compose('Give me a cheerful 30 second morning briefing: the date, a motivating line, and anything you remember I care about.')) }
+    catch (e) { console.error('briefing failed', e.message) }
+  }, 20000);
+}
