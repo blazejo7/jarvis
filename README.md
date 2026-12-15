@@ -200,3 +200,6 @@ Any other server: `MCP_SERVERS='[{"id":"name","url":"https://…/mcp","headers":
 | "Use Fable's voice" (george, fable, lewis, daniel, emma, isabella, alice, lily…) | Changes the neural voice |
 | Just talk over him | With the neural voice on, Silero VAD (MIT) hears you, Jarvis ducks, your words go to Whisper (`/api/stt`, needs `GROQ_API_KEY`), and unless it was his own echo he stops and does what you said. "Interrupt mode off" turns it off |
 | "Voice status" | Which voice is active and whether interrupting works |
+## Writes like you, not like a bot (Unslop)
+
+Every email Jarvis sends for you is cleaned of AI filler before you approve it ("I hope this finds you well", "don't hesitate to reach out", "delve", "utilize", "in order to", em dashes…). Facts, names, numbers, links and code are never touched, and the approval read-back shows exactly what will be sent. The brain can also run any draft through `polish_writing`. `UNSLOP=0` turns it off.
