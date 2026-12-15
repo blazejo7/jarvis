@@ -7,6 +7,7 @@ import { available, council } from './providers.js';
 import { toolSchemas, runRegistered, hasTool } from './tools.js';
 import { answerPending } from './approvals.js';
 import { integrationsPrompt } from './integrations/index.js';
+import { bookingsPrompt } from './bookings/index.js';
 
 const client = new Anthropic(); // reads ANTHROPIC_API_KEY
 export const MODEL = process.env.VOICE_MODEL || 'claude-haiku-5-5';
@@ -42,7 +43,8 @@ When the user asks to see or open something and you have a display tool for it, 
 Save lasting personal facts with remember when the user shares them.
 Connected AIs: ${available().join(', ') || 'none'}.
 ${integrationsPrompt()}
-Not available yet: bookings such as taxis, smart home, WhatsApp, photos. Say so briefly; never claim you did something you did not do.
+${bookingsPrompt()}
+Not available yet: smart home, WhatsApp, photos. Say so briefly; never claim you did something you did not do.
 ${f.length ? 'What you know about the user:\n- ' + f.join('\n- ') : ''}`;
 }
 
@@ -105,6 +107,8 @@ export async function converse({ sessionId, text, channel = 'web', name, onSente
       let out;
       if (DISPLAY_TOOLS.some(t => t.name === c.name)) { onDisplay(c.name, c.input); out = { shown: true } }
       else { try { out = await runServerTool(c.name, c.input, { sessionId, channel }) } catch (e) { out = { error: String(e.message || e) } } }
+      // A tool can ask the web display to open a panel (e.g. ride options) without the model calling a display tool.
+      if (out?.show) { if (channel === 'web') onDisplay(out.show.tool, out.show.input); const { show, ...rest } = out; out = rest }
       return { type: 'tool_result', tool_use_id: c.id, content: JSON.stringify(out) };
     }));
     h.push({ role: 'user', content: results });

@@ -8,6 +8,7 @@ import { converse, MODEL } from './brain.js';
 import { facts, forget, recent } from './memory.js';
 import { available } from './providers.js';
 import { mountIntegrations } from './integrations/routes.js';
+import { mountBookings } from './bookings/index.js';
 import { mountPhone, phoneReady, callMe, scheduleBriefing, wireNumber } from './phone.js';
 
 const app = express();
@@ -55,6 +56,7 @@ app.post('/api/call-me', auth, async (req, res) => {
 
 mountPhone(app);
 mountIntegrations(app, auth);
+mountBookings(app, auth);
 
 // Serve the web app itself, so one URL works on every device.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
