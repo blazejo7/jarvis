@@ -132,6 +132,16 @@ Just ask: "get me a Grab to Suvarnabhumi", "Uber to Heathrow from here", "table 
 - **Jarvis uses the real apps (spare phone):** with a spare Android phone plugged into a computer running [`phone-bridge`](phone-bridge/README.md), Jarvis opens Grab, Uber or Bolt, fills in the trip, stops on the price, and books after your yes. It texts you the driver details.
 - Bookings and call outcomes: "did the restaurant confirm?" or `/api/bookings`.
 
+## Its own brain: alarms, check-ins, briefings
+
+Jarvis speaks up by itself. All of it runs on the server, so it works with every screen closed.
+
+- **Wake-up alarms.** Say "wake me up at 7", "alarm for 6:45 every weekday" or "wake me in 20 minutes". When an alarm fires, every open Jarvis screen goes full-screen with shockwaves, an escalating alarm sound, vibration and a spoken wake-up, and you get Snooze 9 / I'm up buttons. If you don't stop it, it escalates: phone push notification, Telegram, then a phone call at 90 seconds, 4 and 8 minutes (calls need Twilio). Stopping it in the morning gives you a spoken briefing: weather, what's scheduled, and a question about your day.
+- **Nightstand mode.** Say "nightstand mode" or "I'm going to bed". The screen dims to a breathing clock and stays awake (Wake Lock) so the phone by your bed rings loudly.
+- **Phone alerts with Jarvis closed.** The alarm panel has an "Alerts on this phone" button (Web Push, free, no account). On iPhone, add Jarvis to the home screen first.
+- **Check-ins.** About every 10 minutes during waking hours, Jarvis decides by itself whether something is worth saying: a question to learn about you, a nudge about something scheduled, or an update. It sends at most 5 a day, at least 90 minutes apart, never while you're mid-conversation, plus a morning briefing and an evening wrap-up. Your answer goes back into its memory. You can say "check in", "stop checking in" or "check in again", or tell it "don't message me after 10pm".
+- Settings: `TZ` (for example `Europe/London`), and optionally `HOME_CITY` for briefing weather. The API is `/api/live` (SSE), `/api/alarms`, `/api/initiative` and `/api/push/*`.
+
 ## Credits
 
 Ideas and some code adapted from [OpenUltron](https://github.com/codeWithNitish01/OpenUltron) and [OpenJarvis](https://github.com/open-jarvis/OpenJarvis) (Apache-2.0, see NOTICE), and ideas (no code) from [isair/jarvis](https://github.com/isair/jarvis).
