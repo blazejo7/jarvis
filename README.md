@@ -27,6 +27,19 @@ A voice-and-chat personal assistant with an animated holographic HUD. It runs in
 
 Panels tile automatically (up to 4) and the core orb docks into the corner while they're open. Tick "Always listen" and just say "Jarvis, ...". Space bar = talk, Esc = close.
 
+## Mark III: agents and live skills
+
+| Say | What happens |
+|---|---|
+| "Research the best electric cars of 2026" | A background agent (Claude Opus 5.5 with web search) digs for a minute or two while you keep talking, then pops up a narrated slide briefing with sources. Needs the Jarvis server. |
+| "Agent status" | What the agents are working on |
+| "News" / "News about AI" | Live headlines |
+| "Show me earthquakes" | Last 24h of quakes above 4.5 pulsing on the globe |
+| "On this day" | History for today's date |
+| "Timer 5 minutes" / "Remind me in 10 minutes to call mum" | Countdown panel and a spoken alert |
+
+New skills live in `skills/` and register their own phrases with `J.addIntent`, so each one is a single file.
+
 ## Optional brain (Claude)
 
 Open the gear icon and paste a Claude API key. Jarvis then holds real conversations and decides by itself which panels to open. Speed: it speaks a filler line instantly, uses the fast Claude Haiku 5.5 model, and speaks each sentence as it streams in. Whatever the brain did for a phrase is saved as a shortcut and replayed instantly (no AI call) next time. The key stays in that browser only; for anything beyond personal use it must move to a server (phase 2).
