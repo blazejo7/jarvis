@@ -180,3 +180,15 @@ Presets switch on by themselves when their Railway Variables exist:
 | Playwright | `MCP_PLAYWRIGHT=1` (needs Chromium in the image) | A headless browser |
 
 Any other server: `MCP_SERVERS='[{"id":"name","url":"https://…/mcp","headers":{"Authorization":"Bearer …"}}]'`, or `POST /api/mcp/servers` with the token. `GET /api/mcp` shows what's connected.
+## Eyes and lab tools
+
+| Say | What happens |
+|---|---|
+| "What am I looking at?" / "Look at this and tell me the brand" | Camera opens, Jarvis (Claude vision on the server) answers and pins labelled boxes on what it sees |
+| "Read this" / "Read text from an image" | Reads text through the camera or from a photo, highlighting every word it found (tesseract.js, runs on the device). Copy it or save it to the knowledge dump |
+| "Scan this QR code" | Scans QR codes and barcodes, opens links, recognises Wi-Fi codes |
+| "Python, work out the VAT on £4,250" / "Run python" | Writes and runs real Python (with numpy, pandas, matplotlib charts) inside the browser |
+| "Diagram how a sliding gate opener works" | A flowchart or mind map that draws itself; save as SVG |
+| "Plot sin x and cos x" / "Graph x squared" | Glowing, zoomable function plots |
+| "Record my screen" / "Stop recording" | Screen recording with a REC badge and a save button |
+| "Play something to focus to" (or calm, energy, dark) / "Stop the music" | Endless generative ambient music with a live audio ring |
