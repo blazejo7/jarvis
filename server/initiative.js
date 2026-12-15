@@ -7,7 +7,7 @@ import { kv, facts, recent, logEvent } from './memory.js';
 import { askTier, compose } from './brain.js';
 import { registerTools, setNotifier, getWeather } from './tools.js';
 import { sendTelegram } from './telegram.js';
-import { phoneReady, callMe } from './phone.js';
+import { canCallMe as phoneReady, callMe } from './phone.js';
 
 const TZ = () => process.env.TZ || 'Asia/Bangkok';
 const MIN = 60000;
@@ -110,7 +110,7 @@ export function cancelAlarms(match = 'all') {
   saveAlarms(keep);
   return { cancelled: before.length - keep.length, left: keep.length };
 }
-const channels = () => ({ screens_open: clients.size, phones_with_push: (kv.get('pushSubs') || []).length, telegram: !!kv.get('telegramChat') && !!process.env.TELEGRAM_BOT_TOKEN, phone_call: phoneReady() && !!process.env.MY_PHONE_NUMBER });
+const channels = () => ({ screens_open: clients.size, phones_with_push: (kv.get('pushSubs') || []).length, telegram: !!kv.get('telegramChat') && !!process.env.TELEGRAM_BOT_TOKEN, phone_call: phoneReady() });
 
 function ring(a, stage) {
   const text = stage === 0

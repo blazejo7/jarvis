@@ -3,12 +3,15 @@
 import twilio from 'twilio';
 import { converse, compose, endSession } from './brain.js';
 import { logEvent } from './memory.js';
+import { blandReady, blandCall } from './bland.js';
 
 const env = k => process.env[k] || '';
 const VOICE = { voice: env('TWILIO_VOICE') || 'Polly.Brian', language: 'en-GB' };
 const FILLERS = ['One moment.', 'Right away.', 'Let me check.', 'On it.', 'Give me a second.'];
 const pending = new Map(); // CallSid -> Promise<reply>
 
+// Can Jarvis ring the owner? Bland AI (natural voice) if BLAND_API_KEY is set, else the Twilio line.
+export const canCallMe = () => !!env('MY_PHONE_NUMBER') && (blandReady() || phoneReady());
 export const phoneReady = () => !!(env('TWILIO_ACCOUNT_SID') && env('TWILIO_AUTH_TOKEN') && env('TWILIO_PHONE_NUMBER'));
 const base = () => (env('PUBLIC_URL') || (env('RAILWAY_PUBLIC_DOMAIN') ? 'https://' + env('RAILWAY_PUBLIC_DOMAIN') : '')).replace(/\/$/, '');
 
@@ -62,6 +65,9 @@ export function mountPhone(app) {
 
 // Jarvis calls you. Used by /api/call-me and the daily briefing.
 export async function callMe(message) {
+  if (blandReady() && env('PHONE_PROVIDER') !== 'twilio') {
+    try { return await blandCall(message) } catch (e) { if (!phoneReady()) throw e; console.error('Bland call failed, using Twilio:', e.message) }
+  }
   if (!phoneReady() || !env('MY_PHONE_NUMBER') || !base()) throw new Error('phone not configured');
   const vr = new twilio.twiml.VoiceResponse();
   vr.say(VOICE, message);
@@ -75,7 +81,7 @@ export async function callMe(message) {
 // Optional daily briefing call, e.g. DAILY_BRIEFING_TIME=08:00 (in TZ).
 export function scheduleBriefing() {
   const at = env('DAILY_BRIEFING_TIME');
-  if (!at || !phoneReady()) return;
+  if (!at || !canCallMe()) return;
   let lastDay = '';
   setInterval(async () => {
     const now = new Date().toLocaleString('en-GB', { timeZone: env('TZ') || 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', day: '2-digit', hour12: false });

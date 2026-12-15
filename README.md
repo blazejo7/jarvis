@@ -142,6 +142,14 @@ Jarvis speaks up by itself. All of it runs on the server, so it works with every
 - **Check-ins.** About every 10 minutes during waking hours, Jarvis decides by itself whether something is worth saying: a question to learn about you, a nudge about something scheduled, or an update. It sends at most 5 a day, at least 90 minutes apart, never while you're mid-conversation, plus a morning briefing and an evening wrap-up. Your answer goes back into its memory. You can say "check in", "stop checking in" or "check in again", or tell it "don't message me after 10pm".
 - Settings: `TZ` (for example `Europe/London`), and optionally `HOME_CITY` for briefing weather. The API is `/api/live` (SSE), `/api/alarms`, `/api/initiative` and `/api/push/*`.
 
+## Phone calls through Bland AI (optional, recommended)
+
+Set `BLAND_API_KEY` and Jarvis rings you through Bland instead of the Twilio line. Bland handles the live conversation, so the voice sounds natural, replies come fast, and you can interrupt it. Twilio's line works in say-then-listen turns. For anything real (memory, email, alarms, bookings), Bland calls Jarvis's brain through the `ask_jarvis` tool. Call summaries are saved to memory. Alarms, briefings, alerts and finished swarm jobs all use it.
+
+- Outbound needs `BLAND_API_KEY` and `MY_PHONE_NUMBER`. Bland's free plan bills about $0.14 per connected minute.
+- For Jarvis's own number that you can call, buy one in Bland (US or Canada only, $15 a month) and set `BLAND_PHONE_NUMBER`. Jarvis configures the number itself when it starts. Set `JARVIS_PHONE_PIN` so callers must say a passcode before Jarvis touches anything personal.
+- Optional: `BLAND_VOICE` (a voice name from Bland). `PHONE_PROVIDER=twilio` forces the old line. If a Bland call fails, Jarvis falls back to Twilio when it's set up.
+
 ## Credits
 
 Ideas and some code adapted from [OpenUltron](https://github.com/codeWithNitish01/OpenUltron) and [OpenJarvis](https://github.com/open-jarvis/OpenJarvis) (Apache-2.0, see NOTICE), and ideas (no code) from [isair/jarvis](https://github.com/isair/jarvis).

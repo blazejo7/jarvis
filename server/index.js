@@ -11,7 +11,8 @@ import { discover } from './providers.js';
 import { mountIntegrations } from './integrations/routes.js';
 import { mountBookings } from './bookings/index.js';
 import { mountDevice } from './bookings/device.js';
-import { mountPhone, phoneReady, callMe, scheduleBriefing, wireNumber } from './phone.js';
+import { mountPhone, phoneReady, canCallMe, callMe, scheduleBriefing, wireNumber } from './phone.js';
+import { mountBland, blandReady, wireBlandNumber } from './bland.js';
 import { stats } from './router.js';
 import { addKnowledge, addUrl, listKnowledge, deleteKnowledge, searchKnowledge } from './knowledge.js';
 import { mountDesktop, desktopInfo } from './desktop.js';
@@ -39,7 +40,7 @@ function auth(req, res, next) {
 
 app.get('/api/health', (req, res) => {
   const b = brains();
-  res.json({ ok: true, brain: !!(b.claude || b.free.length), claude: b.claude, free: b.free, ais: b.ais, phone: phoneReady(), telegram: telegramReady() ? (telegramPaired() ? 'paired' : 'unpaired') : false, desktop: !!desktopInfo(), needsToken: true });
+  res.json({ ok: true, brain: !!(b.claude || b.free.length), claude: b.claude, free: b.free, ais: b.ais, phone: canCallMe() ? (blandReady() ? 'bland' : 'twilio') : phoneReady(), telegram: telegramReady() ? (telegramPaired() ? 'paired' : 'unpaired') : false, desktop: !!desktopInfo(), needsToken: true });
 });
 
 // Streams Server-Sent Events: {type:'say', text} per sentence, {type:'show', tool, input} for panels.
@@ -90,6 +91,7 @@ app.delete('/api/knowledge/:id', auth, (req, res) => res.json({ removed: deleteK
 
 mountDesktop(app, auth);
 mountPhone(app);
+mountBland(app); // Bland AI voice calls: /bland/ask (brain tool), /bland/done (call summaries)
 mountIntegrations(app, auth);
 mountBookings(app, auth);
 mountDevice(app, auth);
@@ -110,6 +112,7 @@ if (process.env.NODE_ENV !== 'test') {
   });
   scheduleBriefing();
   wireNumber();
+  wireBlandNumber();
   startTelegram();
   // Reminders and alerts go through Jarvis's initiative: open screens, phone push, Telegram, then a call.
   startInitiative();
