@@ -150,7 +150,7 @@ form{flex:1;display:flex}
   <p style="margin:0 0 10px;font-size:15px;opacity:.85">Jarvis works without this. Add a Claude API key to give it a real brain: open conversation, and it decides by itself when to search, map or spin the globe. The key stays in this browser only.</p>
   <label style="display:block;font-size:14px">Your name<input id="cname" style="width:100%;height:44px;margin:4px 0 10px;background:rgba(2,14,24,.8);border:1px solid rgba(79,216,255,.4);padding:0 10px;font-size:16px"></label>
   <p id="srv" style="margin:0 0 10px;font-size:14px;color:var(--c2)"></p>
-  <a href="connections.html" style="display:block;margin:0 0 8px;color:#4fd8ff">Connections: Gmail, Railway, Supabase, Shopify ›</a><label style="display:block;font-size:14px">Server token (when running on your Jarvis server)<input id="ctok" type="password" style="width:100%;height:44px;margin:4px 0 10px;background:rgba(2,14,24,.8);border:1px solid rgba(79,216,255,.4);padding:0 10px;font-size:16px"></label>
+  <a href="connections.html" style="display:block;margin:0 0 8px;color:#4fd8ff">Connections: Gmail, Railway, Vercel, Supabase, Shopify ›</a><label style="display:block;font-size:14px">Server token (when running on your Jarvis server)<input id="ctok" type="password" style="width:100%;height:44px;margin:4px 0 10px;background:rgba(2,14,24,.8);border:1px solid rgba(79,216,255,.4);padding:0 10px;font-size:16px"></label>
   <label style="display:block;font-size:14px">Claude API key (no server)<input id="ckey" type="password" placeholder="sk-ant-..." style="width:100%;height:44px;margin:4px 0 10px;background:rgba(2,14,24,.8);border:1px solid rgba(79,216,255,.4);padding:0 10px;font-size:16px"></label>
   <div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" id="ccancel" class="cbtn">CANCEL</button><button class="cbtn">SAVE</button></div>
  </form>
@@ -567,10 +567,12 @@ function start(){if(booted)return;booted=true;sfx.open();const b=$('#boot');b.st
  // unlock speech on iOS with an immediate utterance
  setTimeout(()=>say(`${greet()}, ${userName}. Jarvis online. Tap the core or the microphone to talk, or type below.`),400);
  if(store.get('wake',false)&&SR){wake=true;$('#wake').checked=true;mkRec();try{rec.start()}catch{}}}
-window.J={browse,openSite,slides,define,crypto,fx,iss,lookup,showMap,showGlobe,weather,closeHolo,say,setStatus,log,setMode:m=>mode=m,name:()=>userName,queueSpeak,filler,setName:n=>{userName=n;store.set('name',n)}};
+window.J={holo,lib,getJSON,esc,sfx,run,addIntent:(re,fn)=>intents.unshift([re,fn]),addTry:t=>{tries.unshift(t);renderChips()},browse,openSite,slides,define,crypto,fx,iss,lookup,showMap,showGlobe,weather,closeHolo,say,setStatus,log,setMode:m=>mode=m,name:()=>userName,queueSpeak,filler,setName:n=>{userName=n;store.set('name',n)}};
 $('#boot').onclick=start;$('#boot').onkeydown=e=>{if(e.key==='Enter'||e.key===' ')start()};
 }
 </script>
 <script type="module" src="brain.js"></script>
+<script src="skills/live.js" defer></script>
+<script src="skills/agents.js" defer></script>
 </body>
 </html>

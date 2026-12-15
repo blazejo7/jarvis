@@ -1,10 +1,10 @@
-// Connected accounts: Google (Gmail + Calendar), Railway, Shopify, databases (Supabase), other HTTP APIs.
+// Connected accounts: Google (Gmail + Calendar), Railway, Vercel, Shopify, databases (Supabase), other HTTP APIs.
 // Each account is one encrypted vault entry "account:<id>". Secrets never leave the server:
 // public() strips them before anything is shown to the UI or the model.
 import crypto from 'node:crypto';
 import * as vault from '../vault.js';
 
-export const TYPES = ['google', 'railway', 'shopify', 'db', 'http'];
+export const TYPES = ['google', 'railway', 'vercel', 'shopify', 'db', 'http'];
 const SECRET_KEYS = ['password', 'refresh_token', 'access_token', 'token', 'private_key', 'passphrase', 'url_secret', 'headers', 'client_secret'];
 
 const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
@@ -41,6 +41,7 @@ export function publicView(a) {
 export function save(input) {
   if (!TYPES.includes(input.type)) throw new Error('type must be one of ' + TYPES.join(', '));
   const a = { ...input };
+  if (a.type === 'vercel' && !a.token) throw new Error('token is required (Vercel access token)');
   if (a.type === 'railway' && !a.token) throw new Error('token is required (Railway account or workspace token)');
   if (a.type === 'shopify') {
     a.shop = String(a.shop || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '');

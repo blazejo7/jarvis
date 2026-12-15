@@ -29,7 +29,7 @@
 <body>
 <main>
   <h1>Connections</h1>
-  <p class="sub">Accounts Jarvis can use. Passwords and keys are stored encrypted on your Jarvis server and are never shown again. Jarvis reads freely, but asks you before it sends, deletes, deploys, changes data or spends anything. <a href="./">Back to Jarvis</a></p>
+  <p class="sub">Accounts Jarvis can use, for every business you run (use the Name fields, e.g. "Bylo"). Passwords and keys are stored encrypted on your Jarvis server and are never shown again. Jarvis reads freely, but asks you before it sends, deletes, deploys, changes data or spends anything. <a href="./">Back to Jarvis</a></p>
   <div id="note"></div>
 
   <section id="tokbox" hidden>
@@ -69,6 +69,14 @@
       <p>Create a token at <a href="https://railway.com/account/tokens" target="_blank" rel="noopener">railway.com/account/tokens</a>.</p>
       <label>Account token<input id="rTok" type="password" autocomplete="off"></label>
       <button data-add="railway">Connect Railway</button>
+    </section>
+
+    <section>
+      <h2>Vercel</h2>
+      <p>Create a token at <a href="https://vercel.com/account/settings/tokens" target="_blank" rel="noopener">vercel.com/account/settings/tokens</a>. Add a team ID if the projects live in a team.</p>
+      <div class="row"><label>Name<input id="vLabel" placeholder="e.g. Bylo"></label><label>Token<input id="vTok" type="password" autocomplete="off"></label></div>
+      <label>Team ID (optional)<input id="vTeam" placeholder="team_..."></label>
+      <button data-add="vercel">Connect Vercel</button>
     </section>
 
     <section>
@@ -117,7 +125,7 @@ function row(a) {
   const t = document.createElement('div');
   t.innerHTML = '<div></div><small></small>';
   t.firstChild.textContent = a.address || a.label;
-  t.lastChild.textContent = { google: 'Gmail + Calendar', railway: 'Railway', shopify: 'Shopify · ' + (a.shop || ''), db: 'Database', http: 'API · ' + (a.base_url || '') }[a.type] || a.type;
+  t.lastChild.textContent = { google: 'Gmail + Calendar', railway: 'Railway', vercel: 'Vercel', shopify: 'Shopify · ' + (a.shop || ''), db: 'Database', http: 'API · ' + (a.base_url || '') }[a.type] || a.type;
   const b = document.createElement('div');
   const test = document.createElement('button'); test.className = 'ghost'; test.textContent = 'Test';
   test.onclick = async () => { test.textContent = '…'; try { const r = await api(`api/integrations/${a.id}/test`, 'POST'); note('Working: ' + JSON.stringify(r)) } catch (e) { note(e.message, true) } test.textContent = 'Test' };
@@ -142,6 +150,7 @@ $('#gSignin').onclick = async () => { try { location.href = (await api('api/inte
 $('#workSave').onclick = async () => { try { await api('api/integrations/work', 'POST', { work: $('#work').value }); note('Saved.') } catch (e) { note(e.message, true) } };
 const forms = {
   railway: () => ({ type: 'railway', label: 'Railway', token: $('#rTok').value.trim() }),
+  vercel: () => ({ type: 'vercel', label: $('#vLabel').value.trim() || 'Vercel', token: $('#vTok').value.trim(), team_id: $('#vTeam').value.trim() || undefined }),
   db: () => ({ type: 'db', label: $('#dLabel').value.trim() || 'Supabase', url: $('#dUrl').value.trim() }),
   shopify: () => ({ type: 'shopify', shop: $('#sShop').value.trim(), token: $('#sTok').value.trim() }),
   http: () => ({ type: 'http', label: $('#hLabel').value.trim(), base_url: $('#hUrl').value.trim(), headers: $('#hVal').value ? { [$('#hHead').value.trim() || 'Authorization']: $('#hVal').value.trim() } : {} }),
