@@ -192,3 +192,11 @@ Any other server: `MCP_SERVERS='[{"id":"name","url":"https://…/mcp","headers":
 | "Plot sin x and cos x" / "Graph x squared" | Glowing, zoomable function plots |
 | "Record my screen" / "Stop recording" | Screen recording with a REC badge and a save button |
 | "Play something to focus to" (or calm, energy, dark) / "Stop the music" | Endless generative ambient music with a live audio ring |
+## Neural voice and interrupting
+
+| Say | What happens |
+|---|---|
+| "Neural voice on" / "Standard voice" | Swaps the browser voice for Kokoro (Apache-2.0), a natural British voice (George) that runs on your own device. It uses the graphics chip where the browser allows (Macs, recent iPhones) and is cached after the first download. If it is too slow on a device (over 1.6 s to start speaking), Jarvis quietly goes back to the fast browser voice |
+| "Use Fable's voice" (george, fable, lewis, daniel, emma, isabella, alice, lily…) | Changes the neural voice |
+| Just talk over him | With the neural voice on, Silero VAD (MIT) hears you, Jarvis ducks, your words go to Whisper (`/api/stt`, needs `GROQ_API_KEY`), and unless it was his own echo he stops and does what you said. "Interrupt mode off" turns it off |
+| "Voice status" | Which voice is active and whether interrupting works |

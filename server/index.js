@@ -23,6 +23,7 @@ import { registerTools } from './tools.js';
 import { mountInitiative, startInitiative } from './initiative.js';
 import { mountMcp } from './mcp/index.js';
 import { mountLab } from './lab.js';
+import { mountStt } from './stt.js';
 registerTools(agentTools);
 
 const app = express();
@@ -102,6 +103,7 @@ mountSwarm(app, auth); // agent swarm + AI council: /api/swarm
 mountInitiative(app, auth); // alarms, check-ins, push: /api/live, /api/alarms, /api/initiative, /api/push
 mountMcp(app, auth, registerTools); // plug-in MCP tool servers: /api/mcp
 mountLab(app, auth); // camera vision + diagram/python/plot/translate helpers: /api/lab
+mountStt(app, auth); // Whisper speech-to-text for the web app: /api/stt
 
 // Serve the web app itself, so one URL works on every device.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
