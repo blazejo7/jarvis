@@ -17,6 +17,7 @@ import { setNotifier, startReminders } from './tools.js';
 import { startTelegram, telegramReady, telegramPaired, sendTelegram } from './telegram.js';
 import { mountAgents, agentTools } from './agents.js';
 import { registerTools } from './tools.js';
+import { mountInitiative, startInitiative } from './initiative.js';
 registerTools(agentTools);
 
 const app = express();
@@ -88,6 +89,7 @@ mountPhone(app);
 mountIntegrations(app, auth);
 mountAgents(app, auth);
 mountSwarm(app, auth); // agent swarm + AI council: /api/swarm
+mountInitiative(app, auth); // alarms, check-ins, push: /api/live, /api/alarms, /api/initiative, /api/push
 
 // Serve the web app itself, so one URL works on every device.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -103,8 +105,8 @@ if (process.env.NODE_ENV !== 'test') {
   scheduleBriefing();
   wireNumber();
   startTelegram();
-  // Reminders and alerts: Telegram first (free), a phone call if Telegram isn't set up.
-  setNotifier(async text => (await sendTelegram(text)) || (phoneReady() && !!(await callMe(text))));
+  // Reminders and alerts go through Jarvis's initiative: open screens, phone push, Telegram, then a call.
+  startInitiative();
   startReminders();
 }
 export default app;
