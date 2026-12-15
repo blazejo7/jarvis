@@ -15,6 +15,9 @@ import { addKnowledge, addUrl, listKnowledge, deleteKnowledge, searchKnowledge }
 import { mountDesktop, desktopInfo } from './desktop.js';
 import { setNotifier, startReminders } from './tools.js';
 import { startTelegram, telegramReady, telegramPaired, sendTelegram } from './telegram.js';
+import { mountAgents, agentTools } from './agents.js';
+import { registerTools } from './tools.js';
+registerTools(agentTools);
 
 const app = express();
 app.set('trust proxy', true);
@@ -47,6 +50,7 @@ app.post('/api/chat', auth, async (req, res) => {
       context: typeof context === 'string' ? context.slice(-1500) : '',
       onSentence: t => send({ type: 'say', text: t }),
       onTier: t => send({ type: 'tier', ...t }),
+      onEvent: e => send(e),
       onDisplay: (tool, input) => send({ type: 'show', tool, input }),
     });
   } catch (e) {
@@ -83,6 +87,7 @@ app.delete('/api/knowledge/:id', auth, (req, res) => res.json({ removed: deleteK
 
 mountDesktop(app, auth);
 mountPhone(app);
+mountAgents(app, auth);
 
 // Serve the web app itself, so one URL works on every device.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
