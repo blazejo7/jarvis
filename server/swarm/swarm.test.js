@@ -50,6 +50,17 @@ test('hard tasks go to Claude, easy ones spread across the free tier and other A
   assert.deepEqual(a.slice(1).map(t => t.provider), ['free', 'chatgpt', 'free']);
 });
 
+test('tasks needing the web go to Claude with web search on', async () => {
+  const a = assign([{ id: '1', difficulty: 'easy', needs_web: true }], ['claude', 'chatgpt']);
+  assert.equal(a[0].provider, 'claude');
+  const seen = [];
+  const ask = async (p, o) => { seen.push(o); return o.schema?.properties?.subtasks
+    ? { json: { subtasks: [{ id: 'w', role: 'researcher', task: 'latest prices', difficulty: 'easy', needs_web: true, depends_on: [] }], success_criteria: '' } }
+    : { text: 'x', json: o.schema ? { score: 9, issues: [], verdict: 'pass', report: 'r', spoken: 's' } : undefined, provider: p, ms: 1 } };
+  await runSwarm('g', { ask });
+  assert.ok(seen.some(o => o.web === true && /latest prices/.test(o.prompt)));
+});
+
 test('swarm runs plan, parallel workers, dependencies, review and synthesis', async () => {
   const log = [], events = [];
   const r = await runSwarm('plan my week', { ask: fakeAI(log), emit: e => events.push(e) });

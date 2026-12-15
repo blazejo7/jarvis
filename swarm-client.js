@@ -121,7 +121,7 @@ function on(e) {
   const ph = el.querySelector('.ph');
   switch (e.type) {
     case 'phase': state.phase = e.phase; ph.textContent = e.phase; break;
-    case 'plan': for (const s of e.subtasks) state.agents.set(s.id, { label: s.role, provider: s.provider, status: 'waiting' }); log(`Boss split it into ${e.subtasks.length} tasks`, COLORS.boss); break;
+    case 'plan': for (const s of e.subtasks) state.agents.set(s.id, { label: (s.web ? '🌐 ' : '') + s.role, provider: s.provider, status: 'waiting' }); log(`Boss split it into ${e.subtasks.length} tasks`, COLORS.boss); break;
     case 'council': for (const m of e.members) state.agents.set(m, { label: NAMES[m] || m, provider: m, status: 'waiting' }); break;
     case 'agent_start': { const a = state.agents.get(e.id) || { label: e.role, provider: e.provider }; a.status = 'working'; state.agents.set(e.id, a); log(`${a.label} → ${NAMES[e.provider] || e.provider}`, COLORS[e.provider]); break }
     case 'agent_done': { const a = state.agents.get(e.id); if (a) { a.status = 'done'; if (e.by) a.provider = e.by } log(`✓ ${a?.label || e.id} (${(e.ms / 1000).toFixed(1)}s)`, COLORS[e.by]); break }

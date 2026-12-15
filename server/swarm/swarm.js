@@ -18,6 +18,7 @@ const PLAN_SCHEMA = obj({
       role: S,
       task: S,
       difficulty: { type: 'string', enum: ['easy', 'hard'] },
+      needs_web: { type: 'boolean' },
       depends_on: { type: 'array', items: S },
     }),
   },
@@ -43,7 +44,7 @@ const cfg = () => ({
 export async function plan(goal, { ask = llm.ask, maxAgents = cfg().maxAgents, context = '' } = {}) {
   try {
     const r = await ask('claude', {
-      system: `You are the boss agent of Jarvis, a personal AI. Split the user's goal into 2 to ${maxAgents} independent, concrete sub-tasks for specialist sub-agents that run in parallel. Give each a short role (e.g. "researcher", "analyst", "devil's advocate", "writer"). Mark a task "hard" only if it needs deep reasoning. Use depends_on (ids) only when a task truly needs another's output. Keep tasks self-contained: sub-agents cannot see each other or the user. They have no web access unless results are given to them.`,
+      system: `You are the boss agent of Jarvis, a personal AI. Split the user's goal into 2 to ${maxAgents} independent, concrete sub-tasks for specialist sub-agents that run in parallel. Give each a short role (e.g. "researcher", "analyst", "devil's advocate", "writer"). Mark a task "hard" only if it needs deep reasoning. Set needs_web for tasks that need current facts, prices, news, companies, people or anything that may have changed (those agents get live web search). Use depends_on (ids) only when a task truly needs another's output. Keep tasks self-contained: sub-agents cannot see each other or the user. Agents without needs_web have no web access.`,
       prompt: `${context ? 'Context:\n' + context + '\n\n' : ''}Goal: ${goal}`,
       schema: PLAN_SCHEMA, maxTokens: 1500,
     });
@@ -74,7 +75,7 @@ export function assign(subtasks, available = llm.providers()) {
   const others = available.filter(p => p !== 'claude');
   const easyPool = ['free', ...others];
   let i = 0;
-  return subtasks.map(s => ({ ...s, provider: s.difficulty === 'hard' && available.includes('claude') ? 'claude' : easyPool[i++ % easyPool.length] }));
+  return subtasks.map(s => ({ ...s, provider: (s.difficulty === 'hard' || s.needs_web) && available.includes('claude') ? 'claude' : easyPool[i++ % easyPool.length] }));
 }
 
 async function pool(items, n, fn) {
@@ -125,7 +126,7 @@ export async function runSwarm(goal, { ask = llm.ask, emit = () => {}, context =
   emit({ type: 'phase', phase: 'planning' });
   const p = await plan(goal, { ask, maxAgents: c.maxAgents, context });
   const tasks = assign(p.subtasks);
-  emit({ type: 'plan', subtasks: tasks.map(({ id, role, task, provider, depends_on }) => ({ id, role, task, provider, depends_on })), criteria: p.success_criteria });
+  emit({ type: 'plan', subtasks: tasks.map(({ id, role, task, provider, depends_on, needs_web }) => ({ id, role, task, provider, depends_on, web: !!needs_web })), criteria: p.success_criteria });
 
   const results = {};
   emit({ type: 'phase', phase: 'working' });
@@ -137,7 +138,7 @@ export async function runSwarm(goal, { ask = llm.ask, emit = () => {}, context =
       try {
         // A failed worker falls back to Claude, so one dead provider never sinks the swarm.
         const run = ask === llm.ask ? (p, o) => llm.askAny([...new Set([p, ...llm.providers().slice(0, 1)])], o) : ask;
-        const r = await run(t.provider, { system: workerSystem(t), prompt: workerPrompt(goal, t, deps, context), maxTokens: 1800 });
+        const r = await run(t.provider, { system: workerSystem(t), prompt: workerPrompt(goal, t, deps, context), maxTokens: 1800, web: !!t.needs_web, timeoutMs: t.needs_web ? 90000 : 45000 });
         results[t.id] = { ...t, text: r.text, by: r.provider, model: r.model, ms: r.ms };
         emit({ type: 'agent_done', id: t.id, by: r.provider, ms: r.ms, preview: r.text.slice(0, 200) });
       } catch (e) {
@@ -159,7 +160,7 @@ export async function runSwarm(goal, { ask = llm.ask, emit = () => {}, context =
 }
 
 const LABEL = p => llm.LABELS[p] || p;
-const workerSystem = t => `You are a ${t.role}, one sub-agent in Jarvis's swarm. Do only your sub-task, thoroughly and concretely. Be honest about uncertainty and never invent facts, numbers or sources. Plain text, under 400 words.`;
+const workerSystem = t => `You are a ${t.role}, one sub-agent in Jarvis's swarm. Do only your sub-task, thoroughly and concretely. Be honest about uncertainty and never invent facts, numbers or sources.${t.needs_web ? ' Use web search for current facts and name your sources with links.' : ''} Plain text, under 400 words.`;
 const workerPrompt = (goal, t, deps, context) => `Overall goal: ${goal}\n${context ? 'Context: ' + context + '\n' : ''}Your sub-task: ${t.task}${deps ? '\n\nInputs from other agents:\n' + deps : ''}`;
 
 async function synthesize(goal, findings, criteria, ask) {
