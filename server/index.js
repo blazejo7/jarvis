@@ -4,14 +4,21 @@ import express from 'express';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { converse, MODEL } from './brain.js';
+import { converse, brains } from './brain.js';
 import { facts, forget, recent } from './memory.js';
-import { available } from './providers.js';
+import { discover } from './providers.js';
 import { mountPhone, phoneReady, callMe, scheduleBriefing, wireNumber } from './phone.js';
+import { stats } from './router.js';
+import { recentActions } from './actions.js';
+import { listPending, resolveApproval } from './approvals.js';
+import { addKnowledge, addUrl, listKnowledge, deleteKnowledge, searchKnowledge } from './knowledge.js';
+import { mountDesktop, desktopInfo } from './desktop.js';
+import { setNotifier, startReminders } from './tools.js';
+import { startTelegram, telegramReady, telegramPaired, sendTelegram } from './telegram.js';
 
 const app = express();
 app.set('trust proxy', true);
-app.use(express.json({ limit: '100kb' }));
+app.use(express.json({ limit: '6mb' })); // room for knowledge dumps
 app.use(express.urlencoded({ extended: false }));
 
 // Your devices sign in with JARVIS_TOKEN so strangers can't spend your credits.
@@ -22,11 +29,14 @@ function auth(req, res, next) {
   return ok ? next() : res.status(401).json({ error: 'unauthorized' });
 }
 
-app.get('/api/health', (req, res) => res.json({ ok: true, brain: !!process.env.ANTHROPIC_API_KEY, model: MODEL, ais: available(), phone: phoneReady(), needsToken: true }));
+app.get('/api/health', (req, res) => {
+  const b = brains();
+  res.json({ ok: true, brain: !!(b.claude || b.free.length), claude: b.claude, free: b.free, ais: b.ais, phone: phoneReady(), telegram: telegramReady() ? (telegramPaired() ? 'paired' : 'unpaired') : false, desktop: !!desktopInfo(), needsToken: true });
+});
 
 // Streams Server-Sent Events: {type:'say', text} per sentence, {type:'show', tool, input} for panels.
 app.post('/api/chat', auth, async (req, res) => {
-  const { text, sessionId, name } = req.body || {};
+  const { text, sessionId, name, context } = req.body || {};
   if (!text || typeof text !== 'string') return res.status(400).json({ error: 'text required' });
   res.set({ 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
   res.flushHeaders();
@@ -34,7 +44,9 @@ app.post('/api/chat', auth, async (req, res) => {
   try {
     await converse({
       sessionId: 'web:' + String(sessionId || 'default').slice(0, 64), text: text.slice(0, 4000), channel: 'web', name,
+      context: typeof context === 'string' ? context.slice(-1500) : '',
       onSentence: t => send({ type: 'say', text: t }),
+      onTier: t => send({ type: 'tier', ...t }),
       onDisplay: (tool, input) => send({ type: 'show', tool, input }),
     });
   } catch (e) {
@@ -52,6 +64,24 @@ app.post('/api/call-me', auth, async (req, res) => {
   catch (e) { res.status(400).json({ error: e.message }) }
 });
 
+// Model hierarchy stats, the action log and approvals.
+app.get('/api/brain', auth, (req, res) => res.json({ ...brains(), ...stats() }));
+app.get('/api/actions', auth, (req, res) => res.json({ actions: recentActions(Number(req.query.limit) || 100) }));
+app.get('/api/approvals', auth, (req, res) => res.json({ pending: listPending() }));
+app.post('/api/approvals/:id', auth, async (req, res) => res.json(await resolveApproval(req.params.id, req.body?.approve === true)));
+
+// Knowledge dump: paste text, send a link, or upload a file's text (the web app extracts PDFs).
+app.get('/api/knowledge', auth, (req, res) => res.json({ items: listKnowledge(), results: req.query.q ? searchKnowledge(String(req.query.q), 8) : undefined }));
+app.post('/api/knowledge', auth, async (req, res) => {
+  const { text, url, title, source } = req.body || {};
+  try {
+    if (url) return res.json(await addUrl(String(url), title));
+    res.json(addKnowledge({ title, text: String(text || ''), source: source || 'pasted' }));
+  } catch (e) { res.status(400).json({ error: e.message }) }
+});
+app.delete('/api/knowledge/:id', auth, (req, res) => res.json({ removed: deleteKnowledge(req.params.id) }));
+
+mountDesktop(app, auth);
 mountPhone(app);
 
 // Serve the web app itself, so one URL works on every device.
@@ -62,10 +92,14 @@ app.use(express.static(root, { index: 'index.html', dotfiles: 'ignore', setHeade
 if (process.env.NODE_ENV !== 'test') {
   const port = Number(process.env.PORT) || 8080;
   app.listen(port, () => {
-    console.log(`Jarvis online on :${port} | brain:${!!process.env.ANTHROPIC_API_KEY} ais:${available().join(',') || '-'} phone:${phoneReady()}`);
+    discover().then(free => console.log(`Jarvis online on :${port} | claude:${!!process.env.ANTHROPIC_API_KEY} free:${JSON.stringify(free)} phone:${phoneReady()} telegram:${telegramReady()}`));
     if (!TOKEN) console.warn('JARVIS_TOKEN is not set: the web app cannot use the server brain until it is.');
   });
   scheduleBriefing();
   wireNumber();
+  startTelegram();
+  // Reminders and alerts: Telegram first (free), a phone call if Telegram isn't set up.
+  setNotifier(async text => (await sendTelegram(text)) || (phoneReady() && !!(await callMe(text))));
+  startReminders();
 }
 export default app;

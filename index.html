@@ -110,7 +110,10 @@ form{flex:1;display:flex}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips button{background:rgba(79,216,255,.07);border:1px solid rgba(79,216,255,.3);padding:6px 10px;cursor:pointer;font-size:14px;min-height:36px}
 .chips button:hover{background:rgba(79,216,255,.2)}
-#cfg{position:fixed;inset:0;z-index:15;display:grid;place-items:center;background:rgba(1,4,9,.7)}#cfg[hidden]{display:none}
+#cfg,#dump{position:fixed;inset:0;z-index:15;display:grid;place-items:center;background:rgba(1,4,9,.7)}#cfg[hidden],#dump[hidden]{display:none}
+#dump textarea,#dump input[type=url]{width:100%;background:rgba(2,14,24,.8);border:1px solid rgba(79,216,255,.4);padding:8px 10px;font-size:16px;color:inherit;font-family:inherit}
+#dlist{max-height:30vh;overflow:auto;font-size:14px;margin:8px 0}#dlist div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid rgba(79,216,255,.15);padding:4px 0}#dlist button{background:none;border:0;color:var(--c2);cursor:pointer;min-width:32px}
+body.dragging::after{content:'DROP TO FEED JARVIS';position:fixed;inset:0;display:grid;place-items:center;font-size:28px;letter-spacing:.3em;color:var(--c);background:rgba(1,4,9,.75);border:2px dashed var(--c);z-index:20;pointer-events:none}
 .cbtn{background:rgba(79,216,255,.15);border:1px solid var(--c);min-height:44px;padding:0 18px;cursor:pointer;font-family:Orbitron;font-size:12px;letter-spacing:.1em}
 #boot{position:fixed;inset:0;z-index:20;background:#010409;display:grid;place-items:center;text-align:center;cursor:pointer}
 #boot .ring{width:170px;height:170px;border-radius:50%;border:2px solid var(--c);box-shadow:0 0 40px var(--c),inset 0 0 40px var(--c);display:grid;place-items:center;margin:0 auto 26px;animation:ping 2.4s infinite}
@@ -152,13 +155,26 @@ form{flex:1;display:flex}
   <p id="srv" style="margin:0 0 10px;font-size:14px;color:var(--c2)"></p>
   <label style="display:block;font-size:14px">Server token (when running on your Jarvis server)<input id="ctok" type="password" style="width:100%;height:44px;margin:4px 0 10px;background:rgba(2,14,24,.8);border:1px solid rgba(79,216,255,.4);padding:0 10px;font-size:16px"></label>
   <label style="display:block;font-size:14px">Claude API key (no server)<input id="ckey" type="password" placeholder="sk-ant-..." style="width:100%;height:44px;margin:4px 0 10px;background:rgba(2,14,24,.8);border:1px solid rgba(79,216,255,.4);padding:0 10px;font-size:16px"></label>
+  <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin:0 0 10px"><input type="checkbox" id="croom"> Room context: in always-listen mode, use the last few minutes of conversation I overhear when you ask me something (kept only in this browser)</label>
   <div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" id="ccancel" class="cbtn">CANCEL</button><button class="cbtn">SAVE</button></div>
+ </form>
+</div>
+<div id="dump" hidden>
+ <form class="panel" id="dumpf" style="width:min(94vw,560px)">
+  <h2>KNOWLEDGE DUMP</h2>
+  <p style="margin:0 0 8px;font-size:14px;opacity:.85">Paste notes, drop in files (text, Markdown, CSV, PDF) or a link. Jarvis files it and searches it whenever you ask. You can also say "Jarvis, note this: ..." or send it to the Telegram bot.</p>
+  <textarea id="dtext" rows="6" placeholder="Paste or type anything: ideas, business notes, prices, contacts, plans…"></textarea>
+  <input id="durl" type="url" placeholder="…or a link: https://…" style="margin-top:8px">
+  <div style="display:flex;gap:10px;align-items:center;margin:8px 0"><input id="dfile" type="file" multiple accept=".txt,.md,.markdown,.csv,.json,.html,.htm,.xml,.log,.pdf,text/*,application/pdf" style="font-size:14px;flex:1"></div>
+  <p id="dmsg" style="margin:0;font-size:14px;color:var(--c2)" aria-live="polite"></p>
+  <div id="dlist"></div>
+  <div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" id="dclose" class="cbtn">CLOSE</button><button class="cbtn">SAVE</button></div>
  </form>
 </div>
 <div id="app">
  <header>
   <div><h1>J.A.R.V.I.S.</h1><small>JUST A RATHER VERY INTELLIGENT SYSTEM · MK I</small></div>
-  <div style="display:flex;gap:14px;align-items:center"><div id="clock">--:--:--</div><button id="gear" type="button" aria-label="Settings" style="background:none;border:1px solid rgba(79,216,255,.4);min-width:44px;min-height:40px;cursor:pointer;color:var(--c);font-size:18px">⚙</button></div>
+  <div style="display:flex;gap:14px;align-items:center"><div id="clock">--:--:--</div><button id="dumpb" type="button" aria-label="Knowledge dump" title="Feed Jarvis notes, files and links" style="background:none;border:1px solid rgba(79,216,255,.4);min-width:44px;min-height:40px;cursor:pointer;color:var(--c);font-size:18px">⇩</button><button id="gear" type="button" aria-label="Settings" style="background:none;border:1px solid rgba(79,216,255,.4);min-width:44px;min-height:40px;cursor:pointer;color:var(--c);font-size:18px">⚙</button></div>
  </header>
 
  <aside class="left">
@@ -169,6 +185,7 @@ form{flex:1;display:flex}
    <div class="stat"><span>Uplink</span><b id="s3">--</b></div><div class="bar"><i id="b3" style="width:80%"></i></div>
    <div class="stat"><span>Voice</span><b id="s4">--</b></div>
    <div class="stat"><span>Device</span><b id="s5">--</b></div>
+   <div class="stat"><span>Brain</span><b id="s6" title="Which model answered last">LOCAL</b></div>
   </div>
   <div class="panel">
    <h2>LOCAL CONDITIONS</h2>
@@ -524,6 +541,8 @@ $('#f').onsubmit=e=>{e.preventDefault();const v=$('#q').value;$('#q').value='';r
 /* ---------- voice in ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let rec,recOn=false,wake=false,paused=false,once=false;
+// Room context (idea from isair/jarvis): what was said nearby in the last 3 minutes, never stored or sent unless enabled.
+const room=[];function roomContext(){const cut=Date.now()-180000;while(room.length&&room[0][0]<cut)room.shift();if(room.length>40)room.splice(0,room.length-40);return store.get('room',false)?room.map(r=>r[1]).join(' … ').slice(-1500):''}
 function mkRec(){
  rec=new SR();rec.lang=navigator.language||'en-US';rec.interimResults=true;rec.continuous=wake;
  rec.onstart=()=>{recOn=true;$('#mic').classList.add('live');if(!paused){mode=once?'listen':'idle';setStatus(once?'LISTENING':'LISTENING FOR "JARVIS"')}};
@@ -531,7 +550,10 @@ function mkRec(){
   if(!vuOn){window._vu=.25;setTimeout(()=>window._vu=0,200)}
   if(interim)$('#heard').textContent=interim;
   if(fin){const f=fin.trim();
-   if(wake&&!once){const m=f.match(/\bjarvis\b[,.!?]?\s*(.*)$/i);if(!m)return;sfx.listen();if(!m[1]){once=true;mode='listen';setStatus('LISTENING');say(`Yes, ${userName}?`);return}run(m[1])}
+   if(wake&&!once){const m=f.match(/\b(?:jarvis|jervis|jarvas)\b[,.!?]?\s*(.*)$/i);if(!m){room.push([Date.now(),f]);return}sfx.listen();
+    // "Jarvis, what's the time" or "what do you think, Jarvis?": the name can be anywhere
+    const cmd=m[1].trim()||f.slice(0,m.index).replace(/[,\s]+(hey|ok)?\s*$/i,'').trim();
+    if(!cmd){once=true;mode='listen';setStatus('LISTENING');say(`Yes, ${userName}?`);return}run(cmd)}
    else{once=false;run(f)}}};
  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){wake=false;$('#wake').checked=false;say('I need microphone permission to hear you. Check your browser settings.',{silent:false})}};
  rec.onend=()=>{recOn=false;$('#mic').classList.remove('live');if(mode==='listen')mode='idle';if(wake&&!paused)setTimeout(()=>{try{rec.start()}catch{}},250);else if(!wake)setStatus('STANDBY')};
@@ -567,7 +589,7 @@ function start(){if(booted)return;booted=true;sfx.open();const b=$('#boot');b.st
  // unlock speech on iOS with an immediate utterance
  setTimeout(()=>say(`${greet()}, ${userName}. Jarvis online. Tap the core or the microphone to talk, or type below.`),400);
  if(store.get('wake',false)&&SR){wake=true;$('#wake').checked=true;mkRec();try{rec.start()}catch{}}}
-window.J={browse,openSite,slides,define,crypto,fx,iss,lookup,showMap,showGlobe,weather,closeHolo,say,setStatus,log,setMode:m=>mode=m,name:()=>userName,queueSpeak,filler,setName:n=>{userName=n;store.set('name',n)}};
+window.J={roomContext,store,browse,openSite,slides,define,crypto,fx,iss,lookup,showMap,showGlobe,weather,closeHolo,say,setStatus,log,setMode:m=>mode=m,name:()=>userName,queueSpeak,filler,setName:n=>{userName=n;store.set('name',n)}};
 $('#boot').onclick=start;$('#boot').onkeydown=e=>{if(e.key==='Enter'||e.key===' ')start()};
 }
 </script>
