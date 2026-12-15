@@ -13,6 +13,7 @@ const wrap = fn => async (req, res) => { try { res.json(await fn(req)) } catch (
 async function test(a) {
   if (a.type === 'google') return { ok: true, sample: (await google.gmailSearch(a, { query: 'in:inbox', limit: 1 })).length };
   if (a.type === 'railway') { const r = await ops.railway(a, 'query { me { email } }'); return { ok: !r.errors, me: r.data?.me?.email } }
+  if (a.type === 'vercel') { const r = await ops.vercel(a, { path: '/v2/user' }); return { ok: true, user: r.user?.username } }
   if (a.type === 'shopify') { const r = await ops.shopify(a, '{ shop { name } }'); return { ok: !r.errors, shop: r.data?.shop?.name } }
   if (a.type === 'db') { const r = await ops.dbQuery(a, 'select current_database() as db, now() as at'); return { ok: true, ...r.rows[0] } }
   if (a.type === 'http') { const r = await ops.http(a, { path: '/' }); return { ok: r.status < 500, status: r.status } }

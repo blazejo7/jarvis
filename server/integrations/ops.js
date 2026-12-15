@@ -20,6 +20,18 @@ export const railway = (a, query, variables) => gql('https://backboard.railway.c
 export const RAILWAY_OVERVIEW = `query { projects { edges { node { id name services { edges { node { id name } } } environments { edges { node { id name } } } } } } }`;
 export const RAILWAY_DEPLOYS = `query($first:Int){ deployments(first:$first) { edges { node { id status createdAt url staticUrl service { name } environment { name } } } } }`;
 
+// ---- Vercel REST API ----
+export async function vercel(a, { method = 'GET', path, body }) {
+  const url = new URL(String(path).replace(/^\/*/, '/'), 'https://api.vercel.com');
+  if (url.origin !== 'https://api.vercel.com') throw new Error('Path must stay on api.vercel.com');
+  if (a.team_id && !url.searchParams.has('teamId')) url.searchParams.set('teamId', a.team_id);
+  const r = await fetch(url, { method, headers: { authorization: 'Bearer ' + a.token, 'content-type': 'application/json' }, body: body && method !== 'GET' ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000) });
+  const text = await r.text();
+  let data; try { data = JSON.parse(text) } catch { data = text }
+  if (!r.ok) throw new Error(`Vercel ${r.status}: ${data?.error?.message || String(text).slice(0, 200)}`);
+  return clip(data);
+}
+
 // ---- Shopify Admin GraphQL ----
 export const SHOPIFY_VERSION = process.env.SHOPIFY_API_VERSION || '2026-10';
 export const shopify = (a, query, variables) => gql(`https://${a.shop}/admin/api/${SHOPIFY_VERSION}/graphql.json`, { 'x-shopify-access-token': a.token }, query, variables);

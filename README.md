@@ -46,7 +46,7 @@ The `server/` folder is an always-on server. It keeps API keys off your devices,
 Open `/connections.html` on your Jarvis server (or Settings > Connections) to connect:
 
 - **Gmail + Google Calendar**, as many Gmail accounts as you like (Google sign-in, one-time Google Cloud setup shown on the page).
-- **Railway** (apps, deployments, logs, variables), **Supabase/Postgres** (your data), **Shopify** (orders, products, customers), and **any HTTPS API**.
+- **Railway** and **Vercel** (apps, deployments, logs, variables), **Supabase/Postgres** (your data), **Shopify** (orders, products, customers), and **any HTTPS API**.
 - **About your work**: private context Jarvis keeps in mind.
 
 Then just ask: "any emails from the accountant this week?", "reply to the courier saying Thursday works", "are my Railway apps healthy?", "how many orders yesterday?", "add chase supplier invoice to my list".

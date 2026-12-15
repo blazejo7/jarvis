@@ -91,6 +91,26 @@ const OPS_TOOLS = [
     run: ({ query, variables_json, account }) => ops.railway(accounts.need('railway', account), query, parseJSON(variables_json, 'variables_json')),
   },
   {
+    name: 'vercel_status', enabled: has('vercel'),
+    description: 'Overview of the user\'s Vercel apps: projects and the latest deployments with state (READY, ERROR, BUILDING) and URLs.',
+    input_schema: obj({ account: ACCOUNT }),
+    async run({ account }) {
+      const a = accounts.need('vercel', account);
+      const [p, d] = await Promise.all([ops.vercel(a, { path: '/v9/projects?limit=20' }), ops.vercel(a, { path: '/v6/deployments?limit=10' })]);
+      return {
+        projects: (p.projects || []).map(x => ({ id: x.id, name: x.name, framework: x.framework, updated: x.updatedAt })),
+        deployments: (d.deployments || []).map(x => ({ id: x.uid, project: x.name, state: x.state || x.readyState, target: x.target, url: x.url, created: x.created, commit: x.meta?.githubCommitMessage })),
+      };
+    },
+  },
+  {
+    name: 'vercel_api', enabled: has('vercel'), sideEffect: i => (i.method || 'GET').toUpperCase() !== 'GET',
+    description: 'Call the Vercel REST API (e.g. GET /v3/deployments/{id}/events for build logs, GET /v10/projects/{id}/env). GET runs directly; POST/PATCH/DELETE (redeploy, env changes, promote) need confirmation.',
+    input_schema: obj({ method: S, path: S, body_json: S, account: ACCOUNT, purpose: S }, ['path']),
+    preview: ({ method, path, purpose }) => ({ summary: `${purpose || 'call Vercel'} (${(method || 'GET').toUpperCase()} ${path})` }),
+    run: ({ method, path, body_json, account }) => ops.vercel(accounts.need('vercel', account), { method: (method || 'GET').toUpperCase(), path, body: parseJSON(body_json, 'body_json') }),
+  },
+  {
     name: 'shopify_graphql', enabled: has('shopify'), sideEffect: i => ops.isMutation(i.query),
     description: `Run a Shopify Admin GraphQL (${ops.SHOPIFY_VERSION}) operation on the user's store: orders, products, customers, inventory. Queries run directly; mutations (refunds, price or stock changes, fulfilments) need confirmation.`,
     input_schema: obj({ query: S, variables_json: S, account: ACCOUNT, purpose: { type: 'string', description: 'plain-English summary of what this does, for confirmation' } }, ['query', 'purpose']),
@@ -153,7 +173,7 @@ export function integrationsPrompt() {
   const by = t => list.filter(a => a.type === t).map(a => a.address || a.shop || a.label);
   const parts = [];
   if (by('google').length) parts.push(`Gmail and Google Calendar for ${by('google').join(', ')}`);
-  for (const t of ['railway', 'shopify', 'db', 'http']) if (by(t).length) parts.push(`${t === 'db' ? 'databases' : t}: ${by(t).join(', ')}`);
+  for (const t of ['railway', 'vercel', 'shopify', 'db', 'http']) if (by(t).length) parts.push(`${t === 'db' ? 'databases' : t}: ${by(t).join(', ')}`);
   // About-the-user's-work text is private, so it lives in the encrypted vault, not in this public repo.
   const work = vault.get('profile:work');
   return `Connected accounts: ${parts.join('; ') || 'none yet (they can be added at /connections.html)'}.
