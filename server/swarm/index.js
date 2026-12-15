@@ -54,7 +54,7 @@ async function notify(job) {
   if (job.notify !== 'call' || job.status !== 'done') return;
   try {
     const phone = await import('../phone.js');
-    if (phone.phoneReady()) await phone.callMe(`Sir, your ${job.kind === 'swarm' ? 'agent swarm' : 'AI council'} has finished. ${job.result.final.spoken}`);
+    if ((phone.canCallMe || phone.phoneReady)()) await phone.callMe(`Sir, your ${job.kind === 'swarm' ? 'agent swarm' : 'AI council'} has finished. ${job.result.final.spoken}`);
   } catch (e) { console.error('swarm call failed:', e.message) }
 }
 
