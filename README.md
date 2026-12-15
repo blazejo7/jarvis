@@ -40,6 +40,16 @@ Panels tile automatically (up to 4) and the core orb docks into the corner while
 
 New skills live in `skills/` and register their own phrases with `J.addIntent`, so each one is a single file.
 
+## 600+ plug-in skills
+
+`plugins/` holds about 440 live-data skills on free, keyless APIs and about 190 expert AI skills. Say "what can you do" or "skills for seo" to browse them.
+
+- **Live data:** sports scores and tables, F1, chess, crypto and currency charts, UK tax and mortgage maths, gate and steel calculators, recipes and cocktails, nutrition, rocket launches, aurora, air quality, wildlife, holidays and world clocks, unit conversions, QR codes, countries, places near me, tube and bus times, flights, games, jokes, trivia, translation, art, poems, books, music and radio. Results open as animated panels: maps with pulsing pins and labels, gauges, charts and drawings.
+- **Experts:** SEO, copywriting, emails, social posts and ads, UI and UX design, logos, sketches and illustrations (drawn live as SVG), website and dashboard mock-ups (rendered live), diagrams, prompts, business plans, quotes, code, workout and meal plans, itineraries and more. They run on the server's Claude key (`/api/expert`, model `EXPERT_MODEL`, default Claude Opus 5.5) or on the key saved in the browser.
+- **Skill forge:** "make a skill for writing wedding speeches" designs a new expert skill and keeps it on every device.
+- **Speed:** only a small catalogue of triggers loads at start; each pack loads the first time you use it. The Claude brain reaches every skill through one `use_skill` tool.
+- **Adding skills:** see `plugins/README.md`, then run `node plugins/build.mjs`.
+
 ## Optional brain (Claude)
 
 Open the gear icon and paste a Claude API key. Jarvis then holds real conversations and decides by itself which panels to open. Speed: it speaks a filler line instantly, uses the fast Claude Haiku 5.5 model, and speaks each sentence as it streams in. Whatever the brain did for a phrase is saved as a shortcut and replayed instantly (no AI call) next time. The key stays in that browser only; for anything beyond personal use it must move to a server (phase 2).
