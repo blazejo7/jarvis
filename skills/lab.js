@@ -2,7 +2,6 @@
 //  - "run python" / "python: work out compound interest"  -> Pyodide (MPL-2.0) runs real Python in the browser
 //  - "diagram how a gate opener works"                     -> Mermaid (MIT) diagram that draws itself
 //  - "plot sin x" / "graph x squared"                      -> function-plot (MIT), zoomable, animated trace
-//  - "translate good morning to Thai"                      -> browser Translator API or the server brain
 //  - "record my screen" / "stop recording"                 -> MediaRecorder, with a REC badge and download
 //  - "play something to focus to" / "stop the music"       -> Tone.js (MIT) generative ambient + live ring
 (() => {
@@ -30,9 +29,6 @@
 @keyframes draw{to{stroke-dashoffset:0}}
 .fplot{flex:1;min-height:240px}.fplot .function-plot .line{stroke-width:2.5;stroke-dasharray:3000;stroke-dashoffset:3000;animation:draw 2s ease forwards;filter:drop-shadow(0 0 4px currentColor)}
 .fplot text{fill:var(--c2,#cfe)}.fplot .axis path,.fplot .axis line{stroke:color-mix(in srgb,var(--c) 50%,transparent)}
-.tr{display:grid;gap:14px;padding:16px}.tr div{border-left:3px solid var(--c);padding:8px 12px;background:rgba(2,14,24,.6)}
-.tr b{display:block;font:600 10px Orbitron,sans-serif;letter-spacing:.14em;color:var(--c);margin-bottom:4px}
-.tr .to{font-size:22px;animation:morph 1.2s both}@keyframes morph{from{filter:blur(8px);letter-spacing:.4em;opacity:0}to{filter:none;letter-spacing:normal;opacity:1}}
 #recbadge{position:fixed;top:10px;right:10px;z-index:99;background:#c0122a;color:#fff;font:700 12px Orbitron,sans-serif;padding:6px 12px;border-radius:14px;animation:blink 1s steps(2) infinite;cursor:pointer}
 .amb{position:relative;height:100%;min-height:240px;display:flex;align-items:center;justify-content:center}.amb canvas{width:100%;height:100%}
 .amb .row{position:absolute;bottom:10px;left:10px}`;
@@ -132,25 +128,6 @@
     return say(`Plotting ${fns.join(' and ')}.`);
   }
 
-  /* ---- Translation ---- */
-  const LANG = { english: 'en', thai: 'th', polish: 'pl', spanish: 'es', french: 'fr', german: 'de', italian: 'it', portuguese: 'pt', chinese: 'zh', mandarin: 'zh', japanese: 'ja', korean: 'ko', russian: 'ru', ukrainian: 'uk', arabic: 'ar', hindi: 'hi', vietnamese: 'vi', dutch: 'nl', turkish: 'tr', indonesian: 'id', swedish: 'sv', greek: 'el' };
-  async function translate(text, lang) {
-    const code = LANG[lang.toLowerCase()];
-    let out = null;
-    if (code && 'Translator' in self && 'LanguageDetector' in self) {
-      try {
-        const det = await LanguageDetector.create(); const src = (await det.detect(text))[0]?.detectedLanguage || 'en';
-        if (src !== code) { const tr = await Translator.create({ sourceLanguage: src, targetLanguage: code }); out = { from: src, to: lang, text: await tr.translate(text), via: 'on-device' } }
-      } catch {}
-    }
-    if (!out) { try { out = { ...(await make('translate', `Translate into ${lang}: ${text}`)), via: 'server' } } catch (e) { return say('Translation needs the server brain or a recent Chrome: ' + e.message) } }
-    holo('TRANSLATION · ' + String(out.to || lang).toUpperCase(), `<div class="tr"><div><b>${esc(String(out.from || 'ORIGINAL').toUpperCase())}</b>${esc(text)}</div><div><b>${esc(String(out.to || lang).toUpperCase())} · ${out.via === 'on-device' ? 'ON-DEVICE' : 'JARVIS'}</b><span class="to">${esc(out.text)}</span></div></div>`, 'translate');
-    // Speak it in the target language's voice when the device has one.
-    const v = code && speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith(code));
-    if (v && !J.muted) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(out.text); u.voice = v; u.lang = v.lang; speechSynthesis.speak(u); return }
-    return say(out.say || out.text);
-  }
-
   /* ---- Screen recording ---- */
   let rec;
   async function recordScreen() {
@@ -225,7 +202,6 @@
   J.addIntent(R('(?:python|use python to|write (?:a )?python (?:script )?(?:to|that))[,:]? (.+)'), m => python(m[1]));
   J.addIntent(R('(?:draw (?:me )?)?(?:a )?(?:diagram|flowchart|flow chart|mind ?map)(?: of| for| showing| on)? (.+)|diagram (.+)'), m => diagram(m[1] || m[2]));
   J.addIntent(R('(?:plot|graph|draw the graph of|chart the function)(?: the function)? (.+)'), m => plot(m[1]));
-  J.addIntent(R('(?:translate|how (?:do|would) (?:you|i) say) (.+?) (?:in|into|to) ([a-z]+)'), m => translate(m[1], m[2]));
   J.addIntent(R('(?:start )?(?:record|recording) (?:my |the )?screen|screen ?record(?:ing)?'), () => recordScreen());
   J.addIntent(R('stop (?:the )?(?:screen )?recording'), () => stopRecording());
   J.addIntent(R('play (?:me )?(?:something|some music|music) (?:to |for )?(focus|calm|relax|energy|dark)?(?: to| music)?|(?:play )?(?:ambient|focus|background) music'), m => ambient({ relax: 'calm' }[m[1]] || m[1] || 'focus'));
@@ -233,5 +209,5 @@
   J.addTry?.('Plot sin x and cos x');
   J.addTry?.('Diagram how a sliding gate opener works');
   J.addTry?.('Play something to focus to');
-  Object.assign(J, { python, diagram, plot, translate, recordScreen, ambient });
+  Object.assign(J, { python, diagram, plot, recordScreen, ambient });
 })();

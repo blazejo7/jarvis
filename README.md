@@ -190,6 +190,5 @@ Any other server: `MCP_SERVERS='[{"id":"name","url":"https://…/mcp","headers":
 | "Python, work out the VAT on £4,250" / "Run python" | Writes and runs real Python (with numpy, pandas, matplotlib charts) inside the browser |
 | "Diagram how a sliding gate opener works" | A flowchart or mind map that draws itself; save as SVG |
 | "Plot sin x and cos x" / "Graph x squared" | Glowing, zoomable function plots |
-| "Translate good morning to Thai" | On-device translation in Chrome, otherwise the server brain; spoken in a native voice when the device has one |
 | "Record my screen" / "Stop recording" | Screen recording with a REC badge and a save button |
 | "Play something to focus to" (or calm, energy, dark) / "Stop the music" | Endless generative ambient music with a live audio ring |

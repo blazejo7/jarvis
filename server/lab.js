@@ -1,6 +1,6 @@
 // Lab endpoints for the browser skills in skills/vision.js and skills/lab.js:
 // camera vision (Claude looks through the camera and marks what it sees), and small "make" jobs
-// (Mermaid diagrams, Python snippets, plot expressions, translations) that need a brain but no tools.
+// (Mermaid diagrams, Python snippets, plot expressions) that need a brain but no tools.
 import { askTier } from './brain.js';
 
 const VISION_SYSTEM = `You are Jarvis's eyes. You get one camera frame and the user's question.
@@ -14,7 +14,6 @@ const MAKE = {
   mermaid: { tier: 'claude', max: 1200, system: 'Write a Mermaid diagram (flowchart, sequence, mindmap, timeline or gantt: pick the best fit) for the request. Reply with ONLY the Mermaid code, no code fences, no prose. Keep labels short; quote labels containing punctuation. At most 18 nodes.' },
   python: { tier: 'claude', max: 1500, system: 'Write a short self-contained Python 3 script for the request that runs in Pyodide (numpy, pandas, matplotlib available; no network, no input()). Print results clearly; for charts use matplotlib and plt.show(). Reply with ONLY the code, no fences.' },
   plot: { tier: 'free', max: 200, system: 'Turn the request into function-plot expressions in x, using JS-math syntax understood by function-plot (e.g. sin(x), x^2, exp(x), log(x), sqrt(x), abs(x)). Reply with ONLY JSON: {"fns": ["expr", ...], "x": [min, max]}.' },
-  translate: { tier: 'free', max: 800, system: 'Translate the text into the requested language. Reply with ONLY JSON: {"from": "source language name", "to": "target language name", "text": "translation", "say": "the translation written for a text-to-speech voice"}.' },
 };
 
 export function parseJSONLoose(s) {
@@ -58,7 +57,7 @@ export function mountLab(app, auth) {
     try {
       let out = await askTier(k.tier, { system: k.system, maxTokens: k.max, messages: [{ role: 'user', content: String(prompt).slice(0, 4000) }] });
       out = String(out).replace(/^```[a-z]*\s*|\s*```$/gi, '').trim();
-      if (kind === 'plot' || kind === 'translate') {
+      if (kind === 'plot') {
         const j = parseJSONLoose(out);
         if (!j) return res.status(502).json({ error: 'model did not return JSON' });
         return res.json(j);
