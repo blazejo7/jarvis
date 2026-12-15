@@ -567,10 +567,12 @@ function start(){if(booted)return;booted=true;sfx.open();const b=$('#boot');b.st
  // unlock speech on iOS with an immediate utterance
  setTimeout(()=>say(`${greet()}, ${userName}. Jarvis online. Tap the core or the microphone to talk, or type below.`),400);
  if(store.get('wake',false)&&SR){wake=true;$('#wake').checked=true;mkRec();try{rec.start()}catch{}}}
-window.J={browse,openSite,slides,define,crypto,fx,iss,lookup,showMap,showGlobe,weather,closeHolo,say,setStatus,log,setMode:m=>mode=m,name:()=>userName,queueSpeak,filler,setName:n=>{userName=n;store.set('name',n)}};
+window.J={holo,lib,getJSON,esc,sfx,run,addIntent:(re,fn)=>intents.unshift([re,fn]),addTry:t=>{tries.unshift(t);renderChips()},browse,openSite,slides,define,crypto,fx,iss,lookup,showMap,showGlobe,weather,closeHolo,say,setStatus,log,setMode:m=>mode=m,name:()=>userName,queueSpeak,filler,setName:n=>{userName=n;store.set('name',n)}};
 $('#boot').onclick=start;$('#boot').onkeydown=e=>{if(e.key==='Enter'||e.key===' ')start()};
 }
 </script>
 <script type="module" src="brain.js"></script>
+<script src="skills/live.js" defer></script>
+<script src="skills/agents.js" defer></script>
 </body>
 </html>
