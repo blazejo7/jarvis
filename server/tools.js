@@ -5,6 +5,8 @@ import { remember, forget, kv } from './memory.js';
 import { council } from './providers.js';
 import { searchKnowledge, addKnowledge } from './knowledge.js';
 import { sendToDesktop, RISKY, ACTIONS, desktopInfo } from './desktop.js';
+import { requestApproval } from './approvals.js';
+import { logAction } from './actions.js';
 
 const obj = (props, req = Object.keys(props)) => ({ type: 'object', properties: props, required: req, additionalProperties: false });
 const str = { type: 'string' }, num = { type: 'number' };
@@ -13,9 +15,32 @@ const TZ = () => process.env.TZ || 'Asia/Bangkok';
 
 const registry = new Map();
 export function registerTools(list) { for (const t of list) registry.set(t.name, t) }
-export const serverTools = () => [...registry.values()];
+// Tool shape: { name, description, input_schema, sideEffect?: bool | fn(input), summary?: fn(input) -> string,
+//   preview?: async fn(input, ctx) -> { summary, details }, enabled?: fn() -> bool, strict?: bool, run(input, ctx) }
+export const serverTools = () => [...registry.values()].filter(t => !t.enabled || (typeof t.enabled === 'function' ? t.enabled() : t.enabled));
+export const registeredTools = serverTools;
 export const getTool = name => registry.get(name);
-export const toolDefs = list => list.map(({ name, description, input_schema }) => ({ name, description, input_schema, strict: true }));
+export const hasTool = name => registry.has(name);
+export const toolDefs = list => list.map(({ name, description, input_schema, strict }) => ({ name, description, input_schema, ...(strict ? { strict: true } : {}) }));
+export const toolSchemas = () => toolDefs(serverTools());
+export const isSideEffect = (t, input) => (typeof t.sideEffect === 'function' ? !!t.sideEffect(input) : !!t.sideEffect);
+
+/** Run a registered tool. Side effects never run here: they become a pending approval with a code-written read-back. */
+export async function runRegistered(name, input, ctx = {}) {
+  const t = registry.get(name);
+  if (!t) return { error: 'unknown tool ' + name };
+  if (isSideEffect(t, input)) {
+    const preview = t.preview ? await t.preview(input, ctx) : { summary: t.summary?.(input) || `run ${name.replace(/_/g, ' ')} with ${JSON.stringify(input).slice(0, 200)}` };
+    return requestApproval({
+      sessionId: ctx.sessionId, channel: ctx.channel, tool: name, summary: preview.summary, details: preview.details ?? input,
+      run: async () => { const result = await t.run(input, ctx); logAction({ channel: ctx.channel, tool: name, args: input, result }); return result },
+    });
+  }
+  let out;
+  try { out = await t.run(input, ctx) } catch (e) { out = { error: String(e.message || e) } }
+  logAction({ channel: ctx.channel, tool: name, args: input, result: out });
+  return out;
+}
 
 const WMO = { 0: 'clear sky', 1: 'mainly clear', 2: 'partly cloudy', 3: 'overcast', 45: 'fog', 48: 'fog', 51: 'light drizzle', 53: 'drizzle', 55: 'heavy drizzle', 61: 'light rain', 63: 'rain', 65: 'heavy rain', 71: 'light snow', 73: 'snow', 75: 'heavy snow', 80: 'rain showers', 81: 'rain showers', 82: 'violent showers', 95: 'thunderstorm', 96: 'thunderstorm with hail', 99: 'thunderstorm with hail' };
 
@@ -84,6 +109,6 @@ registerTools([
     summary: i => ({ shutdown: 'shut down your computer', restart: 'restart your computer', sleep: 'put your computer to sleep', close_app: `close ${i.target} on your computer` }[i.action]),
     run: i => sendToDesktop(i.action, { target: i.target }),
   },
-]);
+].map(t => ({ ...t, strict: true }))); // built-in schemas are strict-ready
 
 export const desktopNote = () => { const d = desktopInfo(); return d ? `The user's computer (${d.platform}, ${d.host}) is connected for pc_control${d.apps.length ? '; known apps: ' + d.apps.slice(0, 30).join(', ') : ''}.` : 'The desktop agent is not connected, so pc_control will fail; say so if asked.' };

@@ -13,10 +13,11 @@ const save = () => { clearTimeout(timer); timer = setTimeout(() => { fs.mkdirSyn
 export function logAction({ channel = '', tool, args = {}, result = '' }) {
   rows.push({
     at: new Date().toISOString(), channel, tool,
-    args: redact(JSON.stringify(args)).slice(0, 500),
-    result: redact(typeof result === 'string' ? result : JSON.stringify(result)).slice(0, 500),
+    args: String(redact(args ?? {})).slice(0, 500),
+    result: String(redact(result ?? '')).slice(0, 500),
   });
   if (rows.length > 2000) rows = rows.slice(-2000);
   save();
 }
 export const recentActions = (n = 100) => rows.slice(-Math.max(1, Math.min(n, 500))).reverse();
+export const actions = (n = 100) => rows.slice(-Math.max(1, Math.min(n, 500))); // oldest first (integrations routes)

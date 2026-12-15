@@ -7,10 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { converse, brains } from './brain.js';
 import { facts, forget, recent } from './memory.js';
 import { discover } from './providers.js';
+import { mountIntegrations } from './integrations/routes.js';
 import { mountPhone, phoneReady, callMe, scheduleBriefing, wireNumber } from './phone.js';
 import { stats } from './router.js';
-import { recentActions } from './actions.js';
-import { listPending, resolveApproval } from './approvals.js';
 import { addKnowledge, addUrl, listKnowledge, deleteKnowledge, searchKnowledge } from './knowledge.js';
 import { mountDesktop, desktopInfo } from './desktop.js';
 import { setNotifier, startReminders } from './tools.js';
@@ -70,9 +69,7 @@ app.post('/api/call-me', auth, async (req, res) => {
 
 // Model hierarchy stats, the action log and approvals.
 app.get('/api/brain', auth, (req, res) => res.json({ ...brains(), ...stats() }));
-app.get('/api/actions', auth, (req, res) => res.json({ actions: recentActions(Number(req.query.limit) || 100) }));
-app.get('/api/approvals', auth, (req, res) => res.json({ pending: listPending() }));
-app.post('/api/approvals/:id', auth, async (req, res) => res.json(await resolveApproval(req.params.id, req.body?.approve === true)));
+// /api/approvals and /api/actions are mounted in integrations/routes.js.
 
 // Knowledge dump: paste text, send a link, or upload a file's text (the web app extracts PDFs).
 app.get('/api/knowledge', auth, (req, res) => res.json({ items: listKnowledge(), results: req.query.q ? searchKnowledge(String(req.query.q), 8) : undefined }));
@@ -87,6 +84,7 @@ app.delete('/api/knowledge/:id', auth, (req, res) => res.json({ removed: deleteK
 
 mountDesktop(app, auth);
 mountPhone(app);
+mountIntegrations(app, auth);
 mountAgents(app, auth);
 
 // Serve the web app itself, so one URL works on every device.

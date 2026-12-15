@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jarvis · Connections</title>
+<style>
+  :root { --c: #4fd8ff; --bg: #020e18; --fg: #cfefff; --dim: #7fa9bd }
+  * { box-sizing: border-box }
+  body { margin: 0; background: radial-gradient(ellipse at top, #062436, var(--bg) 70%); color: var(--fg); font: 16px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; min-height: 100vh }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 60px }
+  h1 { font-weight: 300; letter-spacing: .2em; text-transform: uppercase; color: var(--c); margin: 0 0 4px }
+  h2 { font-weight: 400; color: var(--c); font-size: 18px; margin: 0 0 8px }
+  p.sub { color: var(--dim); margin: 0 0 20px }
+  section { border: 1px solid rgba(79,216,255,.3); border-radius: 12px; padding: 16px; margin: 14px 0; background: rgba(2,14,24,.6) }
+  label { display: block; font-size: 14px; color: var(--dim); margin-top: 8px }
+  input, textarea { width: 100%; height: 42px; margin-top: 4px; background: rgba(2,14,24,.9); border: 1px solid rgba(79,216,255,.35); border-radius: 8px; color: var(--fg); padding: 0 10px; font-size: 15px }
+  textarea { height: 90px; padding: 8px 10px; resize: vertical }
+  button { margin-top: 10px; padding: 9px 16px; border-radius: 8px; border: 1px solid var(--c); background: rgba(79,216,255,.18); color: var(--fg); font-size: 15px; cursor: pointer }
+  button.ghost { background: transparent; border-color: rgba(79,216,255,.4) }
+  .row { display: flex; gap: 10px; flex-wrap: wrap } .row > * { flex: 1 1 200px }
+  .acct { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid rgba(79,216,255,.12) }
+  .acct small { color: var(--dim) } .acct button { margin: 0 0 0 6px; padding: 5px 10px; font-size: 13px }
+  .msg { padding: 10px 12px; border-radius: 8px; margin: 10px 0; background: rgba(79,216,255,.12) } .msg.err { background: rgba(255,90,90,.15) }
+  code { background: rgba(79,216,255,.1); padding: 1px 5px; border-radius: 4px; word-break: break-all }
+  ol { padding-left: 20px; margin: 6px 0 } a { color: var(--c) }
+</style>
+</head>
+<body>
+<main>
+  <h1>Connections</h1>
+  <p class="sub">Accounts Jarvis can use, for every business you run (use the Name fields, e.g. "Bylo"). Passwords and keys are stored encrypted on your Jarvis server and are never shown again. Jarvis reads freely, but asks you before it sends, deletes, deploys, changes data or spends anything. <a href="./">Back to Jarvis</a></p>
+  <div id="note"></div>
+
+  <section id="tokbox" hidden>
+    <h2>Server token</h2>
+    <label>Your JARVIS_TOKEN<input id="tok" type="password" autocomplete="off"></label>
+    <button id="tokSave">Unlock</button>
+  </section>
+
+  <div id="app" hidden>
+    <section>
+      <h2>Connected</h2>
+      <div id="list"></div>
+    </section>
+
+    <section>
+      <h2>Gmail &amp; Google Calendar</h2>
+      <div id="gReady" hidden>
+        <p>Add each Gmail address you want Jarvis to handle. Sign in once per account.</p>
+        <button id="gSignin">Sign in with Google</button>
+      </div>
+      <div id="gSetup" hidden>
+        <p>One-time setup (about 5 minutes) so Jarvis can sign in to Gmail:</p>
+        <ol>
+          <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a> and create a project called Jarvis.</li>
+          <li>Enable the <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Gmail API</a> and the <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener">Calendar API</a>.</li>
+          <li>On <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>: choose External, add your Gmail addresses as test users, then under Audience press <b>Publish app</b> (otherwise Google logs Jarvis out every 7 days).</li>
+          <li>Under Clients, create a <b>Web application</b> client with this redirect URI: <code id="redir"></code></li>
+          <li>Paste the client ID and secret here.</li>
+        </ol>
+        <div class="row"><label>Client ID<input id="gId" autocomplete="off"></label><label>Client secret<input id="gSecret" type="password" autocomplete="off"></label></div>
+        <button id="gSave">Save</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>Railway</h2>
+      <p>Create a token at <a href="https://railway.com/account/tokens" target="_blank" rel="noopener">railway.com/account/tokens</a>.</p>
+      <label>Account token<input id="rTok" type="password" autocomplete="off"></label>
+      <button data-add="railway">Connect Railway</button>
+    </section>
+
+    <section>
+      <h2>Vercel</h2>
+      <p>Create a token at <a href="https://vercel.com/account/settings/tokens" target="_blank" rel="noopener">vercel.com/account/settings/tokens</a>. Add a team ID if the projects live in a team.</p>
+      <div class="row"><label>Name<input id="vLabel" placeholder="e.g. Bylo"></label><label>Token<input id="vTok" type="password" autocomplete="off"></label></div>
+      <label>Team ID (optional)<input id="vTeam" placeholder="team_..."></label>
+      <button data-add="vercel">Connect Vercel</button>
+    </section>
+
+    <section>
+      <h2>Supabase / Postgres</h2>
+      <p>In Supabase: Project Settings &gt; Database &gt; Connection string (Session pooler, URI), with your password filled in.</p>
+      <div class="row"><label>Name<input id="dLabel" placeholder="e.g. orders app"></label><label>Connection string<input id="dUrl" type="password" placeholder="postgresql://..." autocomplete="off"></label></div>
+      <button data-add="db">Connect database</button>
+    </section>
+
+    <section>
+      <h2>Shopify</h2>
+      <p>In Shopify admin: Settings &gt; Apps &gt; Develop apps &gt; create an app, give it Admin API scopes (orders, products, customers, inventory), install it, and copy the Admin API access token.</p>
+      <div class="row"><label>Store<input id="sShop" placeholder="your-store.myshopify.com"></label><label>Admin API token<input id="sTok" type="password" autocomplete="off"></label></div>
+      <button data-add="shopify">Connect Shopify</button>
+    </section>
+
+    <section>
+      <h2>Any other API</h2>
+      <div class="row"><label>Name<input id="hLabel" placeholder="e.g. gates app"></label><label>Base URL (https)<input id="hUrl" placeholder="https://api.example.com"></label></div>
+      <div class="row"><label>Auth header name<input id="hHead" placeholder="Authorization"></label><label>Auth header value<input id="hVal" type="password" placeholder="Bearer ..." autocomplete="off"></label></div>
+      <button data-add="http">Connect API</button>
+    </section>
+
+    <section>
+      <h2>About your work</h2>
+      <p>Private context Jarvis keeps in mind (company, people you deal with, how you like replies written). Stored encrypted.</p>
+      <textarea id="work"></textarea>
+      <button id="workSave">Save</button>
+    </section>
+  </div>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const TOK = 'jarvis.serverToken';
+const tok = () => { try { return localStorage.getItem(TOK) || '' } catch { return '' } };
+const note = (t, err) => { $('#note').innerHTML = ''; if (!t) return; const d = document.createElement('div'); d.className = 'msg' + (err ? ' err' : ''); d.textContent = t; $('#note').append(d); scrollTo(0, 0) };
+async function api(path, method = 'GET', body) {
+  const r = await fetch(path, { method, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok() }, body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 401) { $('#tokbox').hidden = false; $('#app').hidden = true; throw new Error('Enter your Jarvis server token first.') }
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+  return j;
+}
+function row(a) {
+  const d = document.createElement('div'); d.className = 'acct';
+  const t = document.createElement('div');
+  t.innerHTML = '<div></div><small></small>';
+  t.firstChild.textContent = a.address || a.label;
+  t.lastChild.textContent = { google: 'Gmail + Calendar', railway: 'Railway', vercel: 'Vercel', shopify: 'Shopify · ' + (a.shop || ''), db: 'Database', http: 'API · ' + (a.base_url || '') }[a.type] || a.type;
+  const b = document.createElement('div');
+  const test = document.createElement('button'); test.className = 'ghost'; test.textContent = 'Test';
+  test.onclick = async () => { test.textContent = '…'; try { const r = await api(`api/integrations/${a.id}/test`, 'POST'); note('Working: ' + JSON.stringify(r)) } catch (e) { note(e.message, true) } test.textContent = 'Test' };
+  const rm = document.createElement('button'); rm.className = 'ghost'; rm.textContent = 'Remove';
+  rm.onclick = async () => { if (!confirm('Remove ' + (a.address || a.label) + ' from Jarvis?')) return; await api('api/integrations/' + a.id, 'DELETE'); load() };
+  b.append(test, rm); d.append(t, b); return d;
+}
+async function load() {
+  try {
+    const s = await api('api/integrations');
+    $('#tokbox').hidden = true; $('#app').hidden = false;
+    if (s.vault.locked) note('The vault cannot be opened: the server key changed. Restore the old JARVIS_VAULT_KEY.', true);
+    $('#list').replaceChildren(...(s.accounts.length ? s.accounts.map(row) : [Object.assign(document.createElement('p'), { textContent: 'Nothing connected yet.' })]));
+    $('#gReady').hidden = !s.google.configured; $('#gSetup').hidden = s.google.configured;
+    $('#redir').textContent = s.google.redirect_uri;
+    if (document.activeElement !== $('#work')) $('#work').value = s.work;
+  } catch (e) { note(e.message, true) }
+}
+$('#tokSave').onclick = () => { try { localStorage.setItem(TOK, $('#tok').value.trim()) } catch {} note(''); load() };
+$('#gSave').onclick = async () => { try { await api('api/integrations/google/client', 'POST', { client_id: $('#gId').value.trim(), client_secret: $('#gSecret').value.trim() }); note('Saved. Now sign in with each Gmail account.'); load() } catch (e) { note(e.message, true) } };
+$('#gSignin').onclick = async () => { try { location.href = (await api('api/integrations/google/start', 'POST', {})).url } catch (e) { note(e.message, true) } };
+$('#workSave').onclick = async () => { try { await api('api/integrations/work', 'POST', { work: $('#work').value }); note('Saved.') } catch (e) { note(e.message, true) } };
+const forms = {
+  railway: () => ({ type: 'railway', label: 'Railway', token: $('#rTok').value.trim() }),
+  vercel: () => ({ type: 'vercel', label: $('#vLabel').value.trim() || 'Vercel', token: $('#vTok').value.trim(), team_id: $('#vTeam').value.trim() || undefined }),
+  db: () => ({ type: 'db', label: $('#dLabel').value.trim() || 'Supabase', url: $('#dUrl').value.trim() }),
+  shopify: () => ({ type: 'shopify', shop: $('#sShop').value.trim(), token: $('#sTok').value.trim() }),
+  http: () => ({ type: 'http', label: $('#hLabel').value.trim(), base_url: $('#hUrl').value.trim(), headers: $('#hVal').value ? { [$('#hHead').value.trim() || 'Authorization']: $('#hVal').value.trim() } : {} }),
+};
+document.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => {
+  try {
+    const a = await api('api/integrations', 'POST', forms[b.dataset.add]());
+    b.closest('section').querySelectorAll('input').forEach(i => i.value = '');
+    const t = await api(`api/integrations/${a.id}/test`, 'POST').catch(e => ({ error: e.message }));
+    note(t.error ? `Saved ${a.label}, but the test failed: ${t.error}` : `Connected ${a.label}.`, !!t.error);
+    load();
+  } catch (e) { note(e.message, true) }
+});
+const q = new URLSearchParams(location.search);
+if (q.get('connected')) note('Connected ' + q.get('connected') + '. Add another Gmail account the same way.');
+if (q.get('error')) note('Google sign-in failed: ' + q.get('error'), true);
+if (q.toString()) history.replaceState(null, '', location.pathname);
+if (!tok()) { $('#tokbox').hidden = false } else load();
+</script>
+</body>
+</html>

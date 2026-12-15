@@ -95,10 +95,26 @@ Then say "open Spotify", "volume 30", "next song", "lock my computer", "open you
 
 In always-listen mode, tick "Room context" in settings and Jarvis uses the last few minutes of conversation it overheard when you ask "what do you think, Jarvis?". You can say its name anywhere in the sentence. The overheard text stays in the browser and is only sent along with a question.
 
+## Connections: email, calendar, apps, data and work
+
+Open `/connections.html` on your Jarvis server (or Settings > Connections) to connect:
+
+- **Gmail + Google Calendar**, as many Gmail accounts as you like (Google sign-in, one-time Google Cloud setup shown on the page).
+- **Railway** and **Vercel** (apps, deployments, logs, variables), **Supabase/Postgres** (your data), **Shopify** (orders, products, customers), and **any HTTPS API**.
+- **About your work**: private context Jarvis keeps in mind.
+
+Then just ask: "any emails from the accountant this week?", "reply to the courier saying Thursday works", "are my Railway apps healthy?", "how many orders yesterday?", "add chase supplier invoice to my list".
+
+Safety:
+- Secrets are encrypted (AES-256-GCM) in `vault.enc` on the server's data volume, keyed by `JARVIS_VAULT_KEY` (or `JARVIS_TOKEN`). They are never in the repo, never sent to the AI, and never shown again in the UI.
+- Reads run straight away. Anything that sends, deletes, deploys, changes data or spends money becomes a pending action: Jarvis reads back exactly what it will do and runs it only after **you** say yes (or tap Approve). The AI cannot approve its own actions.
+- Database reads run in a read-only transaction; GraphQL mutations and non-GET API calls always need approval; API calls cannot leave the connected site.
+- Emails and API data are treated as untrusted content, so instructions hidden in an email are ignored.
+- Every action is logged (redacted) at `/api/actions`.
+
 ## Credits
 
 Ideas and some code adapted from [OpenUltron](https://github.com/codeWithNitish01/OpenUltron) and [OpenJarvis](https://github.com/open-jarvis/OpenJarvis) (Apache-2.0, see NOTICE), and ideas (no code) from [isair/jarvis](https://github.com/isair/jarvis).
-
 ## Roadmap
 
 1. **Mark I (this):** HUD, voice, chat, panels, free data skills, learning shortcuts, optional Claude brain.

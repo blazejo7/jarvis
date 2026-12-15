@@ -17,10 +17,12 @@ const PATTERNS = [
   /\bxox[abpr]-[A-Za-z0-9-]{10,}/g,
   /\b\d{8,10}:AA[A-Za-z0-9_-]{30,}/g, // Telegram bot token
   /\bAC[0-9a-f]{32}\b/g, // Twilio account SID
+  /\b(postgres(ql)?|mysql|mongodb(\+srv)?|redis):\/\/[^:\s]+:[^@\s]+@/gi, // database URLs with a password
+  /\bshp(at|ss|ca)_[A-Za-z0-9]{16,}/g, // Shopify
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, // JWT
 ];
 // "password: hunter2", "PIN is 4821", "api key = abc"
-const LABELLED = /\b(password|passcode|passwd|pwd|pin|cvv|cvc|secret|api[ _-]?key|access[ _-]?token|auth[ _-]?token)(\s*(?:is|:|=|-)\s*)(\S+)/gi;
+const LABELLED = /\b(password|passcode|passwd|pwd|pin|cvv|cvc|secret|client[_-]?secret|token|api[ _-]?key|access[ _-]?token|auth[ _-]?token|authorization)("?\s*(?:is|:|=|-)\s*"?)([^\s",}]+)/gi;
 // "Your OTP is 482913", "verification code: 5521"
 const OTP = /\b(otp|one[- ]time|verification|security|login|sign[- ]?in|auth\w*|confirmation)\b([^.\n\d]{0,40}?)\b(\d{4,8})\b/gi;
 const CARD = /\b(?:\d[ -]?){12,18}\d\b/g;
@@ -42,9 +44,10 @@ function envSecrets() {
     .map(([, v]) => v))].sort((a, b) => b.length - a.length);
 }
 
-export function redact(text) {
-  if (!text) return text;
-  let t = String(text);
+export function redact(value) {
+  if (value == null || value === '') return value;
+  let t = typeof value === 'string' ? value : JSON.stringify(value);
+  if (t === undefined) return t;
   for (const v of envSecrets()) t = t.split(v).join(HIDDEN);
   for (const p of PATTERNS) t = t.replace(p, HIDDEN);
   t = t.replace(LABELLED, (_, a, b) => a + b + HIDDEN);

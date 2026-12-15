@@ -1,44 +1,59 @@
-// Approval gate: anything with a side effect (shutting down your PC, sending a message,
-// spending money) is held until YOU say yes. The read-back is written by code, not the
-// model, so you approve exactly what will happen (idea from OpenUltron).
-// Approval only comes from the user: their next message saying yes, or the UI button
-// (POST /api/approvals/:id). The model can never approve its own request.
+// Approval gate: anything with a side effect (send, delete, deploy, spend, shut down your PC)
+// is held until YOU say yes. The model can only propose; the read-back is written by code,
+// so you approve exactly what will happen (idea from OpenUltron).
+// Approval only comes from the user's own next message in the same session ("yes"),
+// or from POST /api/approvals/:id in the UI. Never from the model.
 import crypto from 'node:crypto';
 import { logAction } from './actions.js';
 import { YES, NO } from './safety.js';
 
-const pending = new Map(); // id -> { id, sessionId, channel, tool, summary, details, run, at }
 const TTL = 10 * 60 * 1000;
+const pending = new Map(); // id -> { id, sessionId, channel, tool, summary, details, run, at }
+
+function sweep() { const now = Date.now(); for (const [id, p] of pending) if (now - p.at > TTL) pending.delete(id) }
 
 export function requestApproval({ sessionId = '', channel = '', tool, summary, details = {}, run }) {
-  for (const [id, p] of pending) if (p.sessionId === sessionId || Date.now() - p.at > TTL) pending.delete(id); // one at a time per session
-  const id = crypto.randomUUID();
+  sweep();
+  // One pending action per session: a new proposal replaces the old one.
+  for (const [id, p] of pending) if (p.sessionId === sessionId) pending.delete(id);
+  const id = crypto.randomBytes(6).toString('hex');
   pending.set(id, { id, sessionId, channel, tool, summary, details, run, at: Date.now() });
   logAction({ channel, tool: 'approval-requested:' + tool, args: details, result: summary });
-  return { pending: true, id, say: `Shall I ${summary}? Say yes to confirm, or no to cancel.` };
+  const say = `Shall I ${summary}? Say yes to confirm.`;
+  return { pending: true, id, say, note: 'Not done yet. Read the "say" text to the user verbatim and wait; only the user can approve.' };
 }
 
-export const listPending = () => [...pending.values()].filter(p => Date.now() - p.at <= TTL).map(({ run, ...p }) => p);
-export const pendingFor = sessionId => [...pending.values()].find(p => p.sessionId === sessionId && Date.now() - p.at <= TTL);
+export const listPending = () => { sweep(); return [...pending.values()].map(({ run, ...p }) => p) };
+export const pendingFor = sessionId => { sweep(); return [...pending.values()].find(p => p.sessionId === sessionId) };
 
+// Short spoken outcome for a run() result.
+function spoken(result) {
+  if (typeof result === 'string') return result;
+  if (result?.error) return `That didn't work: ${result.error}`;
+  return result?.say || 'Done.';
+}
+
+/** Returns { done, result, say } | { cancelled, say } | { error }. */
 export async function resolveApproval(id, approve) {
   const p = pending.get(id);
-  if (!p) return { ok: false, error: 'No such pending action (it may have expired).' };
+  if (!p) return { error: 'No such pending action (it may have expired).' };
   pending.delete(id);
-  if (!approve) { logAction({ channel: p.channel, tool: 'declined:' + p.tool, args: p.details, result: 'cancelled' }); return { ok: true, approved: false, say: 'Cancelled.' } }
-  let result;
-  try { result = await p.run() } catch (e) { result = { error: String(e.message || e) } }
-  logAction({ channel: p.channel, tool: 'approved:' + p.tool, args: p.details, result });
-  const say = typeof result === 'string' ? result : result?.say || (result?.error ? `That didn't work: ${result.error}` : 'Done.');
-  return { ok: true, approved: true, result, say };
+  if (!approve) { logAction({ channel: p.channel, tool: 'declined:' + p.tool, args: p.details, result: 'cancelled' }); return { cancelled: true, tool: p.tool, say: 'Cancelled.' } }
+  let out;
+  try { const result = await p.run(); out = { done: !result?.error, tool: p.tool, result, ...(result?.error ? { error: String(result.error) } : {}), say: spoken(result) } }
+  catch (e) { out = { done: false, tool: p.tool, error: String(e.message || e), say: `That didn't work: ${e.message || e}` } }
+  logAction({ channel: p.channel, tool: 'approved:' + p.tool, args: p.details, result: out.result ?? out.error });
+  return out;
 }
 
-/** Called at the start of each user turn. Returns a reply if the message answered a pending approval. */
+// Called by the brain before each user turn. Returns null, or the outcome of the user's yes/no
+// ({ summary, done | cancelled | error | dropped, say? }). "dropped" means the message was about
+// something else: the action is discarded and the message is handled normally.
 export async function answerPending(sessionId, text) {
   const p = pendingFor(sessionId);
   if (!p) return null;
-  if (YES.test(text)) return (await resolveApproval(p.id, true)).say;
-  if (NO.test(text)) return (await resolveApproval(p.id, false)).say;
-  pending.delete(p.id); // anything else: dropped, and the message is handled normally
-  return null;
+  if (YES.test(text)) return { summary: p.summary, ...(await resolveApproval(p.id, true)) };
+  if (NO.test(text)) return { summary: p.summary, ...(await resolveApproval(p.id, false)) };
+  pending.delete(p.id);
+  return { summary: p.summary, dropped: true };
 }

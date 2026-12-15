@@ -50,7 +50,7 @@ test('risky actions wait for a yes from the user', async () => {
   replies = [[{ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c9', function: { name: 'pc_control', arguments: '{"action":"shutdown","target":""}' } }] } }] }]];
   const said = [];
   await converse({ sessionId: 't4', text: 'shut down my pc', onSentence: s => said.push(s) });
-  assert.match(said.join(' '), /Shall I shut down your computer\? Say yes/);
+  assert.match(said.join(' '), /Shall I shut down your computer\? Say yes to confirm/);
   assert.equal(listPending().length, 1);
   const after = [];
   await converse({ sessionId: 't4', text: 'yes', onSentence: s => after.push(s) });
