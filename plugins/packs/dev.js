@@ -29,6 +29,30 @@ const STATUS = {
 };
 const SVC = 'github|claude|anthropic|openai|chatgpt|cloudflare|vercel|netlify|npm|discord|reddit|digital ?ocean|atlassian|jira|zoom|supabase|stripe';
 const SC = { operational: '#7dffb0', degraded_performance: '#f0e641', partial_outage: '#ff9e3d', major_outage: '#ff5050', under_maintenance: '#7db8ff' };
+// Status tiles: coloured by state, with a pulsing beacon (faster when something is wrong).
+const TILE_CSS = `<style>
+.dv-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:12px 0}
+.dv-tile{position:relative;padding:10px 12px 10px 30px;border:1px solid color-mix(in srgb,var(--sc) 60%,transparent);background:color-mix(in srgb,var(--sc) 10%,transparent);box-shadow:inset 0 0 18px color-mix(in srgb,var(--sc) 14%,transparent);animation:pkIn .45s both;cursor:default}
+.dv-tile[data-run]{cursor:pointer}.dv-tile[data-run]:hover{background:color-mix(in srgb,var(--sc) 22%,transparent)}
+.dv-tile b{display:block;color:#fff;font:600 13px Orbitron,sans-serif;letter-spacing:.06em}.dv-tile span{display:block;color:var(--sc);font-size:14px;margin-top:2px}
+.dv-tile i{position:absolute;left:11px;top:14px;width:10px;height:10px;border-radius:50%;background:var(--sc);box-shadow:0 0 10px var(--sc)}
+.dv-tile i:after{content:'';position:absolute;inset:-5px;border-radius:50%;border:2px solid var(--sc);animation:dvPing var(--sp,2.4s) ease-out infinite}
+.dv-tile.bad{border-width:2px}
+@keyframes dvPing{0%{transform:scale(.4);opacity:.9}100%{transform:scale(1.9);opacity:0}}
+</style>`;
+const tile = (k, name, state, col, i, run, bad) => `<div class="dv-tile${bad ? ' bad' : ''}" ${run ? `data-run="${k.esc(run)}"` : ''} style="--sc:${col};--sp:${bad ? '1s' : '2.6s'};animation-delay:${(i * .04).toFixed(2)}s"><i></i><b>${k.esc(name)}</b><span>${k.esc(state)}</span></div>`;
+// Where an IP is: geojs geolocation -> map point, or null.
+async function ipPoint(k, ip, label) {
+  try { const g = await k.get(`https://get.geojs.io/v1/ip/geo/${encodeURIComponent(ip)}.json`, { ttl: 86400 }); if (!g || !isFinite(+g.latitude) || !isFinite(+g.longitude) || g.latitude == null) return null;
+    const where = [g.city, g.country].filter(Boolean).join(', ');
+    return { lat: +g.latitude, lon: +g.longitude, label: `${label || ip} · ${where || ip}`, info: `<b>${k.esc(ip)}</b><br>${k.esc(where)}<br>${k.esc(g.organization_name || g.organization || '')}`, where, org: g.organization_name || '' } } catch { return null }
+}
+// Show a panel with a server-location map when any points geolocated, else a plain panel.
+async function withMap(k, title, pts, top, rest) {
+  pts = pts.filter(Boolean);
+  if (pts.length) { const w = await k.mapPoints(title, pts, { html: top, after: rest, height: '30vh', zoom: 6, kind: 'skill' }).catch(() => null); if (w) return w }
+  return k.panel(title, top + rest);
+}
 const IND = { none: '#7dffb0', minor: '#f0e641', major: '#ff9e3d', critical: '#ff5050', maintenance: '#7db8ff' };
 
 const HTTP = {
@@ -246,8 +270,10 @@ export const skills = [
       const rows = []; for (const { t, d } of res) for (const a of d.Answer || []) if (a.type === DNS_TYPES[t]) rows.push([t.toUpperCase(), clip(a.data, 120), a.TTL + ' s']);
       if (!rows.length) throw new Error(res[0].d.Status === 3 ? `${name} doesn't exist` : `${name} has no ${only ? only.toUpperCase() + ' ' : ''}records`);
       const aRec = rows.find(r => r[0] === 'A');
-      k.panel('DNS · ' + name, k.ui.h(name, `${rows.length} record${rows.length > 1 ? 's' : ''} · via Google Public DNS`) + k.ui.table(['Type', 'Value', 'TTL'], rows)
-        + k.ui.chips([`who hosts ${name}`, `whois ${name}`]));
+      const ips = [...new Set(rows.filter(r => r[0] === 'A' || r[0] === 'AAAA').map(r => r[1]))].slice(0, 4);
+      const pts = await Promise.all(ips.map(ip => ipPoint(k, ip)));
+      await withMap(k, 'DNS · ' + name, pts, k.ui.h(name, `${rows.length} record${rows.length > 1 ? 's' : ''} · via Google Public DNS${pts.some(Boolean) ? ' · server locations pinned' : ''}`),
+        k.ui.table(['Type', 'Value', 'TTL'], rows) + k.ui.chips([`who hosts ${name}`, `whois ${name}`]));
       return k.say(only ? `${name} has ${rows.length} ${only.toUpperCase()} record${rows.length > 1 ? 's' : ''}. The first is ${rows[0][1].replace(/\.$/, '').replace(/^(\d+) (\S+)$/, '$2, priority $1')}.` : `${name} resolves to ${aRec ? aRec[1] : rows[0][1]}, with ${rows.length} records in all.`);
     },
   },
@@ -269,9 +295,9 @@ export const skills = [
       const hints = [[/cloudflare/i, 'Cloudflare'], [/awsdns|amazon|aws|cloudfront/i, 'Amazon Web Services'], [/google|1e100/i, 'Google'], [/azure|microsoft|msedge/i, 'Microsoft Azure'], [/fastly/i, 'Fastly'], [/akamai|edgekey|edgesuite/i, 'Akamai'], [/vercel/i, 'Vercel'], [/netlify/i, 'Netlify'], [/github/i, 'GitHub'], [/digitalocean/i, 'DigitalOcean'], [/hetzner/i, 'Hetzner'], [/ovh/i, 'OVH'], [/wikimedia/i, 'Wikimedia']];
       const guess = (hints.find(([re]) => re.test(owner + ' ' + rd.name + ' ' + (cname || ''))) || [])[1] || owner;
       const dnsBy = (hints.find(([re]) => re.test(nss.join(' '))) || [])[1];
-      k.panel('HOSTING · ' + name, k.ui.h(name, 'Hosting detective') + k.ui.big(guess, '')
-        + k.ui.kv([['IP address', ip], ['Network', rd.name], ['IP owner', owner], ['Range', rd.startAddress ? `${rd.startAddress} – ${rd.endAddress}` : ''], ['Country', rd.country], ['www CNAME', cname], ['DNS by', dnsBy || nss[0]]])
-        + (nss.length ? k.ui.table(['Name servers'], nss.map(x => [x])) : '') + k.ui.note('Inferred from the IP owner (RDAP) and DNS. A CDN may sit in front of the real origin.'));
+      const pt = await ipPoint(k, ip, guess);
+      await withMap(k, 'HOSTING · ' + name, [pt], k.ui.h(name, 'Hosting detective' + (pt?.where ? ' · server near ' + pt.where : '')) + k.ui.big(guess, ''), k.ui.kv([['IP address', ip], ['Network', rd.name], ['IP owner', owner], ['Range', rd.startAddress ? `${rd.startAddress} – ${rd.endAddress}` : ''], ['Country', rd.country], ['www CNAME', cname], ['DNS by', dnsBy || nss[0]]])
+        + (nss.length ? k.ui.table(['Name servers'], nss.map(x => [x])) : '') + k.ui.note('Inferred from the IP owner (RDAP) and DNS. A CDN may sit in front of the real origin, so the pin shows the nearest edge server.'));
       return k.say(`${name} appears to be served by ${guess}${dnsBy && dnsBy !== guess ? `, with DNS run by ${dnsBy}` : ''}.`);
     },
   },
@@ -288,9 +314,11 @@ export const skills = [
       const reg = vcardName((d.entities || []).find(e => (e.roles || []).includes('registrar')));
       const created = ev('registration'), exp = ev('expiration');
       const yrs = created ? ((Date.now() - new Date(created)) / 3.156e10).toFixed(0) : null;
-      k.panel('WHOIS · ' + name, k.ui.h(d.ldhName?.toLowerCase() || name, reg ? 'Registrar: ' + reg : '') + (yrs ? k.ui.big(yrs, 'years old') : '')
-        + k.ui.kv([['Registered', date(created)], ['Expires', date(exp)], ['Updated', date(ev('last changed'))], ['DNSSEC', d.secureDNS?.delegationSigned ? 'signed' : 'unsigned']])
-        + k.ui.table(['Name servers'], (d.nameservers || []).map(n => [String(n.ldhName).toLowerCase()])) + k.ui.p('Status: ' + (d.status || []).join(', ')));
+      const ip = await dns(k, name, 1).then(a => (a.Answer || []).filter(x => x.type === 1).map(x => x.data)[0]).catch(() => null);
+      const pt = ip ? await ipPoint(k, ip, name) : null, left = exp ? Math.round((new Date(exp) - Date.now()) / 864e5) : null;
+      await withMap(k, 'WHOIS · ' + name, [pt], k.ui.h(d.ldhName?.toLowerCase() || name, reg ? 'Registrar: ' + reg : '') + (yrs ? k.ui.big(yrs, 'years old') : '')
+        + (left != null && left >= 0 ? k.ui.gauge(Math.min(left, 3650), 3650, `${left.toLocaleString('en-GB')} days to expiry`, left < 60 ? '#ff6b6b' : left < 180 ? '#ffd166' : '#7dffb0') : ''), k.ui.kv([['Registered', date(created)], ['Expires', date(exp)], ['Updated', date(ev('last changed'))], ['DNSSEC', d.secureDNS?.delegationSigned ? 'signed' : 'unsigned']])
+        + k.ui.table(['Name servers'], (d.nameservers || []).map(n => [String(n.ldhName).toLowerCase()])) + k.ui.p('Status: ' + (d.status || []).join(', ')) + (ip ? k.ui.note(`Server pin: ${ip}${pt?.where ? ' in ' + pt.where : ''}, from its A record.`) : ''));
       return k.say(`${name} was registered ${created ? 'on ' + date(created) : 'at an unknown date'}${reg ? ` through ${reg}` : ''}${exp ? `, and expires on ${date(exp)}` : ''}.`);
     },
   },
@@ -364,7 +392,8 @@ export const skills = [
       k.panel('STATUS · ' + name, `<div class="big" style="color:${col};text-shadow:0 0 24px ${col};font-size:clamp(26px,7cqw,54px)">${ind === 'none' ? 'ALL CLEAR' : k.esc(ind.toUpperCase())}<small>${k.esc(d.status?.description || '')}</small></div>`
         + k.ui.h(name, 'Updated ' + ago(d.page?.updated_at))
         + (inc.length ? k.ui.list(inc.slice(0, 5).map(i => ({ title: i.name, sub: `${i.status} · ${clip(i.incident_updates?.[0]?.body || '', 140)}`, meta: i.impact, href: i.shortlink || base }))) : '')
-        + (showC.length ? `<div class="kv">${showC.map((c, i) => `<div style="animation-delay:${(i * .04).toFixed(2)}s"><b>${k.esc(c.name)}</b><span style="color:${SC[c.status] || '#fff'};font-size:15px">${k.esc(c.status.replace(/_/g, ' '))}</span></div>`).join('')}</div>` : '')
+        + (comps.length ? k.ui.gauge(comps.length - bad.length, comps.length, `${comps.length - bad.length} of ${comps.length} up`, IND[ind] || '#7dffb0') : '')
+        + (showC.length ? TILE_CSS + `<div class="dv-tiles">${showC.map((c, i) => tile(k, c.name, c.status.replace(/_/g, ' '), SC[c.status] || '#999', i, '', c.status !== 'operational')).join('')}</div>` : '')
         + k.ui.links([['Status page', base]]) + k.ui.chips(['dev status dashboard']));
       return k.say(ind === 'none' && !inc.length ? `${name} is up and running normally, sir. All systems operational.` : `${name} reports ${String(d.status?.description || 'some issues').toLowerCase()}${inc[0] ? `: ${inc[0].name}` : ''}.`);
     },
@@ -380,7 +409,8 @@ export const skills = [
       const res = await Promise.all(keys.map(key => k.get(STATUS[key][1] + '/api/v2/status.json', { ttl: 60 }).then(d => ({ key, name: STATUS[key][0], d })).catch(() => ({ key, name: STATUS[key][0], d: null }))));
       const bad = res.filter(r => r.d && r.d.status?.indicator !== 'none');
       k.panel('DEV STATUS', k.ui.h('Developer services', `${res.length - bad.length} of ${res.length} fully operational`)
-        + `<div class="kv">${res.map((r, i) => { const ind = r.d ? r.d.status?.indicator : 'unknown'; return `<div data-run="${k.esc(r.key + ' status')}" style="cursor:pointer;animation-delay:${(i * .04).toFixed(2)}s"><b>${k.esc(r.name)}</b><span style="color:${IND[ind] || '#999'};font-size:15px">${k.esc(r.d ? r.d.status?.description : 'no answer')}</span></div>` }).join('')}</div>`
+        + k.ui.gauge(res.length - bad.length, res.length, 'operational', bad.length ? (bad.some(b => /major|critical/.test(b.d.status?.indicator)) ? '#ff5050' : '#f0e641') : '#7dffb0')
+        + TILE_CSS + `<div class="dv-tiles">${[...bad, ...res.filter(r => !bad.includes(r))].map((r, i) => { const ind = r.d ? r.d.status?.indicator : 'unknown'; return tile(k, r.name, r.d ? r.d.status?.description || '' : 'no answer', IND[ind] || '#999', i, r.key + ' status', ind !== 'none') }).join('')}</div>`
         + k.ui.note('Tap a service for details.'));
       return k.say(bad.length ? `${list(bad.map(b => b.name))} ${bad.length > 1 ? 'are' : 'is'} reporting problems. Everything else is operational.` : 'All the major developer services are operational, sir.');
     },

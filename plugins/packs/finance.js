@@ -42,6 +42,70 @@ const pct = (n, dp = 1) => (n > 0 ? '+' : '') + Number(n).toFixed(dp) + '%';
 const bad = (k, title, msg, tryThese) => { k.panel(title, k.ui.h(title, msg) + k.ui.chips(tryThese)); return k.say(msg) };
 const annuity = (P, ratePct, n) => { const r = ratePct / 100 / 12; return r ? P * r / (1 - Math.pow(1 + r, -n)) : P / n };
 
+// ---------- visuals (scoped .fx styles, injected into each panel) ----------
+const STYLE = `<style>
+.fx-row{display:grid;grid-template-columns:30px 36px minmax(0,1fr) 120px auto;gap:10px;align-items:center;padding:6px 8px;border-left:2px solid var(--c);background:color-mix(in srgb,var(--c) 6%,transparent);margin:6px 0;animation:pkIn .45s both;color:#fff;cursor:pointer;width:100%;font:inherit;text-align:left;border-top:0;border-right:0;border-bottom:0}
+.fx-row:hover{background:color-mix(in srgb,var(--c) 16%,transparent)}.fx-row img{width:32px;height:32px;object-fit:contain}
+.fx-row em{font:700 11px Orbitron,sans-serif;color:var(--c);font-style:normal}.fx-row b{display:block;font-size:16px}.fx-row small{opacity:.65;font-size:12px}
+.fx-row .p{text-align:right;font:600 14px Orbitron,sans-serif}.fx-ch{display:inline-block;padding:1px 6px;font:700 11px Orbitron,sans-serif;margin-top:2px}
+.fx-up{color:#7dffb0;background:rgba(125,255,176,.1)}.fx-dn{color:#ff6b6b;background:rgba(255,107,107,.1)}
+svg.fx-mini{width:120px;height:36px;overflow:visible}svg.fx-mini path{fill:none;stroke-width:2;stroke-dasharray:600;animation:pkDraw 1.4s both}
+.fx-stack{display:flex;height:26px;margin:10px 0 4px;border:1px solid color-mix(in srgb,var(--c) 30%,transparent);overflow:hidden}
+.fx-stack i{display:block;height:100%;transform-origin:left;animation:pkGrow 1s both}
+.fx-leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;margin-bottom:10px}.fx-leg span:before{content:'';display:inline-block;width:10px;height:10px;margin-right:6px;background:var(--k)}
+.fx-dv{display:flex;flex-direction:column;gap:5px;margin:10px 0}.fx-dv div{display:grid;grid-template-columns:90px 1fr 1fr 70px;align-items:center;gap:0;font-size:13px}
+.fx-dv img{width:20px;height:14px;object-fit:cover;margin-right:6px;vertical-align:middle}.fx-dv i{display:block;height:12px;animation:pkGrow .9s both}
+.fx-dv .n{justify-self:end;background:#ff6b6b;box-shadow:0 0 8px #ff6b6b;transform-origin:right}.fx-dv .p{background:#7dffb0;box-shadow:0 0 8px #7dffb0;transform-origin:left}
+.fx-dv b{text-align:right;font:600 12px Orbitron,sans-serif}
+svg.fx-cols{width:100%;height:190px;margin:8px 0}svg.fx-cols rect{transform-box:fill-box;transform-origin:bottom;animation:fxUp .9s both}
+svg.fx-cols text{fill:#cfe;font:10px Rajdhani,sans-serif}
+.fx-flex{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center}
+.fx-flag{width:48px;height:32px;object-fit:cover;border:1px solid rgba(255,255,255,.3);box-shadow:0 0 10px var(--c)}
+.fx-ingots{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:10px 0}.fx-ingots div{text-align:center;animation:pkIn .5s both}
+.fx-ingots b{display:block;color:#fff;font:600 15px Orbitron,sans-serif}.fx-ingots small{opacity:.7}
+.fx-people{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0}.fx-people div{text-align:center;animation:pkIn .4s both;font:600 12px Orbitron,sans-serif;color:#fff}
+@keyframes fxUp{from{transform:scaleY(0)}}
+</style>`;
+const PAL = ['#4dd8ff', '#ff6b6b', '#ffd166', '#7dffb0', '#c58bff', '#ff9f5a'];
+const dl = (i, s = .05) => `animation-delay:${(i * s).toFixed(2)}s`;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const chg = v => v == null || !isFinite(v) ? '' : `<span class="fx-ch ${v >= 0 ? 'fx-up' : 'fx-dn'}">${v >= 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(2)}%</span>`;
+// Tiny inline sparkline, green if it ends higher than it starts.
+const mini = (vals, w = 120, h = 36) => { vals = (vals || []).map(Number).filter(isFinite); if (vals.length < 2) return ''; const mn = Math.min(...vals), mx = Math.max(...vals), r = mx - mn || 1, col = vals[vals.length - 1] >= vals[0] ? '#7dffb0' : '#ff6b6b';
+  return `<svg class="fx-mini" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><path d="M${vals.map((v, i) => `${(i / (vals.length - 1) * w).toFixed(1)},${(h - 2 - (v - mn) / r * (h - 4)).toFixed(1)}`).join('L')}" stroke="${col}" style="filter:drop-shadow(0 0 3px ${col})"/></svg>` };
+// One stacked bar with a legend: [{label, value, show, color}]
+const stack = items => { const t = items.reduce((a, x) => a + Math.max(0, x.value), 0) || 1;
+  return `<div class="fx-stack">${items.map((x, i) => `<i style="width:${(Math.max(0, x.value) / t * 100).toFixed(2)}%;background:${x.color || PAL[i % PAL.length]};${dl(i, .15)}" title="${esc(x.label)}"></i>`).join('')}</div><div class="fx-leg">${items.map((x, i) => `<span style="--k:${x.color || PAL[i % PAL.length]}">${esc(x.label)} <b>${esc(x.show ?? '')}</b> (${(x.value / t * 100).toFixed(0)}%)</span>`).join('')}</div>` };
+// Stacked column chart: rows [{label, parts:[a, b, ...]}], keys [[name, colour], ...]
+const cols = (rows, keys) => { const W = 600, H = 170, max = Math.max(...rows.map(r => r.parts.reduce((a, b) => a + Math.max(0, b), 0)), 1e-9), bw = W / rows.length, every = Math.ceil(rows.length / 12);
+  return `<svg class="fx-cols" viewBox="0 0 ${W} ${H + 20}" preserveAspectRatio="none">${rows.map((r, i) => { let y = H; return r.parts.map((v, j) => { const h = Math.max(0, v) / max * (H - 8); y -= h; return `<rect x="${(i * bw + bw * .14).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw * .72).toFixed(1)}" height="${h.toFixed(1)}" fill="${keys[j][1]}" style="${dl(i, .03)}"><title>${esc(r.label)}: ${esc(keys[j][0])}</title></rect>` }).join('') + (i % every === 0 || i === rows.length - 1 ? `<text x="${(i * bw + bw / 2).toFixed(1)}" y="${H + 14}" text-anchor="middle">${esc(r.label)}</text>` : '') }).join('')}</svg>`
+    + (keys.length > 1 ? `<div class="fx-leg">${keys.map(([n, c]) => `<span style="--k:${c}">${esc(n)}</span>`).join('')}</div>` : '') };
+// Diverging bars around zero: [{label, value, show, img}]
+const diverge = items => { const max = Math.max(...items.map(x => Math.abs(x.value)), 1e-9);
+  return `<div class="fx-dv">${items.map((x, i) => `<div style="animation:pkIn .4s ${(i * .04).toFixed(2)}s both"><span>${x.img ? `<img src="${esc(x.img)}" alt="">` : ''}${esc(x.label)}</span>${x.value < 0 ? `<i class="n" style="width:${(-x.value / max * 100).toFixed(1)}%;${dl(i, .04)}"></i><span></span>` : `<span></span><i class="p" style="width:${(x.value / max * 100).toFixed(1)}%;${dl(i, .04)}"></i>`}<b>${esc(x.show)}</b></div>`).join('')}</div>` };
+const flag = cc => cc && /^[a-z]{2}$/i.test(cc) ? `https://flagcdn.com/w80/${cc.toLowerCase()}.png` : '';
+const curFlag = c => flag(c === 'EUR' ? 'eu' : c.slice(0, 2));
+// A glowing ingot drawing in the metal's colour.
+const METAL_COL = { gold: ['#ffe27a', '#c9971c'], silver: ['#f4f7fb', '#9aa6b2'], platinum: ['#e6ecf2', '#7f8a96'], palladium: ['#d9dde3', '#6f7a86'], copper: ['#ffb38a', '#b5562b'] };
+const ingot = (metal, label) => { const [a, b] = METAL_COL[metal] || METAL_COL.silver, id = 'ig' + metal;
+  return `<svg viewBox="0 0 160 90" style="width:100%;max-width:220px;filter:drop-shadow(0 0 12px ${b})"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><path d="M30 20 H130 L150 70 H10 Z" fill="url(#${id})" stroke="${b}"/><path d="M30 20 H130 L120 32 H40 Z" fill="#fff" opacity=".35"/><text x="80" y="58" text-anchor="middle" font-family="Orbitron,sans-serif" font-size="13" font-weight="700" fill="#2a2a2a">${esc(label)}</text></svg>` };
+// Signed column chart over years, with a zero line: [{label, v, show}]
+const scols = (pts, fmt) => { const W = 600, H = 180, mx = Math.max(0, ...pts.map(p => p.v)), mn = Math.min(0, ...pts.map(p => p.v)), r = (mx - mn) || 1, y = v => 12 + (mx - v) / r * (H - 24), bw = W / pts.length, every = Math.ceil(pts.length / 12);
+  return `<svg class="fx-cols" viewBox="0 0 ${W} ${H + 20}" preserveAspectRatio="none" style="height:200px"><line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="rgba(255,255,255,.35)"/>${pts.map((p, i) => { const top = Math.min(y(p.v), y(0)), h = Math.max(1, Math.abs(y(p.v) - y(0))), col = p.v < 0 ? '#ff6b6b' : 'var(--c)';
+    return `<rect x="${(i * bw + bw * .15).toFixed(1)}" y="${top.toFixed(1)}" width="${(bw * .7).toFixed(1)}" height="${h.toFixed(1)}" fill="${col}" style="transform-origin:${p.v < 0 ? 'top' : 'bottom'};${dl(i, .03)};filter:drop-shadow(0 0 4px ${col})"><title>${esc(p.label)}: ${esc(fmt(p.v))}</title></rect>${i % every === 0 || i === pts.length - 1 ? `<text x="${(i * bw + bw / 2).toFixed(1)}" y="${H + 14}" text-anchor="middle">${esc(p.label)}</text>` : ''}` }).join('')}</svg>` };
+// Break-even chart: revenue vs total cost lines with the crossing marked.
+function beChart(fixed, price, cost, units) {
+  const W = 600, H = 220, maxU = Math.max(2, Math.ceil(units * 2)), maxV = maxU * price, x = u => 40 + u / maxU * (W - 60), y = v => H - 24 - v / maxV * (H - 40);
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;margin:8px 0"><line x1="40" y1="${H - 24}" x2="${W - 20}" y2="${H - 24}" stroke="rgba(255,255,255,.3)"/><line x1="40" y1="10" x2="40" y2="${H - 24}" stroke="rgba(255,255,255,.3)"/>
+<polygon points="${x(units)},${y(units * price)} ${x(maxU)},${y(maxU * price)} ${x(maxU)},${y(fixed + maxU * cost)}" fill="rgba(125,255,176,.15)"/><polygon points="40,${y(0)} 40,${y(fixed)} ${x(units)},${y(units * price)}" fill="rgba(255,107,107,.15)"/>
+<line x1="40" y1="${y(fixed)}" x2="${W - 20}" y2="${y(fixed)}" stroke="#ffd166" stroke-dasharray="4 4"/><path d="M40,${y(fixed)}L${x(maxU)},${y(fixed + maxU * cost)}" stroke="#ff6b6b" stroke-width="2.5" fill="none" stroke-dasharray="900" style="animation:pkDraw 1.4s both"/>
+<path d="M40,${y(0)}L${x(maxU)},${y(maxU * price)}" stroke="#7dffb0" stroke-width="2.5" fill="none" stroke-dasharray="900" style="animation:pkDraw 1.4s .2s both"/>
+<circle cx="${x(units)}" cy="${y(units * price)}" r="7" fill="#fff" style="filter:drop-shadow(0 0 8px #fff)"><animate attributeName="r" values="5;9;5" dur="1.6s" repeatCount="indefinite"/></circle>
+<text x="${x(units) + 10}" y="${y(units * price) - 10}" fill="#fff" font-family="Orbitron,sans-serif" font-size="13">${Math.ceil(units)} units</text>
+<text x="${W - 24}" y="${y(maxU * price) + 16}" fill="#7dffb0" font-size="12" text-anchor="end">Revenue</text><text x="${W - 24}" y="${y(fixed + maxU * cost) + 16}" fill="#ff6b6b" font-size="12" text-anchor="end">Total cost</text><text x="46" y="${y(fixed) - 6}" fill="#ffd166" font-size="12">Fixed costs</text>
+<text x="40" y="${H - 6}" fill="#cfe" font-size="11">0</text><text x="${W - 20}" y="${H - 6}" fill="#cfe" font-size="11" text-anchor="end">${maxU} units</text></svg>`;
+}
+
 // ---------- currencies ----------
 const CUR = {
   pound: 'GBP', pounds: 'GBP', sterling: 'GBP', 'british pound': 'GBP', gbp: 'GBP', quid: 'GBP',
@@ -101,10 +165,12 @@ async function indicator(k, place, ind, label, unit, chips) {
   const name = c.name || s.name, last = s.pts[s.pts.length - 1], prev = s.pts[s.pts.length - 2];
   const recent = s.pts.slice(-12);
   const fmt = v => unit === '$' ? bigMoney(v) : v.toFixed(1) + '%';
-  k.panel(`${label} · ${s.name}`, k.ui.h(`${label}: ${s.name}`, `World Bank data, ${s.pts[0].year} to ${last.year}`)
-    + k.ui.big(fmt(last.v), String(last.year), prev ? (last.v >= prev.v ? 'up' : 'down') : '')
+  const fl = /^[A-Z]{2}$/.test(c.id) && !/^X|^WL/.test(c.id) ? flag(c.id === 'EU' ? 'eu' : c.id) : '';
+  k.panel(`${label} · ${s.name}`, STYLE + `<div style="display:flex;gap:12px;align-items:center">${fl ? `<img class="fx-flag" src="${esc(fl)}" alt="">` : ''}${k.ui.h(`${label}: ${s.name}`, `World Bank data, ${s.pts[0].year} to ${last.year}`)}</div>`
+    + `<div class="fx-flex"><div style="flex:1;min-width:200px">${k.ui.big(fmt(last.v), String(last.year), prev ? (last.v >= prev.v ? 'up' : 'down') : '')}</div>${unit === '%' ? `<div style="width:min(170px,40%)">${k.ui.gauge(+last.v.toFixed(1), Math.max(15, Math.ceil(Math.max(...s.pts.map(p => p.v)))), label.toLowerCase() + ' %')}</div>` : ''}</div>`
     + k.ui.kv([['Previous year', prev ? fmt(prev.v) : '—'], ['Highest since ' + s.pts[0].year, fmt(Math.max(...s.pts.map(p => p.v)))], ['Lowest since ' + s.pts[0].year, fmt(Math.min(...s.pts.map(p => p.v)))]])
     + k.ui.spark(s.pts.map(p => p.v), [String(s.pts[0].year), String(last.year)])
+    + k.ui.p('By year') + scols(s.pts.map(p => ({ label: String(p.year), v: p.v })), fmt)
     + k.ui.bars(recent.slice().reverse().map(p => ({ label: String(p.year), value: p.v, show: fmt(p.v) })))
     + k.ui.chips(chips) + k.ui.note('Source: World Bank Open Data. Latest year available is often a year or two behind.'));
   return { name, last, prev, fmt };
@@ -119,10 +185,10 @@ export const skills = [
     async run(m, k) {
       k.status('READING THE CRYPTO MARKETS');
       const n = /20|twenty/.test(m[1] || '') ? 20 : 10;
-      const d = await cg(k, `coins/markets?vs_currency=gbp&order=market_cap_desc&per_page=${n}&page=1&price_change_percentage=24h,7d`);
+      const d = await cg(k, `coins/markets?vs_currency=gbp&order=market_cap_desc&per_page=${n}&page=1&sparkline=true&price_change_percentage=24h,7d`);
       if (!Array.isArray(d) || !d.length) return bad(k, 'Crypto', 'The crypto market data came back empty.', ['crypto market cap']);
-      k.panel(`TOP ${n} CRYPTO`, k.ui.h(`Top ${n} cryptocurrencies`, 'By market capitalisation, prices in pounds')
-        + k.ui.list(d.map(c => ({ img: c.image, title: `${c.market_cap_rank}. ${c.name} (${c.symbol.toUpperCase()})`, sub: `Market cap £${(c.market_cap / 1e9).toFixed(1)}bn · 7d ${c.price_change_percentage_7d_in_currency != null ? pct(c.price_change_percentage_7d_in_currency) : '—'}`, meta: `${gbp(c.current_price, c.current_price < 1 ? 4 : 2)}  ${c.price_change_percentage_24h != null ? pct(c.price_change_percentage_24h) : ''}`, run: `${c.id.replace(/-/g, ' ')} coin chart` })))
+      k.panel(`TOP ${n} CRYPTO`, STYLE + k.ui.h(`Top ${n} cryptocurrencies`, 'By market capitalisation, prices in pounds · 7-day trend')
+        + d.map((c, i) => `<button type="button" class="fx-row" data-run="${esc(c.id.replace(/-/g, ' ') + ' coin chart')}" style="${dl(i)}"><em>${c.market_cap_rank}</em><img src="${esc(c.image)}" alt="" loading="lazy"><div><b>${esc(c.name)} <small>${esc(c.symbol.toUpperCase())}</small></b><small>Cap £${(c.market_cap / 1e9).toFixed(1)}bn · 7d ${c.price_change_percentage_7d_in_currency != null ? pct(c.price_change_percentage_7d_in_currency) : '—'}</small></div>${mini(c.sparkline_in_7d && c.sparkline_in_7d.price)}<div class="p">${gbp(c.current_price, c.current_price < 1 ? 4 : 2)}<br>${chg(c.price_change_percentage_24h)}</div></button>`).join('')
         + k.ui.chips(['trending crypto', 'crypto market cap', 'fear and greed index']));
       const up = d.filter(c => c.price_change_percentage_24h > 0).length;
       return k.say(`${d[0].name} leads at ${sayGbp0(d[0].current_price)}. ${up} of the top ${n} are up today.`);
@@ -138,8 +204,8 @@ export const skills = [
       const coins = (d.coins || []).map(c => c.item).slice(0, 15);
       if (!coins.length) return bad(k, 'Trending crypto', 'Nothing is trending right now, oddly.', ['top 10 cryptocurrencies']);
       k.panel('TRENDING CRYPTO', k.ui.h('Trending on CoinGecko', 'Most searched coins in the last 24 hours')
-        + k.ui.list(coins.map((c, i) => { const ch = c.data && c.data.price_change_percentage_24h && c.data.price_change_percentage_24h.gbp;
-          return { img: c.small || c.thumb, title: `${i + 1}. ${c.name} (${c.symbol})`, sub: c.market_cap_rank ? `Market cap rank #${c.market_cap_rank}` : 'Unranked', meta: ch != null ? pct(ch) : '', run: `${c.id.replace(/-/g, ' ')} coin chart` } }))
+        + STYLE + coins.map((c, i) => { const ch = c.data && c.data.price_change_percentage_24h && c.data.price_change_percentage_24h.gbp, sp = c.data && c.data.sparkline;
+          return `<button type="button" class="fx-row" data-run="${esc(c.id.replace(/-/g, ' ') + ' coin chart')}" style="${dl(i)}"><em>${i + 1}</em><img src="${esc(c.small || c.thumb)}" alt="" loading="lazy"><div><b>${esc(c.name)} <small>${esc(c.symbol)}</small></b><small>${c.market_cap_rank ? 'Market cap rank #' + c.market_cap_rank : 'Unranked'}</small></div>${sp && /^https:/.test(sp) ? `<img src="${esc(sp)}" alt="" style="width:120px;height:36px;object-fit:fill">` : '<span></span>'}<div class="p">${c.data && c.data.price ? '$' + k.num(c.data.price, c.data.price < 1 ? 6 : 2) : ''}<br>${chg(ch)}</div></button>` }).join('')
         + k.ui.chips(['top 10 cryptocurrencies', 'fear and greed index']));
       return k.say(`${coins[0].name} is the most searched coin right now, followed by ${coins[1] ? coins[1].name : 'nothing much'}.`);
     },
@@ -164,6 +230,7 @@ export const skills = [
       k.panel(`${c.name} · ${c.symbol.toUpperCase()}`, `<div style="display:flex;gap:14px;align-items:center"><img src="${k.esc(c.image)}" alt="" style="width:54px;height:54px">${k.ui.h(c.name, `${c.symbol.toUpperCase()} · rank #${c.market_cap_rank || '—'}`)}</div>`
         + k.ui.big(gbp(c.current_price, dp), c.price_change_percentage_24h != null ? pct(c.price_change_percentage_24h) + ' today' : '', c.price_change_percentage_24h >= 0 ? 'up' : 'down')
         + k.ui.spark(prices, ['30 days ago', 'now'])
+        + (c.ath ? `<div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap"><div style="width:min(180px,40%)">${k.ui.gauge(Math.round(c.current_price / c.ath * 100), 100, '% of ATH', '#ffd166')}</div>${c.high_24h && c.low_24h ? `<div style="width:min(180px,40%)">${k.ui.gauge(Math.round((c.current_price - c.low_24h) / ((c.high_24h - c.low_24h) || 1) * 100), 100, '24h range %', 'var(--c)')}</div>` : ''}</div>` : '')
         + k.ui.kv([['7 days', c.price_change_percentage_7d_in_currency != null ? pct(c.price_change_percentage_7d_in_currency) : '—'], ['30 days', c30 != null ? pct(c30) : '—'], ['1 year', c.price_change_percentage_1y_in_currency != null ? pct(c.price_change_percentage_1y_in_currency) : '—'], ['Market cap', c.market_cap ? '£' + (c.market_cap / 1e9).toFixed(2) + 'bn' : '—'], ['24h volume', c.total_volume ? '£' + (c.total_volume / 1e9).toFixed(2) + 'bn' : '—'], ['All-time high', c.ath ? gbp(c.ath, dp) : '—'], ['From ATH', c.ath_change_percentage != null ? pct(c.ath_change_percentage) : '—'], ['Supply', c.circulating_supply ? k.num(c.circulating_supply, 0) : '—']])
         + k.ui.chips(['top 10 cryptocurrencies', 'fear and greed index', 'crypto market cap']) + k.ui.links([['CoinGecko', 'https://www.coingecko.com/en/coins/' + id]]));
       return k.say(`${c.name} is at ${c.current_price < 1 ? gbp(c.current_price, dp) : sayGbp(c.current_price)}${c30 != null ? `, ${c30 >= 0 ? 'up' : 'down'} ${Math.abs(c30).toFixed(1)} percent over the month` : ''}.`);
@@ -181,7 +248,9 @@ export const skills = [
       k.panel('CRYPTO MARKET', k.ui.h('Global crypto market', `${k.num(d.active_cryptocurrencies, 0)} coins across ${k.num(d.markets, 0)} exchanges`)
         + k.ui.big('£' + (cap / 1e12).toFixed(2) + 'tn', pct(ch) + ' 24h', ch >= 0 ? 'up' : 'down')
         + k.ui.kv([['24h volume', '£' + (d.total_volume.gbp / 1e9).toFixed(0) + 'bn'], ['In dollars', '$' + (d.total_market_cap.usd / 1e12).toFixed(2) + 'tn'], ['BTC dominance', (d.market_cap_percentage.btc || 0).toFixed(1) + '%'], ['ETH dominance', (d.market_cap_percentage.eth || 0).toFixed(1) + '%']])
-        + k.ui.p('Share of total market cap') + k.ui.bars(dom.map(([s, v]) => ({ label: s.toUpperCase(), value: v, show: v.toFixed(1) + '%' })))
+        + `<div class="fx-flex">${['btc', 'eth'].map((x, i) => `<div style="width:min(180px,40%)">${k.ui.gauge(+(d.market_cap_percentage[x] || 0).toFixed(1), 100, x.toUpperCase() + ' share %', ['#f7931a', '#8c8cff'][i])}</div>`).join('')}</div>`
+        + k.ui.p('Share of total market cap') + STYLE + stack(dom.map(([s, v], i) => ({ label: s.toUpperCase(), value: v, show: v.toFixed(1) + '%', color: i === 0 ? '#f7931a' : i === 1 ? '#8c8cff' : PAL[(i + 1) % PAL.length] })).concat([{ label: 'Others', value: Math.max(0, 100 - dom.reduce((a, [, v]) => a + v, 0)), show: '', color: '#3a4a5a' }]))
+        + k.ui.bars(dom.map(([s, v]) => ({ label: s.toUpperCase(), value: v, show: v.toFixed(1) + '%' })))
         + k.ui.chips(['top 10 cryptocurrencies', 'fear and greed index', 'trending crypto']));
       return k.say(`The crypto market is worth about ${(cap / 1e12).toFixed(2)} trillion pounds, ${ch >= 0 ? 'up' : 'down'} ${Math.abs(ch).toFixed(1)} percent today. Bitcoin is ${Math.round(d.market_cap_percentage.btc)} percent of it.`);
     },
@@ -197,7 +266,7 @@ export const skills = [
       if (!pts.length) return bad(k, 'Fear and greed', 'The sentiment index is unavailable right now.', ['crypto market cap']);
       const now = pts[pts.length - 1], wk = pts[Math.max(0, pts.length - 8)], mo = pts[0];
       k.panel('FEAR & GREED', k.ui.h('Crypto fear and greed index', '0 is extreme fear, 100 is extreme greed')
-        + k.ui.big(String(now.v), now.c, now.v >= 50 ? 'up' : 'down')
+        + k.ui.gauge(now.v, 100, now.c, now.v < 25 ? '#ff5050' : now.v < 45 ? '#ffb040' : now.v <= 55 ? '#e8e85a' : now.v <= 75 ? '#7dffb0' : '#30d070')
         + `<div style="height:14px;background:linear-gradient(90deg,#ff5050,#ffb040,#e8e85a,#7dffb0,#30d070);position:relative;margin:10px 0 18px"><i style="position:absolute;left:calc(${now.v}% - 2px);top:-5px;width:4px;height:24px;background:#fff;box-shadow:0 0 10px #fff"></i></div>`
         + k.ui.kv([['A week ago', `${wk.v} · ${wk.c}`], ['30 days ago', `${mo.v} · ${mo.c}`], ['30-day average', Math.round(pts.reduce((a, p) => a + p.v, 0) / pts.length)]])
         + k.ui.spark(pts.map(p => p.v), ['30 days ago', 'today'])
@@ -213,13 +282,14 @@ export const skills = [
       const qty = parseFloat(m[1].replace(/,/g, '')), coin = m[2].replace(/s$/, ''), cur = FIAT_OUT[m[3]];
       if (!(qty > 0)) return bad(k, 'Crypto', 'I need a quantity of coins to value.', ['how much is 0.5 bitcoin in pounds']);
       const id = COIN_IDS[coin] || await coinId(k, coin);
-      const d = await cg(k, `simple/price?ids=${id}&vs_currencies=${cur}&include_24hr_change=true`);
-      const p = d[id] && d[id][cur];
+      const d = await cg(k, `coins/markets?vs_currency=${cur}&ids=${id}&sparkline=true&price_change_percentage=24h,7d`);
+      const c = Array.isArray(d) && d[0], p = c && c.current_price;
       if (!p) return bad(k, 'Crypto', `I couldn't price ${coin} just now.`, ['top 10 cryptocurrencies']);
-      const v = qty * p, chg = d[id][cur + '_24h_change'], s = SYM[cur];
-      k.panel(`${qty} ${coin.toUpperCase()}`, k.ui.h(`${k.num(qty, 8)} ${k.cap(coin)}`, `At ${s}${k.num(p, p < 1 ? 6 : 2)} per coin`)
-        + k.ui.big(s + v.toLocaleString('en-GB', { maximumFractionDigits: 2, minimumFractionDigits: 2 }), cur.toUpperCase())
-        + k.ui.kv([['24h change', chg != null ? pct(chg) : '—'], ['Value change today', chg != null ? s + k.num(v * chg / (100 + chg), 2) : '—']])
+      const v = qty * p, chg = c.price_change_percentage_24h, s = SYM[cur], spk = ((c.sparkline_in_7d && c.sparkline_in_7d.price) || []).map(x => x * qty);
+      k.panel(`${qty} ${coin.toUpperCase()}`, `<div style="display:flex;gap:14px;align-items:center"><img src="${esc(c.image)}" alt="" style="width:54px;height:54px;filter:drop-shadow(0 0 10px var(--c))">${k.ui.h(`${k.num(qty, 8)} ${k.cap(coin)}`, `At ${s}${k.num(p, p < 1 ? 6 : 2)} per coin`)}</div>`
+        + k.ui.big(s + v.toLocaleString('en-GB', { maximumFractionDigits: 2, minimumFractionDigits: 2 }), cur.toUpperCase(), chg >= 0 ? 'up' : 'down')
+        + (spk.length > 1 ? k.ui.p('Value of your holding over 7 days') + k.ui.spark(spk, ['7 days ago', 'now']) : '')
+        + k.ui.kv([['24h change', chg != null ? pct(chg) : '—'], ['Value change today', chg != null ? s + k.num(v * chg / (100 + chg), 2) : '—'], ['7 days', c.price_change_percentage_7d_in_currency != null ? pct(c.price_change_percentage_7d_in_currency) : '—']])
         + k.ui.chips([`${id.replace(/-/g, ' ')} coin chart`, 'top 10 cryptocurrencies']));
       return k.say(`${k.num(qty, 8)} ${coin} is worth about ${s === '£' ? sayGbp(v) : k.num(v, 2) + ' ' + m[3]}.`);
     },
@@ -238,9 +308,9 @@ export const skills = [
       if (!days.length) return bad(k, 'Exchange rates', 'The exchange rate service returned nothing.', ['exchange rates']);
       const now = d.rates[days[days.length - 1]], then = d.rates[days[0]];
       const list = MAJORS.filter(c => c !== base && now[c]);
-      const rows = list.map(c => [`${c} · ${NAMES[c]}`, k.num(now[c], now[c] < 10 ? 4 : 2), (1 / now[c]).toFixed(4), then[c] ? pct((now[c] / then[c] - 1) * 100, 2) : '—']);
-      k.panel(`${base} RATES`, k.ui.h(`1 ${NAMES[base]} buys`, `European Central Bank reference rates, ${days[days.length - 1]}`)
-        + k.ui.table(['Currency', `Per 1 ${base}`, `${base} per unit`, 'Week'], rows)
+      const rows = list.map((c, i) => `<div class="fx-row" style="${dl(i, .04)};cursor:default"><em>${c}</em><img src="${esc(curFlag(c))}" alt="" style="width:34px;height:24px;object-fit:cover"><div><b>${esc(NAMES[c])}</b><small>1 ${c} = ${(1 / now[c]).toFixed(4)} ${base}</small></div>${mini(days.map(x => d.rates[x][c]))}<div class="p">${k.num(now[c], now[c] < 10 ? 4 : 2)}<br>${then[c] ? chg((now[c] / then[c] - 1) * 100) : ''}</div></div>`).join('');
+      k.panel(`${base} RATES`, STYLE + `<div style="display:flex;gap:12px;align-items:center"><img class="fx-flag" src="${esc(curFlag(base))}" alt="">${k.ui.h(`1 ${NAMES[base]} buys`, `European Central Bank reference rates, ${days[days.length - 1]} · line shows the week`)}</div>`
+        + rows
         + k.ui.chips([`how is the ${{ GBP: 'pound', EUR: 'euro', USD: 'dollar' }[base] || 'pound'} doing`, 'pound vs euro this year', 'dollar exchange rates']) + k.ui.note('Rates are published once per working day around 4pm CET.'));
       const e = base === 'EUR' ? 'USD' : 'EUR';
       return k.say(`One ${NAMES[base].toLowerCase()} buys ${k.num(now[e], 4)} ${e === 'EUR' ? 'euros' : 'dollars'} today. The full table is up.`);
@@ -270,8 +340,8 @@ export const skills = [
       if (vals.length < 2) return bad(k, `${a}/${b}`, 'Not enough rate history for that period yet.', [`${m[1]} vs ${m[2]} over the last year`]);
       const first = vals[0], last = vals[vals.length - 1], ch = (last / first - 1) * 100, hi = Math.max(...vals), lo = Math.min(...vals);
       const dp = last < 10 ? 4 : 2;
-      k.panel(`${a}/${b} · ${label}`, k.ui.h(`${NAMES[a]} vs ${NAMES[b]}`, `${days[0]} to ${days[days.length - 1]}`)
-        + k.ui.big(last.toFixed(dp), `${b} per ${a}`, ch >= 0 ? 'up' : 'down')
+      k.panel(`${a}/${b} · ${label}`, STYLE + `<div style="display:flex;gap:8px;align-items:center"><img class="fx-flag" src="${esc(curFlag(a))}" alt=""><img class="fx-flag" src="${esc(curFlag(b))}" alt="" style="margin-right:6px">${k.ui.h(`${NAMES[a]} vs ${NAMES[b]}`, `${days[0]} to ${days[days.length - 1]}`)}</div>`
+        + `<div class="fx-flex"><div style="flex:1;min-width:200px">${k.ui.big(last.toFixed(dp), `${b} per ${a}`, ch >= 0 ? 'up' : 'down')}${chg(ch)}</div><div style="width:min(170px,40%)">${k.ui.gauge(Math.round((last - lo) / ((hi - lo) || 1) * 100), 100, 'range %', 'var(--c)')}</div></div>`
         + k.ui.spark(vals, [days[0], days[days.length - 1]])
         + k.ui.kv([['Change', pct(ch, 2)], ['Start', first.toFixed(dp)], ['High', hi.toFixed(dp)], ['Low', lo.toFixed(dp)], [`1 ${b} =`, (1 / last).toFixed(4) + ' ' + a]])
         + k.ui.chips([`${m[2]} vs ${m[1]} this year`, `${m[1]} vs ${m[2]} over the last 5 years`, 'exchange rates']));
@@ -291,9 +361,9 @@ export const skills = [
       const a = d.rates[days[0]], b = d.rates[days[days.length - 1]];
       const moves = MAJORS.filter(c => c !== base && a[c] && b[c]).map(c => ({ c, v: (b[c] / a[c] - 1) * 100 })).sort((x, y) => y.v - x.v);
       const avg = moves.reduce((s, x) => s + x.v, 0) / moves.length;
-      k.panel(`${base} · 30 DAYS`, k.ui.h(`The ${NAMES[base]} over 30 days`, 'Positive means it buys more of that currency than a month ago')
+      k.panel(`${base} · 30 DAYS`, `<img src="${esc(curFlag(base))}" alt="" style="float:right;width:72px;height:48px;object-fit:cover;box-shadow:0 0 12px var(--c)">` + k.ui.h(`The ${NAMES[base]} over 30 days`, 'Positive means it buys more of that currency than a month ago')
         + k.ui.big(pct(avg, 2), 'average move', avg >= 0 ? 'up' : 'down')
-        + k.ui.bars(moves.map(x => ({ label: `vs ${x.c}`, value: x.v, show: pct(x.v, 2) })))
+        + STYLE + diverge(moves.map(x => ({ label: `vs ${x.c}`, img: curFlag(x.c), value: x.v, show: pct(x.v, 2) })))
         + k.ui.chips([`${m[1]} vs ${base === 'EUR' ? 'dollar' : 'euro'} this year`, `${m[1]} exchange rates`]));
       return k.say(`Over the past month the ${m[1]} is ${avg >= 0 ? 'up' : 'down'} ${Math.abs(avg).toFixed(1)} percent on average, strongest against the ${NAMES[moves[0].c]} and weakest against the ${NAMES[moves[moves.length - 1].c]}.`);
     },
@@ -312,7 +382,8 @@ export const skills = [
       const usd = p.price, r = fx.rates.GBP, gb = usd * r, copper = sym === 'HG';
       const unit = copper ? 'pound (lb)' : 'troy ounce', perG = copper ? gb / 453.592 : gb / 31.1035;
       k.panel(`${metal.toUpperCase()} · SPOT`, k.ui.h(`${k.cap(metal)} spot price`, `Per ${unit}, updated ${p.updatedAtReadable || 'recently'}`)
-        + k.ui.big(gbp(gb), 'per ' + (copper ? 'lb' : 'oz'))
+        + `<div style="display:flex;gap:16px;align-items:center;justify-content:center;flex-wrap:wrap"><div style="width:min(220px,45%)">${ingot(metal, (copper ? '1 LB ' : '1 OZ ') + metal.toUpperCase())}</div>${k.ui.big(gbp(gb), 'per ' + (copper ? 'lb' : 'oz'))}</div>`
+        + (copper ? '' : k.ui.bars([['1 gram', 1], ['1 oz', 31.1035], ['100 g', 100], ['1 kg bar', 1000]].map(([l, g]) => ({ label: l, value: Math.log10(perG * g + 1), show: gbp(perG * g, g < 50 ? 2 : 0) }))))
         + k.ui.kv([['In dollars', '$' + k.num(usd, 2)], ['In euros', '€' + k.num(usd * fx.rates.EUR, 2)], ['Per gram', gbp(perG, copper ? 4 : 2)], ['Per kilo', gbp0(perG * 1000)], copper ? ['Per tonne', gbp0(perG * 1e6)] : ['1 oz bar', gbp0(gb)]])
         + k.ui.chips(['precious metal prices', 'gold price', 'silver price']) + k.ui.note('Source: gold-api.com spot prices, converted at ECB rates.'));
       return k.say(`${k.cap(metal)} is trading at ${sayGbp0(gb)} per ${copper ? 'pound weight' : 'ounce'}, or ${k.num(usd, 0)} dollars.`);
@@ -329,7 +400,9 @@ export const skills = [
       const r = fx.rates.GBP, rows = syms.map(([n, s], i) => ps[i] && ps[i].price ? [n, s === 'HG' ? 'lb' : 'troy oz', gbp(ps[i].price * r), '$' + k.num(ps[i].price, 2), gbp(ps[i].price * r / (s === 'HG' ? 453.592 : 31.1035), s === 'HG' ? 4 : 2)] : null).filter(Boolean);
       if (!rows.length) return bad(k, 'Metals', 'The metals feed is not answering.', ['gold price']);
       const g = ps[0] && ps[1] ? ps[0].price / ps[1].price : null;
-      k.panel('METALS BOARD', k.ui.h('Precious and base metals', 'Spot prices')
+      const ing = syms.map(([n, s], i) => ps[i] && ps[i].price ? `<div style="${dl(i, .08)}">${ingot(n.toLowerCase(), n.toUpperCase())}<b>${gbp(ps[i].price * r)}</b><small>per ${s === 'HG' ? 'lb' : 'oz'} · $${k.num(ps[i].price, 2)}</small></div>` : '').join('');
+      k.panel('METALS BOARD', STYLE + k.ui.h('Precious and base metals', 'Spot prices')
+        + `<div class="fx-ingots">${ing}</div>`
         + k.ui.table(['Metal', 'Unit', 'GBP', 'USD', 'Per gram'], rows)
         + k.ui.kv([['Gold/silver ratio', g ? g.toFixed(1) : '—'], ['£ per $', r.toFixed(4)]])
         + k.ui.chips(['gold price', 'silver price', 'copper price']));
@@ -362,11 +435,13 @@ export const skills = [
       const [g, gr, pc] = await Promise.all([wbSeries(k, c.id, 'NY.GDP.MKTP.CD'), wbSeries(k, c.id, 'NY.GDP.MKTP.KD.ZG'), wbSeries(k, c.id, 'NY.GDP.PCAP.CD')]);
       if (!g.pts.length) return bad(k, 'GDP', `The World Bank has no GDP figures for ${place}.`, ['biggest economies']);
       const last = g.pts[g.pts.length - 1], gl = gr.pts[gr.pts.length - 1], pl = pc.pts[pc.pts.length - 1], name = c.name || g.name;
-      k.panel('GDP · ' + g.name, k.ui.h(`${g.name}: gross domestic product`, `Current US dollars, ${g.pts[0].year} to ${last.year}`)
+      const fl = /^[A-Z]{2}$/.test(c.id) && !/^X|^WL/.test(c.id) ? flag(c.id === 'EU' ? 'eu' : c.id) : '';
+      k.panel('GDP · ' + g.name, STYLE + `<div style="display:flex;gap:12px;align-items:center">${fl ? `<img class="fx-flag" src="${esc(fl)}" alt="">` : ''}${k.ui.h(`${g.name}: gross domestic product`, `Current US dollars, ${g.pts[0].year} to ${last.year}`)}</div>`
         + k.ui.big(bigMoney(last.v), String(last.year))
         + k.ui.kv([['Real growth', gl ? `${pct(gl.v)} (${gl.year})` : '—'], ['Per person', pl ? '$' + k.num(pl.v, 0) : '—'], ['In ' + g.pts[0].year, bigMoney(g.pts[0].v)]])
         + k.ui.spark(g.pts.map(p => p.v), [String(g.pts[0].year), String(last.year)])
-        + (gr.pts.length ? k.ui.p('Real GDP growth by year') + k.ui.bars(gr.pts.slice(-10).reverse().map(p => ({ label: String(p.year), value: p.v, show: pct(p.v) }))) : '')
+        + k.ui.p('GDP by year') + cols(g.pts.map(p => ({ label: String(p.year), parts: [p.v] })), [['GDP', 'var(--c)']])
+        + (gr.pts.length ? k.ui.p('Real GDP growth by year') + scols(gr.pts.map(p => ({ label: String(p.year), v: p.v })), v => pct(v)) + k.ui.bars(gr.pts.slice(-10).reverse().map(p => ({ label: String(p.year), value: p.v, show: pct(p.v) }))) : '')
         + k.ui.chips([`inflation in ${place}`, `unemployment in ${place}`, 'biggest economies']) + k.ui.note('Source: World Bank Open Data.'));
       return k.say(`${k.cap(name)}'s economy was worth ${bigMoney(last.v).replace('$', '')} dollars in ${last.year}${gl ? `, with growth of ${gl.v.toFixed(1)} percent` : ''}.`);
     },
@@ -396,9 +471,13 @@ export const skills = [
       const real = new Set((cs[1] || []).filter(c => c.region && c.region.value !== 'Aggregates').map(c => c.id));
       const rows = (d[1] || []).filter(x => x.value && real.has(x.countryiso3code)).sort((a, b) => b.value - a.value).slice(0, 15);
       if (!rows.length) return bad(k, 'Economies', 'The World Bank returned no GDP figures.', ['uk gdp']);
-      k.panel('BIGGEST ECONOMIES', k.ui.h('Largest economies by GDP', 'Current US dollars, latest year available')
-        + k.ui.bars(rows.map(r => ({ label: r.country.value, value: r.value, show: bigMoney(r.value) + ' · ' + r.date })))
-        + k.ui.chips(['uk gdp', 'gdp of china', 'inflation in the uk']) + k.ui.note('Source: World Bank Open Data.'));
+      const geo = Object.fromEntries((cs[1] || []).map(c => [c.id, c]));
+      const pts = rows.map((r, i) => { const c = geo[r.countryiso3code]; return c && c.latitude ? { lat: +c.latitude, lon: +c.longitude, label: `${i + 1}. ${r.country.value} ${bigMoney(r.value).replace(/ trillion/, 'tn').replace(/ billion/, 'bn')}`, size: .7 + Math.sqrt(r.value / rows[0].value) * 2.3, color: i < 3 ? '#ffd166' : null, info: `<b>${esc(r.country.value)}</b><br>GDP ${esc(bigMoney(r.value))} (${esc(r.date)})<br>Capital: ${esc(c.capitalCity)}` } : null }).filter(Boolean);
+      const top = STYLE + k.ui.h('Largest economies by GDP', 'Current US dollars, latest year available · circles sized by GDP');
+      const rest = k.ui.bars(rows.map(r => ({ label: r.country.value, value: r.value, show: bigMoney(r.value) + ' · ' + r.date })))
+        + k.ui.chips(['uk gdp', 'gdp of china', 'inflation in the uk']) + k.ui.note('Source: World Bank Open Data.');
+      if (pts.length) await k.mapPoints('BIGGEST ECONOMIES', pts, { html: top, after: rest, height: '44vh', labels: 15 });
+      else k.panel('BIGGEST ECONOMIES', top + rest);
       const uk = rows.findIndex(r => r.countryiso3code === 'GBR');
       return k.say(`${rows[0].country.value} is the largest economy, then ${rows[1].country.value} and ${rows[2].country.value}.${uk >= 0 ? ` The UK ranks ${uk + 1}${['st', 'nd', 'rd'][uk] || 'th'}.` : ''}`);
     },
@@ -414,12 +493,14 @@ export const skills = [
       const P = money(stripTerms(s)), rate = pctOf(s) ?? 4.5, yrs = yearsOf(s) ?? 25;
       if (!(P > 0)) return bad(k, 'Mortgage', 'Tell me the amount, say: mortgage repayments on 250k at 4.5 percent over 25 years.', ['mortgage repayments on 250k at 4.5% over 25 years', 'mortgage repayments on 150000 at 5% over 30 years']);
       const n = Math.round(yrs * 12), pay = annuity(P, rate, n), total = pay * n, r = rate / 1200;
-      const bal = []; let b = P; for (let y = 0; y <= yrs; y++) { bal.push(b); for (let i = 0; i < 12 && b > 0; i++) b = b * (1 + r) - pay; b = Math.max(b, 0) }
+      const bal = [], yr = []; let b = P; for (let y = 0; y <= yrs; y++) { bal.push(b); let ip = 0, pp = 0; if (y < yrs) for (let i = 0; i < 12 && b > 0; i++) { const it = b * r; ip += it; pp += Math.min(b, pay - it); b = b * (1 + r) - pay } b = Math.max(b, 0); if (y < yrs) yr.push({ label: 'Y' + (y + 1), parts: [pp, ip] }) }
       const alt = [rate - 1, rate - .5, rate, rate + .5, rate + 1].filter(x => x > 0);
       k.panel('MORTGAGE', k.ui.h(`${gbp0(P)} over ${yrs} years at ${rate}%`, 'Capital and interest repayment')
-        + k.ui.big(gbp(pay), 'per month')
+        + `<div class="fx-flex"><div style="flex:1;min-width:200px">${k.ui.big(gbp(pay), 'per month')}</div><div style="width:min(180px,40%)">${k.ui.gauge(Math.round((total - P) / total * 100), 100, 'interest %')}</div></div>`
+        + STYLE + stack([{ label: 'Principal', value: P, show: gbp0(P), color: '#4dd8ff' }, { label: 'Interest', value: total - P, show: gbp0(total - P), color: '#ff6b6b' }])
         + k.ui.kv([['Total repaid', gbp0(total)], ['Total interest', gbp0(total - P)], ['Interest only', gbp(P * r) + '/mo'], ['Interest share', ((total - P) / total * 100).toFixed(0) + '%']])
         + k.ui.p('Balance outstanding') + k.ui.spark(bal, ['today', `year ${yrs}`])
+        + k.ui.p('Each year: capital repaid vs interest') + cols(yr, [['Capital', '#4dd8ff'], ['Interest', '#ff6b6b']])
         + k.ui.table(['Rate', 'Monthly', 'Total interest'], alt.map(x => [x.toFixed(2) + '%', gbp(annuity(P, x, n)), gbp0(annuity(P, x, n) * n - P)]))
         + k.ui.chips([`mortgage repayments on ${P} at ${rate}% over ${yrs === 25 ? 30 : 25} years`, `mortgage repayments on ${P} at ${(rate + 1).toFixed(1)}% over ${yrs} years`]) + k.ui.note('Guide only. Excludes fees and assumes a fixed rate for the whole term.'));
       return k.say(`That comes to ${sayGbp(pay)} a month, with ${sayGbp0(total - P)} of interest over ${yrs} years.`);
@@ -434,8 +515,11 @@ export const skills = [
       const P = money(stripTerms(s)), rate = pctOf(s) ?? 7.9, yrs = yearsOf(s) ?? 5;
       if (!(P > 0)) return bad(k, 'Loan', 'Tell me the amount, say: loan repayments on 15000 at 7 percent over 5 years.', ['loan repayments on 15000 at 7% over 5 years', 'loan repayments on 5000 at 9% over 3 years']);
       const n = Math.round(yrs * 12), pay = annuity(P, rate, n), total = pay * n;
-      k.panel('LOAN', k.ui.h(`${gbp0(P)} over ${n} months at ${rate}% APR`, 'Fixed monthly repayments')
-        + k.ui.big(gbp(pay), 'per month')
+      const bal = []; let b = P; for (let i = 0; i <= n; i++) { bal.push(Math.max(0, b)); b = b * (1 + rate / 1200) - pay }
+      k.panel('LOAN', STYLE + k.ui.h(`${gbp0(P)} over ${n} months at ${rate}% APR`, 'Fixed monthly repayments')
+        + `<div class="fx-flex"><div style="flex:1;min-width:200px">${k.ui.big(gbp(pay), 'per month')}</div><div style="width:min(180px,40%)">${k.ui.gauge(Math.round((total - P) / total * 100), 100, 'interest %')}</div></div>`
+        + stack([{ label: 'Borrowed', value: P, show: gbp0(P), color: '#4dd8ff' }, { label: 'Interest', value: total - P, show: gbp0(total - P), color: '#ff6b6b' }])
+        + k.ui.p('Balance outstanding') + k.ui.spark(bal, ['today', `month ${n}`])
         + k.ui.kv([['Total repaid', gbp(total)], ['Interest', gbp(total - P)], ['Months', n]])
         + k.ui.bars([12, 24, 36, 48, 60, 84].map(t => ({ label: `${t} months`, value: annuity(P, rate, t), show: `${gbp(annuity(P, rate, t))} · interest ${gbp0(annuity(P, rate, t) * t - P)}` })))
         + k.ui.chips([`loan repayments on ${P} at ${rate}% over 3 years`, `loan repayments on ${P} at ${rate}% over 7 years`]) + k.ui.note('Rate treated as a simple annual rate compounded monthly. Guide only.'));
@@ -458,7 +542,9 @@ export const skills = [
       k.panel('COMPOUND INTEREST', k.ui.h(`${gbp0(P)} at ${rate}% for ${yrs} years`, c ? `Plus ${gbp0(c)} a month, compounded monthly` : 'Compounded monthly')
         + k.ui.big(gbp0(fv), 'final value', 'up')
         + k.ui.kv([['Paid in', gbp0(paid)], ['Interest earned', gbp0(fv - paid)], ['Growth', ((fv / (paid || 1) - 1) * 100).toFixed(0) + '%']])
+        + STYLE + stack([{ label: 'Starting sum', value: P, show: gbp0(P), color: '#4dd8ff' }, ...(c ? [{ label: 'Contributions', value: c * n, show: gbp0(c * n), color: '#c58bff' }] : []), { label: 'Interest', value: fv - paid, show: gbp0(fv - paid), color: '#7dffb0' }])
         + k.ui.spark(vals, ['today', `year ${yrs}`])
+        + k.ui.p('Growth by year') + cols(vals.slice(1).map((v, i) => { const pin = P + c * 12 * (i + 1); return { label: 'Y' + (i + 1), parts: [Math.min(v, pin), Math.max(0, v - pin)] } }), [['Paid in', '#4dd8ff'], ['Interest', '#7dffb0']])
         + k.ui.bars(vals.map((v, i) => ({ i, v })).filter(x => x.i && (x.i % Math.max(1, Math.round(yrs / 8)) === 0 || x.i === vals.length - 1)).map(x => ({ label: `Year ${x.i}`, value: x.v, show: gbp0(x.v) })))
         + k.ui.chips([`compound interest on ${P} at ${rate + 2}% for ${yrs} years`, `compound interest on ${P} at ${rate}% for ${yrs * 2} years`]) + k.ui.note('Before tax and inflation.'));
       return k.say(`After ${yrs} years you'd have about ${sayGbp0(fv)}, of which ${sayGbp0(fv - paid)} is interest.`);
@@ -479,6 +565,7 @@ export const skills = [
         const done = new Date(); done.setMonth(done.getMonth() + n);
         k.panel('SAVINGS GOAL', k.ui.h(`${gbp0(target)} at ${gbp0(c)} a month`, rate ? `Earning ${rate}% a year` : 'Without interest')
           + k.ui.big(n >= 24 ? (n / 12).toFixed(1) + ' years' : n + ' months', 'to reach your goal', 'up')
+          + (() => { const pts = []; let bb = 0; for (let i = 0; i <= n; i++) { pts.push(bb); bb = bb * (1 + r) + c } return k.ui.spark(pts, ['today', done.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })]) })()
           + k.ui.kv([['Target date', done.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })], ['Months', n], ['Paid in', gbp0(c * n)]])
           + k.ui.bars([c * 0.5, c, c * 1.5, c * 2].map(x => { let bb = 0, nn = 0; while (bb < target && nn < 1200) { bb = bb * (1 + r) + x; nn++ } return { label: gbp0(x) + '/mo', value: nn, show: nn + ' months' } }))
           + k.ui.chips([`savings goal of ${target} in 2 years`]));
@@ -487,6 +574,7 @@ export const skills = [
       const years = yrs || 2, n = Math.round(years * 12), need = r ? target * r / (Math.pow(1 + r, n) - 1) : target / n;
       k.panel('SAVINGS GOAL', k.ui.h(`${gbp0(target)} in ${n} months`, rate ? `Earning ${rate}% a year` : 'Without interest. Add a rate, e.g. "at 4%".')
         + k.ui.big(gbp(need), 'per month', 'up')
+        + STYLE + cols(Array.from({ length: Math.min(n, 60) }, (_, i) => { const m2 = Math.round((i + 1) * n / Math.min(n, 60)), bal = r ? need * (Math.pow(1 + r, m2) - 1) / r : need * m2; return { label: 'M' + m2, parts: [need * m2, Math.max(0, bal - need * m2)] } }), [['Saved', '#4dd8ff'], ['Interest', '#7dffb0']])
         + k.ui.kv([['Per week', gbp(need * 12 / 52)], ['Per day', gbp(need * 12 / 365)], ['You pay in', gbp0(need * n)], ['Interest', gbp0(target - need * n)]])
         + k.ui.bars([1, 2, 3, 5].map(y => ({ label: `${y} year${y > 1 ? 's' : ''}`, value: r ? target * r / (Math.pow(1 + r, y * 12) - 1) : target / (y * 12), show: gbp(r ? target * r / (Math.pow(1 + r, y * 12) - 1) : target / (y * 12)) + '/mo' })))
         + k.ui.chips([`savings goal of ${target} in ${years} years at 4%`, `how long will it take to save ${target} at 300 a month`]));
@@ -508,7 +596,8 @@ export const skills = [
       const tax = basic + higher + add, ni = Math.max(0, Math.min(gross, 50270) - 12570) * .08 + Math.max(0, gross - 50270) * .02;
       const net = gross - tax - ni, marg = gross > 125140 ? 47 : gross > 100000 ? 62 : gross > 50270 ? 42 : gross > 12570 ? 28 : 0;
       k.panel('TAKE-HOME PAY', k.ui.h(`${gbp0(g)} salary`, 'UK tax year 2026/27 · England, Wales and Northern Ireland')
-        + k.ui.big(gbp0(net), 'a year', 'up')
+        + `<div class="fx-flex"><div style="flex:1;min-width:200px">${k.ui.big(gbp0(net), 'a year', 'up')}</div><div style="width:min(170px,40%)">${k.ui.gauge(+((tax + ni) / g * 100).toFixed(1), 50, 'effective tax %')}</div></div>`
+        + STYLE + stack([{ label: 'Take home', value: net, show: gbp0(net), color: '#7dffb0' }, { label: 'Income tax', value: tax, show: gbp0(tax), color: '#ff6b6b' }, { label: 'NI', value: ni, show: gbp0(ni), color: '#ffd166' }, ...(pen ? [{ label: 'Pension', value: pen, show: gbp0(pen), color: '#c58bff' }] : [])])
         + k.ui.kv([['Monthly', gbp(net / 12)], ['Weekly', gbp(net / 52)], ['Income tax', gbp0(tax)], ['National Insurance', gbp0(ni)], pen ? ['Pension', gbp0(pen)] : null, ['Personal allowance', gbp0(pa)], ['Marginal rate', marg + '%'], ['Effective tax', ((tax + ni) / g * 100).toFixed(1) + '%']])
         + k.ui.bars([{ label: 'Take home', value: net, show: gbp0(net) }, { label: 'Income tax', value: tax, show: gbp0(tax) }, { label: 'National Insurance', value: ni, show: gbp0(ni) }, ...(pen ? [{ label: 'Pension', value: pen, show: gbp0(pen) }] : [])])
         + k.ui.table(['Band', 'Rate', 'Tax'], [['Basic (to £50,270)', '20%', gbp0(basic)], ['Higher (to £125,140)', '40%', gbp0(higher)], ['Additional', '45%', gbp0(add)]])
@@ -526,6 +615,7 @@ export const skills = [
       const net = inc ? v / 1.2 : v, vat = net * .2, gross = net + vat;
       k.panel('VAT · 20%', k.ui.h(inc ? `${gbp(v)} including VAT` : `${gbp(v)} before VAT`, 'UK standard rate, 20%')
         + k.ui.big(gbp(inc ? net : add ? gross : vat), inc ? 'ex VAT' : add ? 'inc VAT' : 'VAT')
+        + STYLE + stack([{ label: 'Net', value: net, show: gbp(net), color: '#4dd8ff' }, { label: 'VAT', value: vat, show: gbp(vat), color: '#ffd166' }])
         + k.ui.kv([['Net', gbp(net)], ['VAT', gbp(vat)], ['Gross', gbp(gross)], ['Reduced rate 5%', gbp(net * 1.05)]])
         + k.ui.chips([`add vat to ${k.num(gross, 2).replace(/,/g, '')}`, `remove vat from ${k.num(v, 2).replace(/,/g, '')}`]));
       return k.say(inc ? `Without VAT that's ${sayGbp(net)}; the VAT was ${sayGbp(vat)}.` : add ? `With VAT that's ${sayGbp(gross)}, of which ${sayGbp(vat)} is VAT.` : `The VAT on ${sayGbp(v)} is ${sayGbp(vat)}, making ${sayGbp(gross)}.`);
@@ -540,7 +630,8 @@ export const skills = [
       if (!isFinite(a) || !isFinite(b) || a === 0) return bad(k, 'Percentage change', 'I need two numbers, and the first cannot be zero.', ['percentage change from 80 to 100']);
       const ch = (b - a) / Math.abs(a) * 100, diff = (Math.abs(b - a) / ((a + b) / 2)) * 100;
       k.panel('PERCENTAGE CHANGE', k.ui.h(`${k.num(a, 2)} to ${k.num(b, 2)}`, ch >= 0 ? 'An increase' : 'A decrease')
-        + k.ui.big(pct(ch, 2), '', ch >= 0 ? 'up' : 'down')
+        + `<div class="fx-flex"><div style="flex:1;min-width:180px">${k.ui.big((ch >= 0 ? '▲ ' : '▼ ') + pct(ch, 2), '', ch >= 0 ? 'up' : 'down')}</div><div style="width:min(170px,40%)">${k.ui.gauge(+Math.abs(ch).toFixed(1), Math.max(100, Math.abs(ch)), ch >= 0 ? '% increase' : '% decrease', ch >= 0 ? '#7dffb0' : '#ff6b6b')}</div></div>`
+        + STYLE + cols([{ label: 'From', parts: [a] }, { label: 'To', parts: [b] }], [['Value', ch >= 0 ? '#7dffb0' : '#ff6b6b']])
         + k.ui.kv([['Difference', k.num(b - a, 2)], ['Ratio', (b / a).toFixed(3) + '×'], ['Reverse change', pct((a - b) / Math.abs(b || 1) * 100, 2)], ['% difference', diff.toFixed(2) + '%']])
         + k.ui.bars([{ label: 'From', value: a, show: k.num(a, 2) }, { label: 'To', value: b, show: k.num(b, 2) }]));
       return k.say(`That's ${ch >= 0 ? 'an increase' : 'a decrease'} of ${Math.abs(ch).toFixed(1)} percent.`);
@@ -555,7 +646,8 @@ export const skills = [
       if (!isFinite(p) || !isFinite(v)) return bad(k, 'Percent', 'I need a percentage and an amount.', ['what is 15 percent of 240']);
       const r = v * p / 100;
       k.panel(`${p}% OF ${k.num(v, 2)}`, k.ui.h(`${p}% of ${k.num(v, 2)}`, '')
-        + k.ui.big(k.num(r, 2))
+        + `<div class="fx-flex"><div style="width:min(190px,45%)">${k.ui.gauge(p, Math.max(100, p), 'percent', 'var(--c)')}</div>${k.ui.big(k.num(r, 2))}</div>`
+        + (p <= 100 ? STYLE + stack([{ label: p + '%', value: r, show: k.num(r, 2), color: '#ffd166' }, { label: 'The rest', value: v - r, show: k.num(v - r, 2), color: '#4dd8ff' }]) : '')
         + k.ui.kv([['Plus ' + p + '%', k.num(v + r, 2)], ['Minus ' + p + '%', k.num(v - r, 2)], ['Remaining share', (100 - p) + '%']]));
       return k.say(`${p} percent of ${k.num(v, 2)} is ${k.num(r, 2)}.`);
     },
@@ -572,6 +664,8 @@ export const skills = [
       const tip = bill * tp / 100, total = bill + tip, each = total / people;
       k.panel('BILL SPLIT', k.ui.h(`${gbp(bill)} bill${people > 1 ? ` for ${people}` : ''}`, tp ? `With a ${tp}% tip` : 'No tip added')
         + k.ui.big(gbp(each), people > 1 ? 'each' : 'total')
+        + STYLE + stack([{ label: 'Bill', value: bill, show: gbp(bill), color: '#4dd8ff' }, ...(tip ? [{ label: 'Tip', value: tip, show: gbp(tip), color: '#ffd166' }] : [])])
+        + (people > 1 && people <= 24 ? `<div class="fx-people">${Array.from({ length: people }, (_, i) => `<div style="${dl(i, .06)}"><svg viewBox="0 0 40 48" width="40" height="48" style="filter:drop-shadow(0 0 6px var(--c))"><circle cx="20" cy="12" r="9" fill="var(--c)"/><path d="M4 46c0-12 7-20 16-20s16 8 16 20z" fill="var(--c)" opacity=".8"/></svg><br>${gbp(each)}</div>`).join('')}</div>` : '')
         + k.ui.kv([['Tip', gbp(tip)], ['Total', gbp(total)], ['People', people], ['Rounded up each', gbp(Math.ceil(each))]])
         + k.ui.table(['Tip', 'Total', 'Each'], [0, 10, 12.5, 15, 20].map(t => [t + '%', gbp(bill * (1 + t / 100)), gbp(bill * (1 + t / 100) / people)])));
       return k.say(people > 1 ? `That's ${sayGbp(each)} each, ${sayGbp(total)} in total${tp ? ` including a ${tp} percent tip` : ''}.` : `With a ${tp} percent tip of ${sayGbp(tip)}, the total is ${sayGbp(total)}.`);
@@ -587,7 +681,8 @@ export const skills = [
       const cost = nums[0], back = /profit|gain|made/.test(s) && !/returning|worth|sold|to /.test(s) ? cost + nums[1] : nums[1];
       const roi = (back - cost) / cost * 100, ann = yrs ? (Math.pow(back / cost, 1 / yrs) - 1) * 100 : null;
       k.panel('RETURN ON INVESTMENT', k.ui.h(`${gbp0(cost)} in, ${gbp0(back)} out`, yrs ? `Over ${yrs} years` : '')
-        + k.ui.big(pct(roi), 'ROI', roi >= 0 ? 'up' : 'down')
+        + `<div class="fx-flex"><div style="flex:1;min-width:180px">${k.ui.big(pct(roi), 'ROI', roi >= 0 ? 'up' : 'down')}</div><div style="width:min(170px,40%)">${k.ui.gauge(+roi.toFixed(1), Math.max(100, Math.abs(roi)), 'ROI %', roi >= 0 ? '#7dffb0' : '#ff6b6b')}</div></div>`
+        + STYLE + cols([{ label: 'Invested', parts: [cost, 0] }, { label: 'Returned', parts: [Math.min(cost, back), Math.max(0, back - cost)] }], [['Capital', '#4dd8ff'], ['Gain', '#7dffb0']])
         + k.ui.kv([['Gain', gbp(back - cost)], ['Multiple', (back / cost).toFixed(2) + '×'], ann != null ? ['Annualised', pct(ann, 2)] : null])
         + k.ui.bars([{ label: 'Invested', value: cost, show: gbp0(cost) }, { label: 'Returned', value: back, show: gbp0(back) }]));
       return k.say(`That's a return of ${roi.toFixed(1)} percent${ann != null ? `, or ${ann.toFixed(1)} percent a year` : ''}.`);
@@ -611,6 +706,7 @@ export const skills = [
       const cm = price - cost, units = fixed / cm, sales = Math.ceil(units) * price;
       k.panel('BREAK-EVEN', k.ui.h('Break-even point', `Fixed ${gbp0(fixed)} · price ${gbp(price)} · unit cost ${gbp(cost)}`)
         + k.ui.big(k.num(Math.ceil(units), 0), 'units')
+        + beChart(fixed, price, cost, units)
         + k.ui.kv([['Sales needed', gbp0(sales)], ['Contribution / unit', gbp(cm)], ['Contribution margin', (cm / price * 100).toFixed(1) + '%']])
         + k.ui.table(['Units', 'Revenue', 'Profit'], [0.5, 1, 1.5, 2].map(f => { const u = Math.ceil(units * f); return [u, gbp0(u * price), gbp0(u * cm - fixed)] })));
       return k.say(`You break even at ${Math.ceil(units)} units, about ${sayGbp0(sales)} in sales.`);

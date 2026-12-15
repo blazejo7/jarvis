@@ -66,12 +66,24 @@ const hero = (src, alt) => src ? `<div class="fd-hero"><img src="${k0.esc(src)}"
 const tags = arr => arr.length ? `<div class="fd-tags">${arr.map(t => `<span>${k0.esc(t)}</span>`).join('')}</div>` : '';
 let k0 = { esc: s => String(s ?? '') }; // set to the real kit on each run
 
-function showMeal(k, x, lead) {
-  k.panel('RECIPE · ' + x.name, CSS + hero(x.img, x.name) + k.ui.h(x.name, [x.area, x.cat].filter(Boolean).join(' · ')) + tags(x.tags)
-    + k.ui.kv([['Ingredients', x.ings.length], ['Steps', x.steps.length], ['Cuisine', x.area], ['Category', x.cat]])
-    + sec('Ingredients') + ingGrid(x.ings, mealThumb) + sec('Method') + stepList(x.steps)
+// Where a cuisine comes from: TheMealDB area -> its country -> a map point (null if unknown).
+async function cuisineHome(k, area) {
+  if (!area || /^unknown$/i.test(area)) return null;
+  try {
+    const areas = ((await k.get(MEAL + 'list.php?a=list', { ttl: 86400 })).meals || []), a = areas.find(x => clean(x.strArea).toLowerCase() === clean(area).toLowerCase());
+    const country = a && clean(a.strCountry); if (!country) return null;
+    const g = await k.geocode(country); return g && isFinite(+g.lat) ? { lat: g.lat, lon: g.lon, country } : null;
+  } catch { return null }
+}
+async function showMeal(k, x, lead) {
+  const top = CSS + hero(x.img, x.name) + k.ui.h(x.name, [x.area, x.cat].filter(Boolean).join(' · ')) + tags(x.tags)
+    + k.ui.kv([['Ingredients', x.ings.length], ['Steps', x.steps.length], ['Cuisine', x.area], ['Category', x.cat]]);
+  const rest = sec('Ingredients') + ingGrid(x.ings, mealThumb) + sec('Method') + stepList(x.steps)
     + k.ui.chips([`shopping list for ${x.name.toLowerCase()}`, `what wine goes with ${x.name.toLowerCase()}`, x.area && x.area !== 'Unknown' ? `${x.area.toLowerCase()} recipes` : 'random recipe'])
-    + k.ui.links([x.yt && ['Watch on YouTube', x.yt], x.src && ['Original recipe', x.src]].filter(Boolean)), 'recipe');
+    + k.ui.links([x.yt && ['Watch on YouTube', x.yt], x.src && ['Original recipe', x.src]].filter(Boolean));
+  const home = await cuisineHome(k, x.area);
+  if (home) await k.mapPoints('RECIPE · ' + x.name, [{ lat: home.lat, lon: home.lon, label: `${x.name} · ${home.country}`, info: `<b>${k.esc(x.area)} cuisine</b><br>${k.esc(home.country)}`, size: 1.4 }], { html: top + sec('Where it comes from'), after: rest, height: '24vh', zoom: 4, kind: 'recipe' }).catch(() => null);
+  else k.panel('RECIPE · ' + x.name, top + rest, 'recipe');
   const what = an(x.area && x.area !== 'Unknown' ? x.area + ' ' + (/dessert|starter|breakfast/i.test(x.cat || '') ? x.cat.toLowerCase() : 'dish') : (x.cat || 'dish').toLowerCase() + ' recipe');
   return k.say(`${lead || 'Here is'} ${x.name}, ${what} with ${x.ings.length} ingredients and ${x.steps.length} steps. The full recipe is on the display.`);
 }
@@ -119,6 +131,7 @@ function productPanel(k, p, code) {
   const img = p.image_front_url || p.image_front_small_url;
   k.panel('PRODUCT · ' + name, CSS + (img ? k.ui.img(img, name) : '') + k.ui.h(name, [b, p.quantity, code].filter(Boolean).join(' · '))
     + (g ? `<div><span class="fd-grade" style="background:${GRADE_C[g]}">${g}</span><span>Nutri-Score ${g}: ${GRADE_W[g]} nutritional quality${p.nova_group ? ` · NOVA group ${p.nova_group}` : ''}</span></div>` : k.ui.note('No Nutri-Score recorded for this product.'))
+    + (rows.some(r => r[0] === 'Energy') ? k.ui.gauge(rows.find(r => r[0] === 'Energy')[1], 900, 'kcal / 100 g') : '')
     + (rows.length ? sec('Per 100 g') + k.ui.bars(rows.filter(r => r[2] === 'g').map(r => ({ label: r[0], value: r[1], show: k.num(r[1], 1) + ' g' }))) + k.ui.kv(rows.filter(r => r[2] === 'kcal').map(r => [r[0], Math.round(r[1]) + ' kcal'])) : k.ui.note('No nutrition table has been recorded yet.'))
     + (p.ingredients_text_en ? sec('Ingredients') + k.ui.p(p.ingredients_text_en) : '')
     + k.ui.links([['Open Food Facts', 'https://world.openfoodfacts.org/product/' + (p.code || code)]]), 'food');
@@ -431,7 +444,10 @@ export const skills = [
       if (!meals || !meals.length) { const d = await k.get(MEAL + 'filter.php?i=' + enc(q.replace(/ /g, '_')), { ttl: 86400 }); if (d.meals && d.meals.length) { meals = d.meals; label = k.cap(q) } }
       if (!meals || !meals.length) return k.say(`I'm afraid I have no ${q} recipes in the book.`);
       const pick = shuffle(meals);
-      k.panel(label + ' RECIPES', CSS + k.ui.h(label + ' recipes', `${meals.length} dishes${a && a.strCountry ? ' · ' + a.strCountry : ''}`) + k.ui.grid(pick.slice(0, 6).map(x => ({ src: x.strMealThumb + '/medium', caption: x.strMeal }))) + mealList(k, pick.slice(6), 12), 'recipe');
+      const top = CSS + k.ui.h(label + ' recipes', `${meals.length} dishes${a && a.strCountry ? ' · ' + a.strCountry : ''}`), rest = k.ui.grid(pick.slice(0, 6).map(x => ({ src: x.strMealThumb + '/medium', caption: x.strMeal }))) + mealList(k, pick.slice(6), 12);
+      const home = a ? await cuisineHome(k, a.strArea) : null;
+      if (home) await k.mapPoints(label + ' RECIPES', [{ lat: home.lat, lon: home.lon, label: `${label} cuisine · ${meals.length} dishes`, info: `<b>${k.esc(home.country)}</b><br>` + pick.slice(0, 5).map(x => k.esc(x.strMeal)).join('<br>'), size: 1.6 }], { html: top, after: rest, height: '28vh', zoom: 4, kind: 'recipe' }).catch(() => null);
+      else k.panel(label + ' RECIPES', top + rest, 'recipe');
       return k.say(`I have ${meals.length} ${label} dishes, including ${listNames(pick, 'strMeal')}.`);
     },
   },
@@ -560,9 +576,10 @@ export const skills = [
       const hit = find(FOOD, raw);
       if (hit) {
         const [n, [kc, p, c, f, fi, g, portion]] = hit, pk = Math.round(kc * g / 100);
-        k.panel('CALORIES · ' + n, CSS + k.ui.h(k.cap(n), `Per 100 g · ${portion} is about ${g} g`) + k.ui.big(kc, 'kcal per 100 g')
+        k.panel('CALORIES · ' + n, CSS + k.ui.h(k.cap(n), `Per 100 g · ${portion} is about ${g} g`) + `<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px">${k.ui.gauge(kc, 900, 'kcal / 100 g')}${k.ui.gauge(pk, 900, 'kcal / portion', 'var(--warn)')}</div>`
           + k.ui.kv([['Portion', pk + ' kcal'], ['Protein', p + ' g'], ['Carbs', c + ' g'], ['Fat', f + ' g'], ['Fibre', fi + ' g']])
-          + k.ui.bars([{ label: 'Protein', value: p * 4, show: Math.round(p * 4) + ' kcal' }, { label: 'Carbs', value: c * 4, show: Math.round(c * 4) + ' kcal' }, { label: 'Fat', value: f * 9, show: Math.round(f * 9) + ' kcal' }])
+          + sec('Macros per 100 g') + k.ui.bars([{ label: 'Protein', value: p, show: p + ' g' }, { label: 'Carbs', value: c, show: c + ' g' }, { label: 'Fat', value: f, show: f + ' g' }, { label: 'Fibre', value: fi, show: fi + ' g' }])
+          + sec('Where the calories come from') + k.ui.bars([{ label: 'Protein', value: p * 4, show: Math.round(p * 4) + ' kcal' }, { label: 'Carbs', value: c * 4, show: Math.round(c * 4) + ' kcal' }, { label: 'Fat', value: f * 9, show: Math.round(f * 9) + ' kcal' }])
           + k.ui.note('Typical values; brands and cooking methods vary.') + k.ui.chips([`how much protein in ${n}`, `nutrition facts for ${n}`]), 'food');
         return k.say(`${sc(portion)} has about ${pk} calories, or ${kc} per 100 grams.`);
       }
@@ -585,7 +602,7 @@ export const skills = [
       const [n, r] = hit, per = r[idx], portion = k.num(per * r[5] / 100, 1);
       const rank = Object.entries(FOOD).filter(([key]) => !/ /.test(key) || key === n).sort((a, b) => b[1][idx] - a[1][idx]).slice(0, 8);
       if (!rank.some(x => x[0] === n)) rank.push([n, r]);
-      k.panel(label.toUpperCase() + ' · ' + n, CSS + k.ui.h(`${k.cap(label)} in ${n}`, `Per 100 g, and ${r[6]} (${r[5]} g)`) + k.ui.kv([['Per 100 g', per + ' g'], ['Per portion', portion + ' g'], ['Calories', r[0] + ' kcal / 100 g']])
+      k.panel(label.toUpperCase() + ' · ' + n, CSS + k.ui.h(`${k.cap(label)} in ${n}`, `Per 100 g, and ${r[6]} (${r[5]} g)`) + k.ui.gauge(per, Math.max(...rank.map(x => x[1][idx]), per, 1), `g ${label} / 100 g`, 'var(--c)') + k.ui.kv([['Per 100 g', per + ' g'], ['Per portion', portion + ' g'], ['Calories', r[0] + ' kcal / 100 g']])
         + sec(`${label} per 100 g, compared`) + k.ui.bars(rank.map(([key, v]) => ({ label: k.cap(key), value: v[idx], show: v[idx] + ' g' }))) + k.ui.chips([`calories in ${n}`]), 'food');
       return k.say(`${sc(r[6])} has about ${portion} grams of ${label}, or ${per} grams per 100.`);
     },
@@ -680,7 +697,7 @@ export const skills = [
       k0 = k; const q = norm(m[1] || m[2] || m[3] || '');
       const hit = q ? find(CAFF, q) : null;
       const rows = Object.entries(CAFF).filter(([n]) => ['espresso', 'coffee', 'latte', 'flat white', 'cold brew', 'black tea', 'green tea', 'matcha', 'coca cola', 'red bull', 'monster', 'decaf'].includes(n) || (hit && n === hit[0]));
-      k.panel('CAFFEINE' + (hit ? ' · ' + hit[0] : ''), CSS + k.ui.h(hit ? k.cap(hit[0]) : 'Caffeine compared', hit ? hit[1][1] : 'Milligrams per typical serving') + (hit ? k.ui.big(hit[1][0], 'mg caffeine') : '')
+      k.panel('CAFFEINE' + (hit ? ' · ' + hit[0] : ''), CSS + k.ui.h(hit ? k.cap(hit[0]) : 'Caffeine compared', hit ? hit[1][1] : 'Milligrams per typical serving') + (hit ? k.ui.gauge(hit[1][0], 400, 'mg of 400 mg daily') + k.ui.big(hit[1][0], 'mg caffeine') : '')
         + k.ui.bars(rows.sort((a, b) => b[1][0] - a[1][0]).map(([n, v]) => ({ label: k.cap(n), value: v[0], show: v[0] + ' mg' }))) + k.ui.note('Healthy adults are advised to stay under 400 mg a day; 200 mg when pregnant.'), 'food');
       if (!hit) return k.say(q ? `I don't have caffeine figures for ${q}, I'm afraid, but the comparison is on the display.` : 'Filter coffee has about 95 milligrams a cup, black tea about 47. The full comparison is on the display.');
       if (!hit[1][0]) return k.say(`${sc(hit[0])} is caffeine free.`);

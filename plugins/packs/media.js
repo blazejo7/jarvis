@@ -1,4 +1,4 @@
-// Media pack: TV (TVmaze), films and music (iTunes Search + Wikipedia + MusicBrainz + lyrics.ovh),
+// Media pack: TV (TVmaze), films and music (iTunes Search + Wikipedia + MusicBrainz),
 // internet radio (radio-browser), podcasts (iTunes), books (Open Library), Hacker News, GitHub and Wikipedia's most read.
 export const category = 'media';
 
@@ -14,7 +14,6 @@ const STYLE = `<style>.md-tr{display:flex;gap:12px;align-items:center;border-lef
 .md-pl .t{flex:1;min-width:200px}.md-st{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .md-st button{display:flex;gap:8px;align-items:center;background:color-mix(in srgb,var(--c) 6%,transparent);border:1px solid color-mix(in srgb,var(--c) 45%,transparent);color:#fff;padding:6px 10px;cursor:pointer;font:inherit;font-size:14px}
 .md-st button img{width:26px;height:26px;object-fit:contain}.md-st button.on,.md-st button:hover{background:color-mix(in srgb,var(--c) 22%,transparent)}
-.md-lyr{white-space:pre-wrap;font-size:17px;line-height:1.5;color:#fff;columns:2 260px;column-gap:28px}
 .md-poster{display:flex;gap:18px;flex-wrap:wrap}.md-poster img{width:min(220px,40%);object-fit:cover;border:1px solid var(--c);box-shadow:0 0 22px color-mix(in srgb,var(--c) 45%,transparent);align-self:flex-start}
 .md-poster .t{flex:1;min-width:220px}.md-vid{width:100%;max-height:60cqh;background:#000;border:1px solid var(--c)}</style>`;
 
@@ -339,22 +338,22 @@ export const skills = [
     },
   },
   {
-    id: 'md_lyrics', name: 'Song lyrics', desc: 'Lyrics of a song.',
+    id: 'md_lyrics', name: 'Song lyrics', desc: 'Shows a song with artwork and a preview, and links to its lyrics.',
     re: /^(?:show me |get |what are |find )?(?:the )?(?:lyrics|words) (?:to|for|of) (?:the song )?(.+?)(?: by (.+))?$/,
     examples: ['lyrics to yellow by coldplay', 'the lyrics of bohemian rhapsody'],
     async run(m, k) {
-      k.status('FINDING THE LYRICS');
+      k.status('FINDING THE SONG');
       let title = m[1], artist = m[2];
       const r = await it(k, `https://itunes.apple.com/search?media=music&entity=song&limit=1&term=${enc(title + (artist ? ' ' + artist : ''))}`).catch(() => ({ results: [] }));
       const t = r.results[0];
-      if (t) { artist = artist || t.artistName; title = t.trackName.replace(/\s*[([].*$/, '') }
-      if (!artist) return k.say(`Who is ${m[1]} by, sir?`);
-      let ly; try { ly = (await k.get(`https://api.lyrics.ovh/v1/${enc(artist)}/${enc(title)}`, { ttl: 86400 })).lyrics } catch { }
-      if (!ly) return k.say(`I couldn't find the lyrics to ${title}.`);
-      ly = ly.replace(/^Paroles de la chanson.*\r?\n/, '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
-      const wb = k.panel('LYRICS · ' + title, `${STYLE}${t ? tracksHtml(k, [{ title: t.trackName, sub: t.artistName + ' · ' + t.collectionName, img: art(t.artworkUrl100, 200), src: t.previewUrl }]) : k.ui.h(title, artist)}<div class="md-lyr">${k.esc(ly)}</div>${k.ui.note('Lyrics from lyrics.ovh')}`, 'music');
+      if (!t) return k.say(`I couldn't find a song called ${title}, sir.`);
+      artist = t.artistName; title = t.trackName.replace(/\s*[([].*$/, '');
+      const q = enc(title + ' ' + artist);
+      const wb = k.panel('SONG · ' + title, `${STYLE}<div class="md-pl"><img src="${k.esc(art(t.artworkUrl100, 600))}" alt=""><div class="t"><b style="font:700 22px Orbitron,sans-serif;color:#fff">${k.esc(t.trackName)}</b><p class="sub">${k.esc([t.artistName, t.collectionName, year(t.releaseDate)].filter(Boolean).join(' · '))}</p>${t.previewUrl ? `<audio controls preload="none" src="${k.esc(t.previewUrl)}"></audio>` : ''}</div></div>`
+        + k.ui.links([['Lyrics on Genius', `https://genius.com/search?q=${q}`], ['Search lyrics', `https://www.google.com/search?q=${q}+lyrics`], t.trackViewUrl && ['Apple Music', t.trackViewUrl]].filter(Boolean))
+        + k.ui.note('Lyrics are copyright, so I link to them rather than read them out.'), 'music');
       oneAtATime(wb);
-      return k.say(`The lyrics to ${title} by ${t?.artistName || artist}, on the display.`);
+      return k.say(`${title} by ${artist} is on the display, with a link to the lyrics.`);
     },
   },
   {

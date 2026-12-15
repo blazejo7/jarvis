@@ -105,6 +105,7 @@ export const skills = [
       const [cat, col] = bmi < 18.5 ? ['underweight', '#7db8ff'] : bmi < 25 ? ['a healthy weight', '#7dffb0'] : bmi < 30 ? ['overweight', '#f0e641'] : ['obese', '#ff7d7d'];
       const lo = 18.5 * (b.cm / 100) ** 2, hi = 24.9 * (b.cm / 100) ** 2;
       k.panel('BMI', k.ui.h('Body mass index', `${r1(b.kg)} kg (${stLb(b.kg)}) · ${r0(b.cm)} cm (${ftIn(b.cm)})`)
+        + k.ui.gauge(r1(bmi), 40, 'BMI · ' + cat, col)
         + `<div class="big" style="color:${col};text-shadow:0 0 24px ${col}">${r1(bmi)}<small>${k.esc(cat)}</small></div>`
         + k.ui.bars([{ label: 'Under 18.5', value: 18.5, show: 'underweight' }, { label: '18.5 to 24.9', value: 24.9, show: 'healthy' }, { label: '25 to 29.9', value: 29.9, show: 'overweight' }, { label: '30 and over', value: 35, show: 'obese' }, { label: 'You', value: Math.min(bmi, 40), show: String(r1(bmi)) }])
         + k.ui.kv([['Healthy range', `${r0(lo)} to ${r0(hi)} kg`], ['In stone', `${stLb(lo)} to ${stLb(hi)}`]])
@@ -121,7 +122,7 @@ export const skills = [
       const b = body(m[1], k);
       if (!b.kg || !b.cm) throw need('weight, height, age and sex', 'BMR for a 30 year old man, 80 kilos, 180 centimetres');
       const bmr = bmrOf(b);
-      k.panel('BMR', k.ui.h('Basal metabolic rate', `Mifflin-St Jeor · ${b.sex === 'f' ? 'female' : 'male'}, ${b.age || 30} years, ${r1(b.kg)} kg, ${r0(b.cm)} cm`) + k.ui.big(r0(bmr), 'kcal a day at rest')
+      k.panel('BMR', k.ui.h('Basal metabolic rate', `Mifflin-St Jeor · ${b.sex === 'f' ? 'female' : 'male'}, ${b.age || 30} years, ${r1(b.kg)} kg, ${r0(b.cm)} cm`) + k.ui.gauge(r0(bmr), 3000, 'kcal at rest', 'var(--c)') + k.ui.big(r0(bmr), 'kcal a day at rest')
         + k.ui.table(['Activity', 'Calories a day'], ACT.map(([a, f, d]) => [`${k.cap(a)} · ${d}`, r0(bmr * f)]))
         + (b.age ? '' : k.ui.note('No age given, so I assumed 30.')) + k.ui.note('An estimate; individual metabolism varies by around 10 percent.'));
       return k.say(`Your body burns about ${r0(bmr)} calories a day at complete rest. With moderate exercise, that's roughly ${r0(bmr * 1.55)}.`);
@@ -139,8 +140,9 @@ export const skills = [
       const plan = [['Lose 0.5 kg a week', tdee - 500], ['Lose 0.25 kg a week', tdee - 250], ['Maintain', tdee], ['Lean gain', tdee + 300]];
       const target = goal === 'lose' ? tdee - 500 : goal === 'gain' || goal === 'build' ? tdee + 300 : tdee;
       const prot = b.kg * 1.8, fat = target * 0.28 / 9, carb = (target - prot * 4 - fat * 9) / 4;
-      k.panel('DAILY CALORIES', k.ui.h('Daily calories', `${k.cap(aname)}: ${adesc}`) + k.ui.big(r0(target), 'kcal a day' + (goal ? ' to ' + goal : ''))
-        + k.ui.bars(plan.map(([l, v]) => ({ label: l, value: v, show: r0(v) + ' kcal' })))
+      k.panel('DAILY CALORIES', k.ui.h('Daily calories', `${k.cap(aname)}: ${adesc}`) + k.ui.gauge(r0(target), 4000, 'kcal a day', goal === 'lose' ? '#7db8ff' : goal ? '#ffd166' : '#7dffb0') + k.ui.big(r0(target), 'kcal a day' + (goal ? ' to ' + goal : ''))
+        + k.ui.p('Macros a day') + k.ui.bars([{ label: 'Protein', value: prot * 4, show: `${r0(prot)} g · ${r0(prot * 4)} kcal` }, { label: 'Carbs', value: Math.max(carb, 0) * 4, show: `${r0(Math.max(carb, 0))} g · ${r0(Math.max(carb, 0) * 4)} kcal` }, { label: 'Fat', value: fat * 9, show: `${r0(fat)} g · ${r0(fat * 9)} kcal` }])
+        + k.ui.p('By goal') + k.ui.bars(plan.map(([l, v]) => ({ label: l, value: v, show: r0(v) + ' kcal' })))
         + k.ui.kv([['Protein', r0(prot) + ' g'], ['Fat', r0(fat) + ' g'], ['Carbs', r0(Math.max(carb, 0)) + ' g'], ['BMR', r0(bmrOf(b)) + ' kcal']])
         + k.ui.note('Mifflin-St Jeor with an activity factor. Never go below about 1,200 kcal without medical advice.'));
       return k.say(`To ${goal ? (goal === 'build' ? 'build muscle' : goal + ' weight') : 'maintain your weight'}, aim for about ${r0(target)} calories a day, sir, with around ${r0(prot)} grams of protein.`);
@@ -172,7 +174,7 @@ export const skills = [
       const b = body(m[1], k), kg = b.kg || 70, t = String(m[1] || '');
       const ex = dur(t) || (/\b(?:exercise|train|run|gym|workout)\b/.test(t) ? 1800 : 0), hot = /\bhot|heat|summer|tropical\b/.test(t);
       const base = kg * 33, extra = ex / 1800 * 350 + (hot ? 500 : 0), total = base + extra;
-      k.panel('WATER', k.ui.h('Daily water', `${r0(kg)} kg${ex ? ` · ${spoken(ex)} of exercise` : ''}${hot ? ' · hot day' : ''}`) + k.ui.big(r1(total / 1000), 'litres a day')
+      k.panel('WATER', k.ui.h('Daily water', `${r0(kg)} kg${ex ? ` · ${spoken(ex)} of exercise` : ''}${hot ? ' · hot day' : ''}`) + k.ui.gauge(r0(total), 5000, 'ml a day', '#5ab4ff') + k.ui.big(r1(total / 1000), 'litres a day')
         + k.ui.kv([['Glasses (250 ml)', r0(total / 250)], ['Pints', r1(total / 568)], ['Fl oz (US)', r0(total / 29.57)], ['From exercise', r0(extra) + ' ml']])
         + k.ui.p('About a fifth usually comes from food. Pale straw-coloured urine means you are doing well.')
         + (b.kg ? '' : k.ui.note('No weight given, so I assumed 70 kg.')));
@@ -193,7 +195,8 @@ export const skills = [
       const max = 208 - 0.7 * age;
       const Z = [['Zone 1 · recovery', .5, .6], ['Zone 2 · endurance', .6, .7], ['Zone 3 · tempo', .7, .8], ['Zone 4 · threshold', .8, .9], ['Zone 5 · maximum', .9, 1]];
       const hr = p => rest ? rest + (max - rest) * p : max * p;
-      k.panel('HEART RATE ZONES', k.ui.h('Heart rate zones', `Age ${age}${rest ? ` · resting ${rest} bpm (Karvonen)` : ''} · max ${r0(max)} bpm (Tanaka)`) + k.ui.big(r0(max), 'bpm max')
+      k.panel('HEART RATE ZONES', k.ui.h('Heart rate zones', `Age ${age}${rest ? ` · resting ${rest} bpm (Karvonen)` : ''} · max ${r0(max)} bpm (Tanaka)`) + k.ui.gauge(r0(max), 220, 'bpm max', '#ff6b6b') + k.ui.big(r0(max), 'bpm max')
+        + `<style>@keyframes hlBeat{0%,100%{transform:scale(1)}15%{transform:scale(1.25)}30%{transform:scale(1)}45%{transform:scale(1.15)}}</style><div style="display:flex;height:34px;margin:10px 0;border:1px solid color-mix(in srgb,var(--c) 35%,transparent)">${Z.map(([l, a, z], i) => `<div title="${k.esc(l)}" style="flex:1;display:grid;place-items:center;background:${['#5ab4ff', '#7dffb0', '#ffd166', '#ff9f5a', '#ff6b6b'][i]};color:#000;font:700 11px Orbitron,sans-serif;transform-origin:left;animation:pkGrow .6s ${(i * .12).toFixed(2)}s both${i === 1 ? ',hlBeat 1.1s 1s infinite' : ''}">Z${i + 1} · ${r0(hr(a))}</div>`).join('')}</div>`
         + k.ui.bars(Z.map(([l, a, z]) => ({ label: l, value: hr(z), show: `${r0(hr(a))}–${r0(hr(z))} bpm` })))
         + k.ui.p('Most training should sit in zone 2: you can still hold a conversation.') + k.ui.note('Estimates; a lab or field test gives your true maximum.'));
       return k.say(`At ${age}, your maximum heart rate is about ${r0(max)}. Zone 2, for steady endurance, is ${r0(hr(.6))} to ${r0(hr(.7))} beats a minute.`);
@@ -241,7 +244,7 @@ export const skills = [
       const tt = m[2] || '1 hour', sec = /half an hour/.test(tt) ? 1800 : /^an? hour/.test(tt) ? 3600 : dur(tt) || 3600;
       const b = body('', k), kg = b.kg || 70, kcal = act[1] * kg * sec / 3600;
       const others = MET.filter(x => x !== act && x[0] !== 'sleeping').sort((a, c) => c[1] - a[1]).slice(0, 7);
-      k.panel('CALORIES BURNED', k.ui.h(`${k.cap(act[0])} · ${spoken(sec)}`, `${r0(kg)} kg · MET ${act[1]}`) + k.ui.big(r0(kcal), 'kcal')
+      k.panel('CALORIES BURNED', k.ui.h(`${k.cap(act[0])} · ${spoken(sec)}`, `${r0(kg)} kg · MET ${act[1]}`) + k.ui.gauge(r0(kcal), Math.max(1000, kcal), 'kcal burned', '#ff9f5a') + k.ui.big(r0(kcal), 'kcal')
         + k.ui.p('Same time, other activities') + k.ui.bars([act, ...others].map(([l, v]) => ({ label: k.cap(l), value: v * kg * sec / 3600, show: r0(v * kg * sec / 3600) + ' kcal' })))
         + (b.kg ? '' : k.ui.note('Assuming 70 kg. Say "bmi for 80 kg 180 cm" and I will remember your weight.')) + k.ui.note('MET values from the Compendium of Physical Activities; real burn varies with effort.'));
       return k.say(`${k.cap(act[0])} for ${spoken(sec)} burns roughly ${r0(kcal)} calories.`);
@@ -254,7 +257,7 @@ export const skills = [
     examples: ['how far is 10000 steps', '8000 steps in km', 'how long does it take to walk 5000 steps'],
     async run(m, k) {
       const steps = +m[1].replace(/,/g, ''), b = body('', k), stride = (b.cm || 170) * 0.414 / 100, d = steps * stride / 1000, kg = b.kg || 70;
-      k.panel('STEPS', k.ui.h(`${steps.toLocaleString('en-GB')} steps`, `Stride ${r0(stride * 100)} cm`) + k.ui.big(r1(d), 'km')
+      k.panel('STEPS', k.ui.h(`${steps.toLocaleString('en-GB')} steps`, `Stride ${r0(stride * 100)} cm`) + k.ui.gauge(steps, Math.max(10000, steps), steps >= 10000 ? 'goal reached' : 'of 10,000 goal', steps >= 10000 ? '#7dffb0' : '#ffd166') + k.ui.big(r1(d), 'km')
         + k.ui.kv([['Miles', r1(d / 1.609)], ['Walking time', spoken(steps / 100 * 60)], ['Calories', r0(3.5 * kg * steps / 100 / 60)]]) + k.ui.note('Stride estimated as 41 percent of height.'));
       return k.say(`${steps.toLocaleString('en-GB')} steps is about ${r1(d)} kilometres, or ${r1(d / 1.609)} miles.`);
     },

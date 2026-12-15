@@ -321,6 +321,8 @@ function paletteOf(hex) {
 // ---------- password helpers ----------
 const rnd = n => { if (n <= 0) return 0; const lim = Math.floor(0x100000000 / n) * n, a = new Uint32Array(1); for (;;) { crypto.getRandomValues(a); if (a[0] < lim) return a[0] % n } };
 const WORDS = 'acorn amber anchor apple arrow aspen atlas autumn badger bamboo banjo barley basil beacon berry bishop blossom bramble breeze bridge bronze butler cabin cactus candle canyon captain carbon castle cedar cherry chess cider cinder clover cobalt comet copper coral cotton crane crimson crystal dagger daisy dawn delta denim desert diamond dolphin dragon drum eagle ember emerald falcon feather fennel fern ferry fiddle flint forest fossil fox galaxy garnet gazelle ginger glacier granite gravel griffin harbour harvest hazel heron hollow honey horizon iris island ivory jasper jigsaw jungle kettle kingdom kite lagoon lantern lemon lily linen lobster lotus lunar magnet mango maple marble meadow meteor mint mirror monsoon mosaic nebula nectar nickel nutmeg oak oasis ocean olive onyx orbit orchid otter oyster paddle panda papaya parrot pebble pepper pilot pine planet plum polar poppy prism puffin quartz quill rabbit raven reef ribbon river robin rocket ruby saffron sage salmon sapphire saturn scarlet shadow silver sketch sparrow spruce squid summit sunset swan tango thistle thunder tiger timber topaz tulip tundra velvet violet walnut walrus willow winter wizard yonder zebra zephyr'.split(' ');
+// Strength gauge: entropy out of 128 bits, red when weak, green when strong.
+const strengthGauge = (k, bits, lab) => k.ui.gauge(Math.min(bits, 128), 128, lab + ' · ' + bits + ' bits', bits < 40 ? '#ff6b6b' : bits < 60 ? '#ffd166' : '#7dffb0');
 const entropyLabel = b => b < 40 ? ['Weak', 'down'] : b < 60 ? ['Fair', ''] : b < 80 ? ['Strong', 'up'] : ['Very strong', 'up'];
 function crackTime(bits) {
   const secs = 2 ** bits / 2 / 1e11; // a hundred billion guesses a second
@@ -373,7 +375,7 @@ export const skills = [
       const [part, whole] = m[1] ? [m[1], m[2]] : m[3] ? [m[4], m[3]] : m[5] ? [m[5], m[6]] : [m[7], m[8]];
       const p = pn(part), w = pn(whole); if (!w) throw new Error("I can't take a percentage of nothing");
       const r = p / w * 100;
-      k.panel('PERCENTAGE', k.ui.h(`${fmt(p)} of ${fmt(w)}`) + k.ui.big(fmt(r, 4), '%') + k.ui.bars([{ label: fmt(p), value: Math.min(r, 100), show: fmt(r, 4) + '%' }, { label: fmt(w), value: 100, show: '100%' }]));
+      k.panel('PERCENTAGE', k.ui.h(`${fmt(p)} of ${fmt(w)}`) + k.ui.gauge(Math.round(r * 10) / 10, Math.max(100, r), 'percent', 'var(--c)') + k.ui.big(fmt(r, 4), '%') + k.ui.bars([{ label: fmt(p), value: Math.min(r, 100), show: fmt(r, 4) + '%' }, { label: fmt(w), value: 100, show: '100%' }]));
       return k.say(`${fmt(p)} is ${fmt(r, 4)} percent of ${fmt(w)}.`);
     },
   },
@@ -457,7 +459,7 @@ export const skills = [
       const pick = { average: ['mean', mean], mean: ['mean', mean], median: ['median', med], sum: ['sum', sum], total: ['sum', sum], range: ['range', s[s.length - 1] - s[0]], 'standard deviation': ['standard deviation', sd] }[m[1]];
       k.panel('STATISTICS', k.ui.h(`${a.length} numbers`, a.join(', ')) + (pick ? k.ui.big(fmt(pick[1], 6), pick[0]) : '') +
         k.ui.kv([['Mean', fmt(mean, 6)], ['Median', fmt(med, 6)], ['Mode', modes.length ? modes.join(', ') : 'None'], ['Sum', fmt(sum)], ['Min', fmt(s[0])], ['Max', fmt(s[s.length - 1])], ['Range', fmt(s[s.length - 1] - s[0])], ['Std dev', fmt(sd, 5)]]) +
-        k.ui.bars(a.slice(0, 20).map((v, i) => ({ label: '#' + (i + 1), value: v, show: fmt(v) }))));
+        k.ui.spark(a, ['first', 'last']) + k.ui.bars(a.slice(0, 20).map((v, i) => ({ label: '#' + (i + 1), value: v, show: fmt(v) }))));
       if (m[1] === 'mode') return k.say(modes.length ? `The mode is ${modes.join(' and ')}.` : 'No number appears more than once, so there is no mode.');
       if (!pick) return k.say(`The mean is ${fmt(mean, 4)} and the median ${fmt(med, 4)}.`);
       return k.say(`The ${pick[0]} is ${fmt(pick[1], 6)}.`);
@@ -567,7 +569,7 @@ export const skills = [
       const bits = Math.round(len * Math.log2(pool.length)), [lab, cls] = entropyLabel(bits);
       k.panel('PASSWORD', k.ui.h('Fresh password', 'Made on this device with the browser\'s secure random generator; never sent anywhere.') +
         `<div style="font:600 clamp(18px,5cqw,30px) monospace;color:#fff;word-break:break-all;padding:12px;border:1px solid var(--c);background:rgba(0,0,0,.3);user-select:all">${k.esc(pw)}</div>` +
-        k.ui.kv([['Length', len], ['Strength', lab], ['Entropy', bits + ' bits'], ['Time to crack', crackTime(bits)]]) + k.ui.chips(['generate a password', 'generate a passphrase', 'make me a long password']));
+        strengthGauge(k, bits, lab) + k.ui.kv([['Length', len], ['Strength', lab], ['Entropy', bits + ' bits'], ['Time to crack', crackTime(bits)]]) + k.ui.chips(['generate a password', 'generate a passphrase', 'make me a long password']));
       if (hasDom() && navigator.clipboard) navigator.clipboard.writeText(pw).catch(() => {});
       return k.say(`Here's a ${lab.toLowerCase()} ${len} character ${pin ? 'PIN' : 'password'}; I've put it on the display${hasDom() ? ' and tried copying it for you' : ''}.`);
     },
@@ -581,7 +583,7 @@ export const skills = [
       const words = Array.from({ length: n }, () => WORDS[rnd(WORDS.length)]); const num = rnd(90) + 10;
       const phrase = words.map(w => w[0].toUpperCase() + w.slice(1)).join('-') + '-' + num;
       const bits = Math.round(n * Math.log2(WORDS.length) + Math.log2(90)), [lab] = entropyLabel(bits);
-      k.panel('PASSPHRASE', k.ui.h('Memorable passphrase', `${n} random words from a list of ${WORDS.length}, plus a number`) + k.ui.quote(phrase) + k.ui.kv([['Strength', lab], ['Entropy', bits + ' bits'], ['Time to crack', crackTime(bits)]]) + k.ui.chips(['generate a passphrase', 'make a passphrase with 6 words']));
+      k.panel('PASSPHRASE', k.ui.h('Memorable passphrase', `${n} random words from a list of ${WORDS.length}, plus a number`) + k.ui.quote(phrase) + strengthGauge(k, bits, lab) + k.ui.kv([['Strength', lab], ['Entropy', bits + ' bits'], ['Time to crack', crackTime(bits)]]) + k.ui.chips(['generate a passphrase', 'make a passphrase with 6 words']));
       return k.say(`How about ${words.join(', ')}, ${num}. ${lab}, and rather easier to remember.`);
     },
   },
@@ -668,8 +670,10 @@ export const skills = [
       const [v4, geo, v6] = await Promise.all([k.get('https://api.ipify.org?format=json', { ttl: 300 }), k.get('https://get.geojs.io/v1/ip/geo.json', { ttl: 300 }).catch(() => ({})), k.get('https://api64.ipify.org?format=json', { ttl: 300 }).catch(() => ({}))]);
       const conn = hasDom() && navigator.connection || {};
       const place = [geo.city, geo.region, geo.country].filter(Boolean).join(', ');
-      k.panel('NETWORK', k.ui.h('Your connection', place ? 'Approximate location from IP: ' + place : '') + k.ui.big(v4.ip) +
-        k.ui.kv([['IPv4', v4.ip], ['IPv6', v6.ip && v6.ip !== v4.ip ? v6.ip : 'Not in use'], ['Provider', geo.organization_name || geo.organization], ['ASN', geo.asn ? 'AS' + geo.asn : ''], ['Location', place], ['Time zone', geo.timezone], ['Connection', conn.effectiveType ? conn.effectiveType.toUpperCase() : ''], ['Downlink', conn.downlink ? conn.downlink + ' Mbps' : ''], ['Online', hasDom() ? (navigator.onLine ? 'Yes' : 'No') : '']]) + k.ui.chips(['internet speed test', 'device info']));
+      const body = k.ui.kv([['IPv4', v4.ip], ['IPv6', v6.ip && v6.ip !== v4.ip ? v6.ip : 'Not in use'], ['Provider', geo.organization_name || geo.organization], ['ASN', geo.asn ? 'AS' + geo.asn : ''], ['Location', place], ['Time zone', geo.timezone], ['Connection', conn.effectiveType ? conn.effectiveType.toUpperCase() : ''], ['Downlink', conn.downlink ? conn.downlink + ' Mbps' : ''], ['Online', hasDom() ? (navigator.onLine ? 'Yes' : 'No') : '']]) + k.ui.chips(['internet speed test', 'device info']);
+      const head = k.ui.h('Your connection', place ? 'Approximate location from IP: ' + place : '') + k.ui.big(v4.ip);
+      if (geo.latitude && isFinite(+geo.latitude) && isFinite(+geo.longitude)) await k.mapPoints('NETWORK', [{ lat: +geo.latitude, lon: +geo.longitude, label: `${v4.ip} · ${geo.city || geo.country || 'you'}`, info: `<b>${k.esc(v4.ip)}</b><br>${k.esc(place)}<br>${k.esc(geo.organization_name || '')}`, size: 1.5 }], { html: head, after: body, height: '34vh', zoom: 9, kind: 'skill' }).catch(() => null);
+      else k.panel('NETWORK', head + body);
       return k.say(`Your public IP address is ${v4.ip}${geo.organization_name ? `, through ${geo.organization_name}` : ''}.`);
     },
   },
@@ -684,7 +688,7 @@ export const skills = [
       if (cm < 50 || cm > 260 || kg < 10 || kg > 400) throw new Error("those measurements don't look quite right");
       const bmi = kg / (cm / 100) ** 2, band = bmi < 18.5 ? 'Underweight' : bmi < 25 ? 'Healthy weight' : bmi < 30 ? 'Overweight' : 'Obese';
       const lo = 18.5 * (cm / 100) ** 2, hi = 24.9 * (cm / 100) ** 2;
-      k.panel('BMI', k.ui.h('Body mass index', `${fmt(kg, 3)} kg · ${fmt(cm, 3)} cm`) + k.ui.big(bmi.toFixed(1), band, bmi >= 18.5 && bmi < 25 ? 'up' : 'down') +
+      k.panel('BMI', k.ui.h('Body mass index', `${fmt(kg, 3)} kg · ${fmt(cm, 3)} cm`) + k.ui.gauge(Math.round(bmi * 10) / 10, 40, band, bmi < 18.5 ? '#ffd166' : bmi < 25 ? '#7dffb0' : bmi < 30 ? '#ffd166' : '#ff6b6b') + k.ui.big(bmi.toFixed(1), band, bmi >= 18.5 && bmi < 25 ? 'up' : 'down') +
         k.ui.bars([{ label: 'Under 18.5', value: 18.5, show: 'Underweight' }, { label: '18.5–24.9', value: 24.9, show: 'Healthy' }, { label: '25–29.9', value: 29.9, show: 'Overweight' }, { label: '30+', value: 35, show: 'Obese' }, { label: 'You', value: Math.min(bmi, 40), show: bmi.toFixed(1) }]) +
         k.ui.kv([['Healthy range', `${fmt(lo, 3)}–${fmt(hi, 3)} kg`], ['In stone', `${Math.floor(kg / 6.35029318)} st ${Math.round(kg % 6.35029318 / 0.45359237)} lb`]]) + k.ui.note('BMI is a rough guide; it ignores muscle, build and age.'));
       return k.say(`Your BMI is ${bmi.toFixed(1)}, which counts as ${band.toLowerCase()}.`);
@@ -803,7 +807,7 @@ export const skills = [
       const main = await run(size);
       const mbps = Math.max(probe.mbps, main.mbps), ping = Math.min(...pings), jitter = pings.length > 1 ? pings.slice(1).reduce((a, p, i) => a + Math.abs(p - pings[i]), 0) / (pings.length - 1) : 0;
       const verdict = mbps > 300 ? 'Blistering' : mbps > 100 ? 'Very fast' : mbps > 30 ? 'Good for 4K streaming' : mbps > 10 ? 'Fine for HD video' : 'On the slow side';
-      k.panel('SPEED TEST', k.ui.h('Download speed', verdict) + k.ui.big(fmt(mbps, 3), 'Mbps', mbps > 30 ? 'up' : mbps < 10 ? 'down' : '') +
+      k.panel('SPEED TEST', k.ui.h('Download speed', verdict) + `<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px">${k.ui.gauge(Math.round(mbps), mbps > 500 ? 1000 : 500, 'Mbps down', mbps > 30 ? '#7dffb0' : mbps < 10 ? '#ff6b6b' : '#ffd166')}${k.ui.gauge(Math.round(ping), 200, 'ms latency', ping < 40 ? '#7dffb0' : ping < 100 ? '#ffd166' : '#ff6b6b')}</div>` + k.ui.big(fmt(mbps, 3), 'Mbps', mbps > 30 ? 'up' : mbps < 10 ? 'down' : '') +
         k.ui.kv([['Latency', Math.round(ping) + ' ms'], ['Jitter', Math.round(jitter) + ' ms'], ['Downloaded', fmt((probe.bytes + main.bytes) / 1e6, 3) + ' MB'], ['Megabytes/s', fmt(mbps / 8, 3) + ' MB/s'], ['1 GB file', fmt(8000 / mbps / 60, 3) + ' min'], ['Server', 'Cloudflare']]) +
         k.ui.note('Download only; latency includes browser overhead. Results vary with Wi-Fi and other traffic.') + k.ui.chips(['internet speed test', "what's my ip"]));
       return k.say(`You're getting about ${Math.round(mbps)} megabits per second, with ${Math.round(ping)} milliseconds of latency. ${verdict}.`);

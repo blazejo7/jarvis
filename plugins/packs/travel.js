@@ -11,6 +11,27 @@ const hm = h => { const t = Math.round(h * 60); return Math.floor(t / 60) ? `${M
 const hmSay = h => { const t = Math.round(h * 4) / 4, H = Math.floor(t), M = Math.round((t - H) * 60); return H ? `${H} hour${H > 1 ? 's' : ''}${M ? ' ' + M + ' minutes' : ''}` : `${M || 15} minutes` };
 const n0 = v => Math.round(v).toLocaleString('en-GB');
 const TFL = 'https://api.tfl.gov.uk/';
+// Map helpers: pin colours, escaped popup html, great-circle arc with unwrapped longitudes (no jump across the map).
+const COL = { gold: '#ffd166', cyan: '#4dd0ff', green: '#7dffb0', red: '#ff6b6b', amber: '#ffb347', violet: '#c792ff' };
+const pinInfo = (k, title, rows = [], img) => (img ? `<img src="${k.esc(img)}" alt="" style="width:56px;display:block;margin-bottom:4px">` : '') + `<b>${k.esc(title)}</b>` + rows.filter(r => r && r[1] != null && r[1] !== '').map(([a, b]) => `<br><small style="opacity:.7">${k.esc(a)}</small> ${k.esc(b)}`).join('');
+function gcArc(a, b, n = 64) {
+  const p1 = [a.lat * RAD, a.lon * RAD], p2 = [b.lat * RAD, b.lon * RAD];
+  const d = 2 * Math.asin(Math.min(1, Math.sqrt(Math.sin((p2[0] - p1[0]) / 2) ** 2 + Math.cos(p1[0]) * Math.cos(p2[0]) * Math.sin((p2[1] - p1[1]) / 2) ** 2)));
+  if (!d) return [{ lat: a.lat, lon: a.lon }, { lat: b.lat, lon: b.lon }];
+  const out = [];
+  for (let i = 0; i <= n; i++) {
+    const f = i / n, A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
+    const x = A * Math.cos(p1[0]) * Math.cos(p1[1]) + B * Math.cos(p2[0]) * Math.cos(p2[1]), y = A * Math.cos(p1[0]) * Math.sin(p1[1]) + B * Math.cos(p2[0]) * Math.sin(p2[1]), z = A * Math.sin(p1[0]) + B * Math.sin(p2[0]);
+    let lon = Math.atan2(y, x) / RAD; const lat = Math.atan2(z, Math.hypot(x, y)) / RAD;
+    if (out.length) { const prev = out[out.length - 1].lon; while (lon - prev > 180) lon -= 360; while (lon - prev < -180) lon += 360 }
+    out.push({ lat, lon });
+  }
+  return out;
+}
+// TfL line colours.
+const LCOL = { bakerloo: '#b36305', central: '#e32017', circle: '#ffd300', district: '#00782a', 'hammersmith-city': '#f3a9bb', jubilee: '#a0a5a9', metropolitan: '#9b0056', northern: '#d0d0d0', piccadilly: '#3355dd', victoria: '#0098d4', 'waterloo-city': '#95cdba', elizabeth: '#6950a1', dlr: '#00a4a7', liberty: '#61686b', lioness: '#ffa600', mildmay: '#006fe6', suffragette: '#18a95d', weaver: '#9b0058', windrush: '#dc241f', 'london-overground': '#ee7c0e' };
+const lcol = id => LCOL[String(id || '').toLowerCase().replace(/ & /g, '-').replace(/ line$/, '').replace(/ /g, '-')] || COL.cyan;
+const sevCol = sev => sev >= 10 ? COL.green : sev >= 7 ? COL.amber : COL.red;
 
 // ---------- Airports: code|name|city|country code|lat|lon ----------
 const AP = `ATL|Hartsfield-Jackson|Atlanta|US|33.64|-84.43
@@ -504,14 +525,21 @@ const mins = s => s < 60 ? 'due' : Math.round(s / 60) + ' min';
 async function route(k, qa, qb) {
   const here = async q => { if (HERE.test(q)) { const h = await k.here(); return { lat: h.lat, lon: h.lon, name: 'your location' } } return endpointPlace(k, q) };
   const [a, b] = await Promise.all([here(qa), here(qb)]);
-  const d = await k.get(`https://router.project-osrm.org/route/v1/driving/${a.lon.toFixed(5)},${a.lat.toFixed(5)};${b.lon.toFixed(5)},${b.lat.toFixed(5)}?overview=false`, { ttl: 86400 });
+  const d = await k.get(`https://router.project-osrm.org/route/v1/driving/${a.lon.toFixed(5)},${a.lat.toFixed(5)};${b.lon.toFixed(5)},${b.lat.toFixed(5)}?overview=simplified&geometries=geojson`, { ttl: 86400 });
   if (d.code !== 'Ok' || !d.routes || !d.routes[0]) throw new Error(`I couldn't find a road route from ${a.name} to ${b.name}`);
-  return { a, b, km: d.routes[0].distance / 1000, h: d.routes[0].duration / 3600 };
+  const path = (d.routes[0].geometry?.coordinates || []).map(([lon, lat]) => ({ lat, lon }));
+  return { a, b, km: d.routes[0].distance / 1000, h: d.routes[0].duration / 3600, path: path.length > 1 ? path : [a, b] };
 }
 async function endpointPlace(k, q) { const g = await k.geocode(q); return { lat: g.lat, lon: g.lon, name: g.name, country: g.country } }
 const tzOffset = (tz, d = new Date()) => { const s = (new Intl.DateTimeFormat('en-GB', { timeZone: tz, timeZoneName: 'shortOffset' }).formatToParts(d).find(x => x.type === 'timeZoneName') || {}).value || 'GMT'; const m = s.match(/GMT([+-])(\d+)(?::(\d+))?/); return m ? (m[1] === '-' ? -1 : 1) * (+m[2] + (+m[3] || 0) / 60) : 0 };
 const localTime = tz => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', weekday: 'short' }).format(new Date());
 const hrs = h => { const a = Math.abs(h); return `${Number.isInteger(a) ? a : a.toFixed(1).replace(/\.0$/, '')} hour${a === 1 ? '' : 's'}` };
+
+// Coloured status tiles, one per line: line-colour bar, name, status lit green/amber/red (pulsing when disrupted).
+function lineTiles(k, rows) {
+  return `<style>.tfl{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin:12px 0}.tfl div{position:relative;padding:8px 10px 8px 16px;background:color-mix(in srgb,var(--lc) 14%,rgba(2,12,20,.7));border:1px solid color-mix(in srgb,var(--lc) 55%,transparent);animation:pkIn .45s both}.tfl div:before{content:'';position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--lc);box-shadow:0 0 12px var(--lc)}.tfl b{display:block;color:#fff;font:700 15px Orbitron,sans-serif;letter-spacing:.04em}.tfl span{display:inline-flex;align-items:center;gap:6px;color:var(--sc);font-weight:600}.tfl span:before{content:'';width:9px;height:9px;border-radius:50%;background:var(--sc);box-shadow:0 0 8px var(--sc)}.tfl .bad span:before{animation:tflBlink 1s ease-in-out infinite}.tfl small{display:block;opacity:.75;font-size:12px;margin-top:4px;line-height:1.25}@keyframes tflBlink{50%{opacity:.2;transform:scale(1.6)}}</style><div class="tfl">` +
+    rows.map((r, i) => `<div class="${r.sev < 10 ? 'bad' : ''}" style="--lc:${lcol(r.id)};--sc:${sevCol(r.sev)};animation-delay:${(i * .04).toFixed(2)}s"><b>${k.esc(r.name)}</b><span>${k.esc(r.st)}</span>${r.why ? `<small>${k.esc(r.why.slice(0, 140))}</small>` : ''}</div>`).join('') + '</div>';
+}
 
 export const skills = [
   {
@@ -522,10 +550,10 @@ export const skills = [
       const q = m[1] || m[2] || m[3] || m[4] || m[5], list = airportsFor(q);
       if (!list.length) throw new Error(`I don't know an airport for ${q}`);
       const a = list[0], cn = CC_NAME[a.cc] || a.cc;
-      k.panel('AIRPORT · ' + (list.length > 1 ? a.city : a.code), k.ui.h(list.length > 1 ? `${a.city} airports` : `${a.code} · ${a.name}`, `${a.city}, ${cn}`) +
-        (list.length > 1 ? k.ui.list(list.map(x => ({ title: `${x.code} · ${x.name}`, sub: `${x.city}, ${CC_NAME[x.cc] || x.cc}`, img: flag(x.cc), run: 'airport ' + x.code.toLowerCase() }))) : k.ui.big(a.code, a.name) + k.ui.kv([['City', a.city], ['Country', cn], ['Latitude', a.lat.toFixed(2)], ['Longitude', a.lon.toFixed(2)]])) +
-        k.ui.chips([`flight time from ${a.code.toLowerCase()} to ${a.code === 'JFK' ? 'lhr' : 'jfk'}`, `plug type in ${cn.toLowerCase()}`]), 'travel');
-      k.globe(a.lat, a.lon, `${a.code} ${a.name}`);
+      await k.mapPoints('AIRPORT · ' + (list.length > 1 ? a.city : a.code), list.map((x, i) => ({ lat: x.lat, lon: x.lon, label: `✈ ${x.code} · ${x.name}`, info: pinInfo(k, `${x.code} · ${x.name}`, [['City', x.city], ['Country', CC_NAME[x.cc] || x.cc], ['Position', `${x.lat.toFixed(2)}, ${x.lon.toFixed(2)}`]], flag(x.cc)), color: i ? COL.cyan : COL.gold, size: i ? 1.1 : 1.5 })),
+        { kind: 'travel', zoom: list.length > 1 ? 10 : 11, sat: list.length === 1, height: '44vh', html: k.ui.h(list.length > 1 ? `${a.city} airports` : `${a.code} · ${a.name}`, `${a.city}, ${cn}`) + (list.length > 1 ? '' : k.ui.big(a.code, a.name)),
+          after: (list.length > 1 ? k.ui.list(list.map(x => ({ title: `${x.code} · ${x.name}`, sub: `${x.city}, ${CC_NAME[x.cc] || x.cc}`, img: flag(x.cc), run: 'airport ' + x.code.toLowerCase() }))) : k.ui.kv([['City', a.city], ['Country', cn], ['Latitude', a.lat.toFixed(2)], ['Longitude', a.lon.toFixed(2)]])) +
+          k.ui.chips([`flight time from ${a.code.toLowerCase()} to ${a.code === 'JFK' ? 'lhr' : 'jfk'}`, `plug type in ${cn.toLowerCase()}`]) });
       return k.say(list.length > 1 ? `${a.city} has ${list.length} major airports: ${listSay(list.map(x => x.name))}.` : `${a.code.split('').join(' ')} is ${a.name} airport, serving ${a.city}, ${cn}.`);
     },
   },
@@ -537,8 +565,9 @@ export const skills = [
       const q = m[1] || m[2] || 'me';
       const p = HERE.test(q) ? { ...(await k.here()), name: 'you' } : await k.geocode(q);
       const near = AP.map(a => ({ ...a, d: gc(p, a) })).sort((x, y) => x.d - y.d).slice(0, 5);
-      k.panel('NEAREST AIRPORTS', k.ui.h(`Major airports near ${p.name === 'you' ? 'you' : p.name}`, 'Straight-line distance') + k.ui.list(near.map(a => ({ title: `${a.code} · ${a.name}`, sub: `${a.city}, ${CC_NAME[a.cc] || a.cc}`, meta: n0(a.d) + ' km', run: 'airport ' + a.code.toLowerCase() }))), 'travel');
-      k.globe(near[0].lat, near[0].lon, near[0].code);
+      const me = { lat: p.lat, lon: p.lon, label: p.name === 'you' ? 'You' : p.name, info: pinInfo(k, p.name === 'you' ? 'Your location' : p.name), color: COL.cyan, size: 1.2 };
+      await k.mapPoints('NEAREST AIRPORTS', [me, ...near.map((a, i) => ({ lat: a.lat, lon: a.lon, label: `✈ ${a.code} · ${n0(a.d)} km`, info: pinInfo(k, `${a.code} · ${a.name}`, [['City', a.city], ['Country', CC_NAME[a.cc] || a.cc], ['Distance', n0(a.d) + ' km']], flag(a.cc)), color: i ? COL.violet : COL.gold, size: i ? 1 : 1.5 }))],
+        { kind: 'travel', zoom: 9, height: '46vh', lines: [[me, near[0]]], html: k.ui.h(`Major airports near ${p.name === 'you' ? 'you' : p.name}`, 'Straight-line distance'), after: k.ui.list(near.map(a => ({ title: `${a.code} · ${a.name}`, sub: `${a.city}, ${CC_NAME[a.cc] || a.cc}`, meta: n0(a.d) + ' km', run: 'airport ' + a.code.toLowerCase() }))) });
       return k.say(`The nearest major airport to ${p.name === 'you' ? 'you' : p.name} is ${near[0].name} in ${near[0].city}, about ${n0(near[0].d)} kilometres away.`);
     },
   },
@@ -551,10 +580,13 @@ export const skills = [
       const [a, b] = await Promise.all([endpoint(k, qa), endpoint(k, qb)]);
       const km = gc(a, b), h = km / 820 + 0.5, nonstop = km < 15500;
       const lbl = x => x.code ? `${x.code} ${x.name}` : x.name;
-      k.panel('FLIGHT · ' + (a.code || a.name) + ' → ' + (b.code || b.name), k.ui.h(`${lbl(a)} → ${lbl(b)}`, 'Great-circle route') + k.ui.big(hm(h), 'block time ≈') +
+      const arc = gcArc(a, b), bb = arc[arc.length - 1];
+      await k.mapPoints('FLIGHT · ' + (a.code || a.name) + ' → ' + (b.code || b.name), [
+        { lat: a.lat, lon: a.lon, label: '🛫 ' + lbl(a), info: pinInfo(k, lbl(a), [['Departs', a.ap ? a.ap.name : a.name]]), color: COL.cyan, size: 1.3 },
+        { lat: bb.lat, lon: bb.lon, label: `🛬 ${lbl(b)} · ${hm(h)}`, info: pinInfo(k, lbl(b), [['Arrives', b.ap ? b.ap.name : b.name], ['Distance', n0(km) + ' km'], ['Flight ≈', hm(h)]]), color: COL.gold, size: 1.5 },
+      ], { kind: 'travel', zoom: 7, height: '44vh', lines: [arc], html: k.ui.h(`${lbl(a)} → ${lbl(b)}`, 'Great-circle route') + k.ui.big(hm(h), 'block time ≈'), after:
         k.ui.kv([['Distance', n0(km) + ' km'], ['Miles', n0(km * 0.621371)], ['Nautical miles', n0(km / 1.852)], ['Haul', km < 1500 ? 'Short' : km < 4000 ? 'Medium' : 'Long'], ['Non-stop?', nonstop ? 'possible' : 'needs a stop'], ['CO₂ per seat ≈', n0(km * (km < 1500 ? 0.15 : 0.1)) + ' kg']]) +
-        k.ui.chips([`jet lag tips from ${a.name.toLowerCase()} to ${b.name.toLowerCase()}`, `time difference between ${a.name.toLowerCase()} and ${b.name.toLowerCase()}`]), 'travel');
-      k.globe(b.lat, b.lon, lbl(b));
+        k.ui.chips([`jet lag tips from ${a.name.toLowerCase()} to ${b.name.toLowerCase()}`, `time difference between ${a.name.toLowerCase()} and ${b.name.toLowerCase()}`]) });
       return k.say(`${a.name} to ${b.name} is ${n0(km)} kilometres, roughly ${hmSay(h)} in the air${nonstop ? '' : ', with a stop on the way'}.`);
     },
   },
@@ -575,7 +607,15 @@ export const skills = [
         : east ? ['Flying east is harder: you must sleep earlier than your body wants', `For 3 days before, go to bed an hour earlier each night`, 'Seek morning daylight at your destination; avoid bright light late in the evening', 'Sleep on the plane if it is night-time at your destination', 'Avoid caffeine after midday local time', 'A low dose of melatonin at local bedtime can help']
         : ['Flying west is easier: you are stretching your day', 'Stay up until at least 9 pm local time on arrival', 'Get late-afternoon and evening daylight', 'Stay awake on the plane if it is daytime at your destination', 'A short morning walk helps you wake up at the right time'];
       const sub = shift == null ? 'General advice' : `${a.name} → ${b.name}: clocks ${shift === 0 ? 'stay the same' : (east ? 'jump forward ' : 'go back ') + hrs(shift)}`;
-      k.panel('JET LAG', k.ui.h('Jet lag plan', sub) + (shift == null ? '' : k.ui.kv([['Time shift', (shift > 0 ? '+' : '') + shift + ' h'], ['Direction', shift === 0 ? 'none' : east ? 'Eastward' : 'Westward'], ['Recovery ≈', days ? days + ' day' + (days > 1 ? 's' : '') : 'none']])) + k.ui.list(tips.map((t, i) => ({ title: t, meta: i + 1 }))), 'travel');
+      const plan = k.ui.list(tips.map((t, i) => ({ title: t, meta: i + 1 })));
+      if (shift == null) k.panel('JET LAG', k.ui.h('Jet lag plan', sub) + plan, 'travel');
+      else {
+        const arc = gcArc(a, b), bb = arc[arc.length - 1];
+        await k.mapPoints('JET LAG', [
+          { lat: a.lat, lon: a.lon, label: `${a.name} · ${localTime(a.tz)}`, info: pinInfo(k, a.name, [['Local time', localTime(a.tz)], ['Zone', a.tz]]), color: COL.cyan, size: 1.3 },
+          { lat: bb.lat, lon: bb.lon, label: `${b.name} · ${localTime(b.tz)}`, info: pinInfo(k, b.name, [['Local time', localTime(b.tz)], ['Zone', b.tz], ['Shift', (shift > 0 ? '+' : '') + shift + ' h']]), color: COL.gold, size: 1.5 },
+        ], { kind: 'travel', zoom: 6, height: '36vh', lines: [arc], html: k.ui.h('Jet lag plan', sub) + k.ui.gauge(Math.abs(shift), 12, `hours ${shift === 0 ? 'shift' : east ? 'east' : 'west'}`) + k.ui.kv([['Time shift', (shift > 0 ? '+' : '') + shift + ' h'], ['Direction', shift === 0 ? 'none' : east ? 'Eastward' : 'Westward'], ['Recovery ≈', days ? days + ' day' + (days > 1 ? 's' : '') : 'none']]), after: plan });
+      }
       if (shift == null) return k.say('My best advice: shift your sleep before you go, and chase the daylight at your destination.');
       if (Math.abs(shift) < 3) return k.say(`Only ${hrs(shift)} of difference, so jet lag should be mild.`);
       return k.say(`${b.name} is ${hrs(shift)} ${east ? 'ahead of' : 'behind'} ${a.name}. Expect about ${days} days to adjust; ${east ? 'get morning light and turn in early' : 'stay up until local bedtime and get evening light'}.`);
@@ -703,11 +743,11 @@ export const skills = [
       if (one) {
         const id = LINES[one], l = rows.find(r => r.id === id);
         if (!l) throw new Error(`TfL didn't report on the ${one} line`);
-        k.panel('TFL · ' + l.name, k.ui.h(l.name + (/line|dlr/i.test(l.name) ? '' : ' line'), 'Live from TfL') + k.ui.big(l.st, '', l.sev >= 10 ? 'up' : 'down') + (l.why ? k.ui.p(l.why) : ''), 'travel');
+        k.panel('TFL · ' + l.name, k.ui.h(l.name + (/line|dlr/i.test(l.name) ? '' : ' line'), 'Live from TfL') + k.ui.gauge(Math.max(0, Math.min(10, l.sev)), 10, 'service level', sevCol(l.sev)) + k.ui.big(l.st, '', l.sev >= 10 ? 'up' : 'down') + lineTiles(k, [l]) + (l.why ? k.ui.p(l.why) : ''), 'travel');
         return k.say(l.sev >= 10 ? `The ${l.name} line has a good service.` : `The ${l.name} line has ${l.st.toLowerCase()}. ${l.why.split('.')[0]}.`);
       }
       const bad = rows.filter(r => r.sev < 10);
-      k.panel('TFL · LINE STATUS', k.ui.h('London rail status', bad.length ? `${bad.length} line${bad.length > 1 ? 's' : ''} with problems` : 'Good service on all lines') + k.ui.list(rows.sort((a, b) => a.sev - b.sev).map(r => ({ title: r.name, sub: r.why ? r.why.slice(0, 140) : '', meta: r.st }))), 'travel');
+      k.panel('TFL · LINE STATUS', k.ui.h('London rail status', bad.length ? `${bad.length} line${bad.length > 1 ? 's' : ''} with problems` : 'Good service on all lines') + k.ui.gauge(rows.length - bad.length, rows.length, 'lines good', bad.length ? (bad.length > 3 ? COL.red : COL.amber) : COL.green) + lineTiles(k, rows.sort((a, b) => a.sev - b.sev)), 'travel');
       return k.say(bad.length ? `${bad.length === 1 ? 'One problem' : bad.length + ' lines have problems'}: ${listSay(bad.slice(0, 4).map(r => `${r.name}, ${r.st.toLowerCase()}`))}. Everything else is running well.` : 'Good service on every line, sir. A rare treat.');
     },
   },
@@ -724,8 +764,11 @@ export const skills = [
       const arr = (await Promise.all(ids.slice(0, 3).map(id => k.get(TFL + 'StopPoint/' + id + '/Arrivals', { ttl: 30 })))).flat().sort((a, b) => a.timeToStation - b.timeToStation);
       if (!arr.length) return k.say(`No departures are showing at ${st.name} right now.`);
       const name = st.name.replace(/ Underground Station$/, '');
-      k.panel('TUBE · ' + name, k.ui.h(name, 'Live departures') + k.ui.table(['Line', 'To', 'Platform', 'Due'], arr.slice(0, 14).map(a => [a.lineName, (a.towards || a.destinationName || '').replace(/ Underground Station$/, ''), (a.platformName || '').replace(/ - Platform /, ' · '), mins(a.timeToStation)])), 'travel');
-      const f = arr[0];
+      const f = arr[0], lines = [...new Set(arr.map(a => a.lineName))];
+      const board = `<div class="list">${arr.slice(0, 10).map((a, i) => `<div class="row" style="border-left:4px solid ${lcol(a.lineId || a.lineName)};animation-delay:${(i * .05).toFixed(2)}s"><div class="t"><b>${k.esc((a.towards || a.destinationName || '').replace(/ Underground Station$/, ''))}</b><span>${k.esc(a.lineName)} · ${k.esc((a.platformName || '').replace(/ - Platform /, ' · '))}</span></div><div class="m" style="color:${a.timeToStation < 120 ? COL.green : 'var(--warn)'}">${k.esc(mins(a.timeToStation))}</div></div>`).join('')}</div>`;
+      await k.mapPoints('TUBE · ' + name, st.lat != null ? [{ lat: st.lat, lon: st.lon, label: `🚇 ${name} · next ${mins(f.timeToStation)}`, info: pinInfo(k, name, [['Lines', lines.join(', ')], ['Next', `${f.lineName} to ${(f.towards || f.destinationName || '').replace(/ Underground Station$/, '')}, ${mins(f.timeToStation)}`]]), color: lcol(f.lineId || f.lineName), size: 1.6 }] : [],
+        { kind: 'travel', zoom: 16, height: '32vh', html: k.ui.h(name, 'Live departures · ' + lines.join(', ')) + k.ui.gauge(Math.round(f.timeToStation / 60), 15, 'min to next train', f.timeToStation < 120 ? COL.green : COL.amber) + board,
+          after: k.ui.table(['Line', 'To', 'Platform', 'Due'], arr.slice(0, 14).map(a => [a.lineName, (a.towards || a.destinationName || '').replace(/ Underground Station$/, ''), (a.platformName || '').replace(/ - Platform /, ' · '), mins(a.timeToStation)])) });
       return k.say(`Next from ${name}: ${f.lineName} line towards ${(f.towards || f.destinationName || '').replace(/ Underground Station$/, '')}, ${f.timeToStation < 60 ? 'due now' : 'in ' + mins(f.timeToStation).replace('min', 'minutes')}.`);
     },
   },
@@ -737,15 +780,19 @@ export const skills = [
       const q = m[1] || m[2] || m[3]; k.status('CONTACTING TFL');
       const s = await k.get(TFL + 'StopPoint/Search/' + enc(q) + '?modes=bus', { ttl: 86400 });
       const ms = (s.matches || []).slice(0, 3); if (!ms.length) throw new Error(`I can't find a London bus stop at ${q}`);
-      const ids = new Set();
-      const walk = n => { if (n.stopType === 'NaptanPublicBusCoachTram') ids.add(n.naptanId); (n.children || []).forEach(walk) };
-      for (const x of ms) { if (/^490\d/.test(x.id)) ids.add(x.id); else walk(await k.get(TFL + 'StopPoint/' + x.id, { ttl: 86400 })) }
+      const ids = new Set(), pos = {};
+      const walk = n => { if (n.stopType === 'NaptanPublicBusCoachTram') { ids.add(n.naptanId); if (n.lat != null) pos[n.naptanId] = { lat: n.lat, lon: n.lon, letter: n.stopLetter || n.indicator, name: n.commonName } } (n.children || []).forEach(walk) };
+      for (const x of ms) { if (/^490\d/.test(x.id)) { ids.add(x.id); if (x.lat != null) pos[x.id] = { lat: x.lat, lon: x.lon, name: x.name } } else walk(await k.get(TFL + 'StopPoint/' + x.id, { ttl: 86400 })) }
       const list = [...ids].slice(0, 6);
       if (!list.length) throw new Error(`no bus stops found at ${q}`);
       const arr = (await Promise.all(list.map(id => k.get(TFL + 'StopPoint/' + id + '/Arrivals', { ttl: 30 }).catch(() => [])))).flat().sort((a, b) => a.timeToStation - b.timeToStation);
       if (!arr.length) return k.say(`No buses are showing at ${ms[0].name} right now.`);
-      k.panel('BUSES · ' + ms[0].name, k.ui.h(ms[0].name.replace(/\s+\/\s+/, ' / '), `Live arrivals at ${list.length} stop${list.length > 1 ? 's' : ''}`) + k.ui.table(['Bus', 'To', 'Stop', 'Due'], arr.slice(0, 16).map(a => [a.lineName, a.destinationName, a.platformName || a.stationName, mins(a.timeToStation)])), 'travel');
       const f = arr[0];
+      const pts = list.filter(id => pos[id]).map(id => { const here = arr.filter(a => a.naptanId === id), nx = here[0], st = pos[id];
+        return { lat: st.lat, lon: st.lon, label: `🚌 ${st.letter ? 'Stop ' + st.letter : st.name}${nx ? ` · ${nx.lineName} ${mins(nx.timeToStation)}` : ''}`, info: pinInfo(k, `${st.name}${st.letter ? ' (' + st.letter + ')' : ''}`, here.slice(0, 6).map(a => [a.lineName + ' → ' + a.destinationName, mins(a.timeToStation)])), color: nx && nx.timeToStation < 180 ? COL.green : nx ? COL.gold : COL.cyan, size: nx === f ? 1.6 : 1.1 } });
+      const board = k.ui.list(arr.slice(0, 8).map(a => ({ title: `${a.lineName} → ${a.destinationName}`, sub: 'Stop ' + (a.platformName || a.stationName), meta: mins(a.timeToStation) })));
+      await k.mapPoints('BUSES · ' + ms[0].name, pts, { kind: 'travel', zoom: 17, height: '38vh', html: k.ui.h(ms[0].name.replace(/\s+\/\s+/, ' / '), `Live arrivals at ${list.length} stop${list.length > 1 ? 's' : ''}`) + k.ui.gauge(Math.round(f.timeToStation / 60), 15, 'min to next bus', f.timeToStation < 120 ? COL.green : COL.amber) + board,
+        after: k.ui.table(['Bus', 'To', 'Stop', 'Due'], arr.slice(0, 16).map(a => [a.lineName, a.destinationName, a.platformName || a.stationName, mins(a.timeToStation)])) });
       return k.say(`The next bus is the ${f.lineName} to ${f.destinationName}, ${f.timeToStation < 60 ? 'due now' : 'in ' + mins(f.timeToStation).replace('min', 'minutes')}, from stop ${f.platformName || f.stationName}.`);
     },
   },
@@ -757,10 +804,13 @@ export const skills = [
       const p = await londonPlace(k, m[1]); k.status('CONTACTING TFL');
       const d = await k.get(`${TFL}Place?type=BikePoint&lat=${p.lat.toFixed(5)}&lon=${p.lon.toFixed(5)}&radius=600`, { ttl: 60 });
       const prop = (x, key) => +((x.additionalProperties || []).find(a => a.key === key) || {}).value || 0;
-      const list = (d.places || []).map(x => ({ name: x.commonName, dist: x.distance, bikes: prop(x, 'NbBikes'), e: prop(x, 'NbEBikes'), free: prop(x, 'NbEmptyDocks') })).sort((a, b) => a.dist - b.dist).slice(0, 10);
+      const list = (d.places || []).map(x => ({ name: x.commonName, dist: x.distance, lat: x.lat, lon: x.lon, bikes: prop(x, 'NbBikes'), e: prop(x, 'NbEBikes'), free: prop(x, 'NbEmptyDocks') })).sort((a, b) => a.dist - b.dist).slice(0, 10);
       if (!list.length) return k.say(`I see no cycle hire docks within 600 metres of ${p.name}. The scheme only covers central London.`);
-      k.panel('CYCLE HIRE · ' + p.name, k.ui.h(`Bikes near ${p.name}`, 'Live from TfL Santander Cycles') + k.ui.list(list.map(x => ({ title: x.name, sub: `${x.bikes} bikes${x.e ? ` (${x.e} electric)` : ''} · ${x.free} free docks`, meta: Math.round(x.dist) + ' m' }))), 'travel');
-      const best = list.find(x => x.bikes > 0);
+      const best = list.find(x => x.bikes > 0), tb = list.reduce((s, x) => s + x.bikes, 0), td = list.reduce((s, x) => s + x.bikes + x.free, 0);
+      const pts = [{ lat: p.lat, lon: p.lon, label: p.here ? 'You' : p.name, info: pinInfo(k, p.name), color: COL.violet, size: 1 },
+        ...list.map(x => ({ lat: x.lat, lon: x.lon, label: `🚲 ${x.bikes}${x.e ? ` (${x.e}⚡)` : ''} · ${x.name.split(',')[0]}`, info: pinInfo(k, x.name, [['Bikes', x.bikes], ['E-bikes', x.e], ['Free docks', x.free], ['Distance', Math.round(x.dist) + ' m']]), color: x.bikes === 0 ? COL.red : x.bikes < 3 ? COL.amber : COL.green, size: .6 + Math.min(2.2, x.bikes / 8) }))];
+      await k.mapPoints('CYCLE HIRE · ' + p.name, pts, { kind: 'travel', zoom: 16, height: '46vh', html: k.ui.h(`Bikes near ${p.name}`, 'Live from TfL Santander Cycles') + k.ui.gauge(tb, td || 1, 'bikes docked nearby', COL.green),
+        after: k.ui.list(list.map(x => ({ title: x.name, sub: `${x.bikes} bikes${x.e ? ` (${x.e} electric)` : ''} · ${x.free} free docks`, meta: Math.round(x.dist) + ' m' }))) });
       return k.say(best ? `The nearest dock with bikes is ${best.name}, ${Math.round(best.dist)} metres away, with ${best.bikes} available.` : 'Every nearby dock is empty at the moment, I\'m afraid.');
     },
   },
@@ -770,10 +820,12 @@ export const skills = [
     examples: ['driving distance from london to manchester', 'how long to drive from paris to lyon', 'how far is it to drive from berlin to munich'],
     async run(m, k) {
       k.status('ROUTING');
-      const { a, b, km, h } = await route(k, m[1] || m[3] || m[5], m[2] || m[4] || m[6]);
+      const { a, b, km, h, path } = await route(k, m[1] || m[3] || m[5], m[2] || m[4] || m[6]);
       const breaks = Math.floor(h / 2);
-      k.panel('DRIVE · ' + a.name + ' → ' + b.name, k.ui.h(`${a.name} → ${b.name}`, 'Fastest road route, no traffic') + k.ui.big(hm(h), 'driving') + k.ui.kv([['Distance', n0(km) + ' km'], ['Miles', n0(km * 0.621371)], ['With breaks ≈', hm(h + breaks * 0.25)], ['Average', n0(km / h) + ' km/h'], ['Fuel at 7 L/100 km', Math.round(km * 0.07) + ' L']]) + k.ui.chips([`fuel cost for ${Math.round(km)} km`, `how far is ${b.name.toLowerCase()} from ${a.name.toLowerCase()}`]), 'travel');
-      k.map(b.name);
+      await k.mapPoints('DRIVE · ' + a.name + ' → ' + b.name, [
+        { lat: a.lat, lon: a.lon, label: '🚗 ' + a.name, info: pinInfo(k, a.name, [['Start', a.country]]), color: COL.cyan, size: 1.3 },
+        { lat: b.lat, lon: b.lon, label: `🏁 ${b.name} · ${hm(h)}`, info: pinInfo(k, b.name, [['Distance', n0(km) + ' km'], ['Driving', hm(h)]]), color: COL.gold, size: 1.5 },
+      ], { kind: 'travel', zoom: 12, height: '44vh', lines: [path], html: k.ui.h(`${a.name} → ${b.name}`, 'Fastest road route, no traffic') + k.ui.big(hm(h), 'driving'), after: k.ui.kv([['Distance', n0(km) + ' km'], ['Miles', n0(km * 0.621371)], ['With breaks ≈', hm(h + breaks * 0.25)], ['Average', n0(km / h) + ' km/h'], ['Fuel at 7 L/100 km', Math.round(km * 0.07) + ' L']]) + k.ui.chips([`fuel cost for ${Math.round(km)} km`, `how far is ${b.name.toLowerCase()} from ${a.name.toLowerCase()}`]) });
       return k.say(`${a.name} to ${b.name} is ${n0(km)} kilometres by road, about ${hmSay(h)} without traffic${breaks ? ', more with a break or two' : ''}.`);
     },
   },
@@ -782,16 +834,18 @@ export const skills = [
     re: /^(?:the )?(?:fuel|petrol|gas|diesel) cost (?:for|of) (?:a |driving )?(\d+(?:\.\d+)?) ?(km|kilometres|kilometers|miles?)(?: trip| journey| drive)?(?: at (\d+(?:\.\d+)?) ?(l|litres|liters|mpg)(?:\/| per )?(?:100 ?km)?)?(?: (?:and|at) (\d+(?:\.\d+)?) (?:a|per) (?:litre|liter))?$|^(?:the )?(?:fuel|petrol|gas|diesel) cost (?:from|between) (.+?) (?:to|and) (.+)$|^how much (?:fuel|petrol|diesel) (?:do i need |will i need |to drive )?(?:for|from) (.+?) to (.+)$/,
     examples: ['fuel cost for 300 km', 'petrol cost for 200 miles at 45 mpg', 'fuel cost from london to edinburgh', 'fuel cost for 500 km at 6 l per 100km and 1.7 per litre'],
     async run(m, k) {
-      let km, a, b;
+      let km, a, b, path;
       if (m[1]) km = +m[1] * (/^mile/.test(m[2]) ? 1.609344 : 1);
-      else { const r = await route(k, m[6] || m[8], m[7] || m[9]); km = r.km; a = r.a; b = r.b }
+      else { const r = await route(k, m[6] || m[8], m[7] || m[9]); km = r.km; a = r.a; b = r.b; path = r.path }
       let l100 = k.store.get('fuel.l100', 7);
       if (m[3]) l100 = m[4] === 'mpg' ? 282.481 / +m[3] : +m[3];
       const price = m[5] ? +m[5] : k.store.get('fuel.price', 1.5);
       if (m[3]) k.store.set('fuel.l100', l100); if (m[5]) k.store.set('fuel.price', price);
       const litres = km * l100 / 100, cost = litres * price;
-      k.panel('FUEL COST', k.ui.h(a ? `${a.name} → ${b.name}` : `${n0(km)} km trip`, `${l100.toFixed(1)} L/100 km (${(282.481 / l100).toFixed(0)} mpg) at ${price.toFixed(2)} per litre`) + k.ui.big(cost.toFixed(2), 'one way') +
-        k.ui.kv([['Distance', n0(km) + ' km'], ['Fuel', litres.toFixed(1) + ' L'], ['Return trip', (cost * 2).toFixed(2)], ['Per 100 km', (l100 * price).toFixed(2)]]) + k.ui.note('Say "fuel cost for 300 km at 6 l per 100km and 1.65 per litre" to set your own car and price; I\'ll remember them.'), 'travel');
+      const html = k.ui.h(a ? `${a.name} → ${b.name}` : `${n0(km)} km trip`, `${l100.toFixed(1)} L/100 km (${(282.481 / l100).toFixed(0)} mpg) at ${price.toFixed(2)} per litre`) + k.ui.big(cost.toFixed(2), 'one way') + k.ui.gauge(litres, 55, `L · ${(litres / 55).toFixed(1)} tanks of 55 L`, litres > 55 ? COL.amber : COL.green) +
+        k.ui.kv([['Distance', n0(km) + ' km'], ['Fuel', litres.toFixed(1) + ' L'], ['Return trip', (cost * 2).toFixed(2)], ['Per 100 km', (l100 * price).toFixed(2)]]) + k.ui.note('Say "fuel cost for 300 km at 6 l per 100km and 1.65 per litre" to set your own car and price; I\'ll remember them.');
+      if (a) await k.mapPoints('FUEL COST', [{ lat: a.lat, lon: a.lon, label: '⛽ ' + a.name, color: COL.cyan, size: 1.2 }, { lat: b.lat, lon: b.lon, label: `🏁 ${b.name} · ${cost.toFixed(2)}`, info: pinInfo(k, b.name, [['Distance', n0(km) + ' km'], ['Fuel', litres.toFixed(1) + ' L'], ['Cost', cost.toFixed(2)]]), color: COL.gold, size: 1.4 }], { kind: 'travel', zoom: 12, height: '36vh', lines: [path], html });
+      else k.panel('FUEL COST', html, 'travel');
       return k.say(`That's about ${litres.toFixed(0)} litres of fuel, costing roughly ${cost.toFixed(2)} at ${price.toFixed(2)} a litre${a ? ` for the ${n0(km)} kilometres from ${a.name} to ${b.name}` : ''}.`);
     },
   },

@@ -48,6 +48,21 @@ function gc(a, b) {
   const y = Math.sin(dLon) * Math.cos(b.lat * RAD), x = Math.cos(a.lat * RAD) * Math.sin(b.lat * RAD) - Math.sin(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.cos(dLon);
   return { km, brg: (Math.atan2(y, x) / RAD + 360) % 360 };
 }
+// Points along the great circle from a to b, longitudes unwrapped so the line never jumps across the map.
+function gcArc(a, b, n = 64) {
+  const p1 = [a.lat * RAD, a.lon * RAD], p2 = [b.lat * RAD, b.lon * RAD];
+  const d = 2 * Math.asin(Math.min(1, Math.sqrt(Math.sin((p2[0] - p1[0]) / 2) ** 2 + Math.cos(p1[0]) * Math.cos(p2[0]) * Math.sin((p2[1] - p1[1]) / 2) ** 2)));
+  if (!d) return [{ lat: a.lat, lon: a.lon }, { lat: b.lat, lon: b.lon }];
+  const out = [];
+  for (let i = 0; i <= n; i++) {
+    const f = i / n, A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
+    const x = A * Math.cos(p1[0]) * Math.cos(p1[1]) + B * Math.cos(p2[0]) * Math.cos(p2[1]), y = A * Math.cos(p1[0]) * Math.sin(p1[1]) + B * Math.cos(p2[0]) * Math.sin(p2[1]), z = A * Math.sin(p1[0]) + B * Math.sin(p2[0]);
+    let lon = Math.atan2(y, x) / RAD; const lat = Math.atan2(z, Math.hypot(x, y)) / RAD;
+    if (out.length) { const prev = out[out.length - 1].lon; while (lon - prev > 180) lon -= 360; while (lon - prev < -180) lon += 360 }
+    out.push({ lat, lon });
+  }
+  return out;
+}
 const compass = b => ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(b / 45) % 8];
 const fmtDist = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km';
 const hm = h => { const t = Math.round(h * 60); return Math.floor(t / 60) ? `${Math.floor(t / 60)}h ${String(t % 60).padStart(2, '0')}m` : `${t} min` };
@@ -82,8 +97,21 @@ async function reverse(k, lat, lon) {
 }
 const label = p => p.here ? 'your location' : p.name + (p.country && p.country !== p.name ? ', ' + p.country : '');
 
+// Map helpers: popup html (escaped), pin colours, capital position, a flag-and-name block.
+const COL = { gold: '#ffd166', cyan: '#4dd0ff', green: '#7dffb0', red: '#ff6b6b', violet: '#c792ff' };
+const pinInfo = (k, title, rows = [], img) => (img ? `<img src="${k.esc(img)}" alt="" style="width:64px;display:block;margin-bottom:4px">` : '') + `<b>${k.esc(title)}</b>` + rows.filter(r => r && r[1] != null && r[1] !== '').map(([a, b]) => `<br><small style="opacity:.7">${k.esc(a)}</small> ${k.esc(b)}`).join('');
+async function capPos(k, c) {
+  const cap = (c.capital || [])[0];
+  if (cap) try {
+    const g = await k.get(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&countryCode=${c.cca2}&name=${enc(cap)}`, { ttl: 604800 });
+    const r = g.results && g.results[0]; if (r) return { lat: r.latitude, lon: r.longitude, name: cap };
+  } catch {}
+  return c.latlng ? { lat: c.latlng[0], lon: c.latlng[1], name: cap || nm(c) } : null;
+}
+const countryPin = (k, c, P, extra = {}) => c.latlng && ({ lat: c.latlng[0], lon: c.latlng[1], label: `${c.flag || ''} ${nm(c)}`.trim(), info: pinInfo(k, nm(c), [['Capital', (c.capital || [])[0]], ['Population', P && P[c.cca3] ? fmtBig(P[c.cca3].v) : ''], ['Area', area(c.area)]], flagUrl(c, 160)), ...extra });
+
 function profileHtml(k, c, pop, extra = '') {
-  return k.ui.h(`${c.flag || ''} ${nm(c)}`.trim(), `${c.name.official} · ${c.subregion || c.region}`) + k.ui.img(flagUrl(c), 'Flag of ' + nm(c)) + k.ui.kv([
+  return k.ui.h(`${c.flag || ''} ${nm(c)}`.trim(), `${c.name.official} · ${c.subregion || c.region}`) + k.ui.kv([
     ['Capital', (c.capital || []).join(', ') || 'none'], ['Population', pop ? fmtBig(pop.v) + ` (${pop.y})` : 'n/a'], ['Area', area(c.area)],
     ['Languages', langs(c).join(', ')], ['Currency', currs(c).join(', ')], ['Calling code', calling(c)],
     ['Drives on the', LEFT.has(c.cca2) ? 'left' : 'right'], ['Internet', (c.tld || []).join(' ')], ['Landlocked', c.landlocked ? 'yes' : 'no'],
@@ -92,8 +120,11 @@ function profileHtml(k, c, pop, extra = '') {
 async function showCountry(k, c) {
   const P = await pops(k).catch(() => ({})), pop = P[c.cca3];
   const L = await countries(k), nb = (c.borders || []).map(b => L.find(x => x.cca3 === b)).filter(Boolean);
-  k.panel('COUNTRY · ' + nm(c), profileHtml(k, c, pop, (nb.length ? k.ui.p('Neighbours: ' + nb.map(nm).join(', ')) : k.ui.p('No land borders.')) + k.ui.chips([`population of ${nm(c).toLowerCase()}`, `languages spoken in ${nm(c).toLowerCase()}`, `neighbours of ${nm(c).toLowerCase()}`])), 'geo');
-  if (c.latlng) k.globe(c.latlng[0], c.latlng[1], nm(c));
+  const cp = await capPos(k, c), pts = [];
+  if (cp) pts.push({ lat: cp.lat, lon: cp.lon, label: '★ ' + cp.name, info: pinInfo(k, cp.name, [['Capital of', nm(c)], ['Population', pop ? fmtBig(pop.v) : ''], ['Area', area(c.area)]], flagUrl(c, 160)), color: COL.gold, size: 1.7 });
+  nb.forEach(x => { const p = countryPin(k, x, P, { color: COL.cyan, size: .9 }); if (p) pts.push(p) });
+  await k.mapPoints('COUNTRY · ' + nm(c), pts, { kind: 'geo', zoom: 6, height: '46vh', html: profileHtml(k, c, pop),
+    after: k.ui.img(flagUrl(c), 'Flag of ' + nm(c)) + (nb.length ? k.ui.p('Neighbours: ' + nb.map(nm).join(', ')) : k.ui.p('No land borders.')) + k.ui.chips([`population of ${nm(c).toLowerCase()}`, `languages spoken in ${nm(c).toLowerCase()}`, `neighbours of ${nm(c).toLowerCase()}`]) });
   const cap = (c.capital || [])[0];
   return k.say(`${nm(c)}${cap ? `, capital ${cap}` : ''}: ${pop ? 'about ' + fmtBig(pop.v) + ' people' : 'population unknown'} across ${area(c.area).replace('km²', 'square kilometres')}. They speak ${listSay(langs(c).slice(0, 3)) || 'various languages'} and drive on the ${LEFT.has(c.cca2) ? 'left' : 'right'}.`);
 }
@@ -157,8 +188,9 @@ export const skills = [
     async run(m, k) {
       const c = await findCountry(k, m[1] || m[2]), cap = (c.capital || [])[0];
       if (!cap) return k.say(`${nm(c)} has no official capital, I'm afraid.`);
-      k.panel('CAPITAL · ' + nm(c), k.ui.h(cap, `Capital of ${nm(c)} ${c.flag || ''}`) + k.ui.big(cap) + k.ui.img(flagUrl(c, 320), nm(c)) + k.ui.chips([`country profile of ${nm(c).toLowerCase()}`, `population of ${cap.toLowerCase()}`, `time zone of ${cap.toLowerCase()}`]), 'geo');
-      k.map(`${cap}, ${nm(c)}`);
+      const cp = await capPos(k, c);
+      await k.mapPoints('CAPITAL · ' + nm(c), cp ? [{ lat: cp.lat, lon: cp.lon, label: '★ ' + cap, info: pinInfo(k, cap, [['Capital of', nm(c)], ['Coordinates', `${cp.lat.toFixed(3)}, ${cp.lon.toFixed(3)}`]], flagUrl(c, 160)), color: COL.gold, size: 1.8 }] : [],
+        { kind: 'geo', zoom: 10, html: k.ui.h(cap, `Capital of ${nm(c)} ${c.flag || ''}`) + k.ui.big(cap), after: k.ui.img(flagUrl(c, 320), nm(c)) + k.ui.chips([`country profile of ${nm(c).toLowerCase()}`, `population of ${cap.toLowerCase()}`, `time zone of ${cap.toLowerCase()}`]) });
       return k.say(`The capital of ${nm(c)} is ${listSay(c.capital)}.`);
     },
   },
@@ -172,12 +204,15 @@ export const skills = [
       if (c) {
         const P = await pops(k), p = P[c.cca3]; if (!p) throw new Error(`I have no population figure for ${nm(c)}`);
         const L = await countries(k), rank = L.filter(x => P[x.cca3] && x.independent && P[x.cca3].v > p.v).length + 1;
-        k.panel('POPULATION · ' + nm(c), k.ui.h(nm(c), 'World Bank estimate, ' + p.y) + k.ui.big(fmtBig(p.v), 'people') + k.ui.kv([['Exact', Math.round(p.v).toLocaleString('en-GB')], ['World rank', '#' + rank], ['Density', Math.round(p.v / c.area) + ' / km²'], ['Area', area(c.area)]]) + k.ui.chips(['most populous countries', `country profile of ${nm(c).toLowerCase()}`]), 'geo');
+        const html = k.ui.h(nm(c), 'World Bank estimate, ' + p.y) + k.ui.big(fmtBig(p.v), 'people') + k.ui.kv([['Exact', Math.round(p.v).toLocaleString('en-GB')], ['World rank', '#' + rank], ['Density', Math.round(p.v / c.area) + ' / km²'], ['Area', area(c.area)]]);
+        const pin = countryPin(k, c, P, { color: COL.gold, size: Math.min(3, Math.max(.8, Math.log10(p.v) - 5.5)) });
+        await k.mapPoints('POPULATION · ' + nm(c), pin ? [pin] : [], { kind: 'geo', zoom: 5, height: '40vh', html, after: k.ui.chips(['most populous countries', `country profile of ${nm(c).toLowerCase()}`]) });
         return k.say(`${nm(c)} has about ${fmtBig(p.v)} people, ranking number ${rank} in the world.`);
       }
       const g = await k.get('https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name=' + enc(q), { ttl: 604800 });
       const r = g.results && g.results[0]; if (!r || !r.population) throw new Error(`I couldn't find a population for ${q}`);
-      k.panel('POPULATION · ' + r.name, k.ui.h(r.name, [r.admin1, r.country].filter(Boolean).join(', ')) + k.ui.big(fmtBig(r.population), 'people') + k.ui.kv([['Exact', r.population.toLocaleString('en-GB')], ['Elevation', r.elevation != null ? Math.round(r.elevation) + ' m' : ''], ['Time zone', r.timezone]]), 'geo');
+      await k.mapPoints('POPULATION · ' + r.name, [{ lat: r.latitude, lon: r.longitude, label: `${r.name} · ${fmtBig(r.population)}`, info: pinInfo(k, r.name, [['Population', r.population.toLocaleString('en-GB')], ['Region', r.admin1], ['Country', r.country]]), color: COL.gold, size: Math.min(3, Math.max(.8, Math.log10(r.population) - 4)) }],
+        { kind: 'geo', zoom: 10, height: '42vh', html: k.ui.h(r.name, [r.admin1, r.country].filter(Boolean).join(', ')) + k.ui.big(fmtBig(r.population), 'people') + k.ui.kv([['Exact', r.population.toLocaleString('en-GB')], ['Elevation', r.elevation != null ? Math.round(r.elevation) + ' m' : ''], ['Time zone', r.timezone]]) });
       return k.say(`${r.name}, ${r.country}, has roughly ${fmtBig(r.population)} people.`);
     },
   },
@@ -221,9 +256,11 @@ export const skills = [
     examples: ['neighbours of germany', 'which countries border brazil', 'countries bordering china'],
     async run(m, k) {
       const c = await findCountry(k, m[1]), L = await countries(k), nb = (c.borders || []).map(b => L.find(x => x.cca3 === b)).filter(Boolean);
-      if (!nb.length) { k.panel('NEIGHBOURS · ' + nm(c), k.ui.h(nm(c), 'No land borders') + k.ui.img(flagUrl(c, 320)), 'geo'); return k.say(`${nm(c)} has no land borders at all.`) }
-      k.panel('NEIGHBOURS · ' + nm(c), k.ui.h(nm(c), `${nb.length} land neighbour${nb.length > 1 ? 's' : ''}`) + k.ui.list(nb.map(x => ({ title: `${x.flag || ''} ${nm(x)}`, sub: (x.capital || [])[0], img: flagUrl(x, 160), run: 'country profile of ' + nm(x).toLowerCase() }))), 'geo');
-      if (c.latlng) k.globe(c.latlng[0], c.latlng[1], nm(c));
+      const P = await pops(k).catch(() => ({})), home = countryPin(k, c, P, { color: COL.gold, size: 1.7 });
+      if (!nb.length) { await k.mapPoints('NEIGHBOURS · ' + nm(c), home ? [home] : [], { kind: 'geo', zoom: 6, html: k.ui.h(nm(c), 'No land borders'), after: k.ui.img(flagUrl(c, 320)) }); return k.say(`${nm(c)} has no land borders at all.`) }
+      const pts = [home, ...nb.map(x => countryPin(k, x, P, { color: COL.cyan }))].filter(Boolean);
+      await k.mapPoints('NEIGHBOURS · ' + nm(c), pts, { kind: 'geo', zoom: 6, html: k.ui.h(nm(c), `${nb.length} land neighbour${nb.length > 1 ? 's' : ''}`), lines: home ? nb.filter(x => x.latlng).map(x => [home, { lat: x.latlng[0], lon: x.latlng[1] }]) : [],
+        after: k.ui.list(nb.map(x => ({ title: `${x.flag || ''} ${nm(x)}`, sub: (x.capital || [])[0], img: flagUrl(x, 160), run: 'country profile of ' + nm(x).toLowerCase() }))) });
       return k.say(`${nm(c)} borders ${nb.length} countr${nb.length > 1 ? 'ies' : 'y'}: ${listSay(nb.map(nm).slice(0, 8))}${nb.length > 8 ? ', among others' : ''}.`);
     },
   },
@@ -249,7 +286,10 @@ export const skills = [
         k.ui.p('Area') + k.ui.bars([{ label: nm(a), value: a.area, show: area(a.area) }, { label: nm(b), value: b.area, show: area(b.area) }]) +
         k.ui.p('People per km²') + k.ui.bars([{ label: nm(a), value: pa / a.area || 0, show: Math.round(pa / a.area) }, { label: nm(b), value: pb / b.area || 0, show: Math.round(pb / b.area) }]) +
         k.ui.table(['', nm(a), nm(b)], [['Capital', (a.capital || [])[0] || '—', (b.capital || [])[0] || '—'], ['Languages', langs(a).join(', '), langs(b).join(', ')], ['Currency', Object.keys(a.currencies || {}).join(', '), Object.keys(b.currencies || {}).join(', ')], ['Drives on', LEFT.has(a.cca2) ? 'left' : 'right', LEFT.has(b.cca2) ? 'left' : 'right'], ['Neighbours', (a.borders || []).length, (b.borders || []).length]]);
-      k.panel('COMPARE · ' + nm(a) + ' / ' + nm(b), html, 'geo');
+      const [ca, cb] = await Promise.all([capPos(k, a), capPos(k, b)]);
+      const cpin = (c, p, col) => p && { lat: p.lat, lon: p.lon, label: `${c.flag || ''} ${nm(c)} · ${p.name}`.trim(), info: pinInfo(k, nm(c), [['Capital', p.name], ['Population', P[c.cca3] ? fmtBig(P[c.cca3].v) : ''], ['Area', area(c.area)], ['Languages', langs(c).slice(0, 3).join(', ')]], flagUrl(c, 160)), color: col, size: Math.min(2.6, Math.max(.9, Math.log10(c.area) - 3.3)) };
+      const pts = [cpin(a, ca, COL.gold), cpin(b, cb, COL.cyan)].filter(Boolean);
+      await k.mapPoints('COMPARE · ' + nm(a) + ' / ' + nm(b), pts, { kind: 'geo', zoom: 6, height: '40vh', lines: pts.length === 2 ? [pts] : [], html: html.slice(0, html.indexOf('<p>Population')), after: html.slice(html.indexOf('<p>Population')) });
       const big = a.area > b.area ? [a, b] : [b, a], ratio = big[0].area / big[1].area;
       return k.say(`${nm(big[0])} is ${ratio >= 1.95 ? 'about ' + Math.round(ratio) + ' times' : Math.round((ratio - 1) * 100) + ' percent'} larger than ${nm(big[1])}${pa && pb ? `, and ${pa > pb ? nm(a) : nm(b)} has more people` : ''}.`);
     },
@@ -266,7 +306,9 @@ export const skills = [
       const top = L.filter(c => val(c) != null).sort((x, y) => asc ? val(x) - val(y) : val(y) - val(x)).slice(0, 10);
       const where = reg === 'world' || reg === 'the world' ? 'in the world' : 'in ' + k.cap(reg.replace(/^the /, ''));
       const title = `${k.cap(kind)} countries ${where}`;
-      k.panel(title, k.ui.h(title, byPop ? 'Population, World Bank' : 'Area in km²') + k.ui.bars(top.map(c => ({ label: `${c.flag || ''} ${nm(c)}`, value: val(c), show: byPop ? fmtBig(val(c)) : area(val(c)) }))) + k.ui.chips(top.slice(0, 3).map(c => 'country profile of ' + nm(c).toLowerCase())), 'geo');
+      const vmax = Math.max(...top.map(val)), vmin = Math.min(...top.map(val));
+      const pts = top.map((c, i) => countryPin(k, c, byPop ? P : null, { label: `#${i + 1} ${c.flag || ''} ${nm(c)}`, color: i === 0 ? COL.gold : COL.cyan, size: .7 + 1.8 * (Math.log(val(c)) - Math.log(vmin || 1)) / ((Math.log(vmax) - Math.log(vmin || 1)) || 1) })).filter(Boolean);
+      await k.mapPoints(title, pts, { kind: 'geo', zoom: 5, height: '44vh', html: k.ui.h(title, byPop ? 'Population, World Bank' : 'Area in km²'), after: k.ui.bars(top.map(c => ({ label: `${c.flag || ''} ${nm(c)}`, value: val(c), show: byPop ? fmtBig(val(c)) : area(val(c)) }))) + k.ui.chips(top.slice(0, 3).map(c => 'country profile of ' + nm(c).toLowerCase())) });
       return k.say(`The ${kind} ${where} ${top.length > 2 ? `are ${nm(top[0])}, ${nm(top[1])} and ${nm(top[2])}` : 'is ' + nm(top[0])}.`);
     },
   },
@@ -277,7 +319,7 @@ export const skills = [
     async run(m, k) {
       const reg = m[1] || m[2], L = (await countries(k)).filter(c => c.independent && REGIONS[reg](c)).sort((a, b) => nm(a).localeCompare(nm(b)));
       const R = k.cap(reg.replace(/^the /, ''));
-      k.panel('COUNTRIES · ' + R, k.ui.h(R, `${L.length} sovereign countries`) + k.ui.list(L.map(c => ({ title: `${c.flag || ''} ${nm(c)}`, sub: (c.capital || [])[0], img: flagUrl(c, 160), run: 'country profile of ' + nm(c).toLowerCase() }))), 'geo');
+      await k.mapPoints('COUNTRIES · ' + R, L.map(c => countryPin(k, c, null, { color: COL.cyan, size: Math.min(2, Math.max(.6, Math.log10(c.area) - 4)) })).filter(Boolean), { kind: 'geo', zoom: 5, height: '44vh', html: k.ui.h(R, `${L.length} sovereign countries`), after: k.ui.list(L.map(c => ({ title: `${c.flag || ''} ${nm(c)}`, sub: (c.capital || [])[0], img: flagUrl(c, 160), run: 'country profile of ' + nm(c).toLowerCase() }))) });
       return k.say(`There are ${L.length} sovereign countries in ${R}, from ${nm(L[0])} to ${nm(L[L.length - 1])}.`);
     },
   },
@@ -286,9 +328,9 @@ export const skills = [
     re: new RegExp(`^(?:list |which are )?(?:the )?landlocked countries(?: (?:in|of) (${RG}))?$|^is (?:the )?(.+?) landlocked$`),
     examples: ['landlocked countries', 'landlocked countries in africa', 'is bolivia landlocked'],
     async run(m, k) {
-      if (m[2]) { const c = await findCountry(k, m[2]); k.panel('LANDLOCKED? · ' + nm(c), k.ui.h(nm(c), c.subregion) + k.ui.big(c.landlocked ? 'YES' : 'NO') + k.ui.img(flagUrl(c, 320)), 'geo'); return k.say(c.landlocked ? `Yes, ${nm(c)} is landlocked.` : `No, ${nm(c)} has a coastline.`) }
+      if (m[2]) { const c = await findCountry(k, m[2]); const pin = countryPin(k, c, null, { color: c.landlocked ? COL.red : COL.green, size: 1.6 }); await k.mapPoints('LANDLOCKED? · ' + nm(c), pin ? [pin] : [], { kind: 'geo', zoom: 5, height: '42vh', html: k.ui.h(nm(c), c.subregion) + k.ui.big(c.landlocked ? 'YES' : 'NO', '', c.landlocked ? 'down' : 'up'), after: k.ui.img(flagUrl(c, 320)) }); return k.say(c.landlocked ? `Yes, ${nm(c)} is landlocked.` : `No, ${nm(c)} has a coastline.`) }
       const reg = m[1] || 'world', L = (await countries(k)).filter(c => c.independent && c.landlocked && REGIONS[reg](c)).sort((a, b) => b.area - a.area);
-      k.panel('LANDLOCKED COUNTRIES', k.ui.h('Landlocked countries', `${L.length} ${reg === 'world' ? 'worldwide' : 'in ' + k.cap(reg)}, largest first`) + k.ui.list(L.map(c => ({ title: `${c.flag || ''} ${nm(c)}`, sub: c.subregion, meta: area(c.area), run: 'country profile of ' + nm(c).toLowerCase() }))), 'geo');
+      await k.mapPoints('LANDLOCKED COUNTRIES', L.map(c => countryPin(k, c, null, { color: COL.red, size: Math.min(2, Math.max(.6, Math.log10(c.area) - 4)) })).filter(Boolean), { kind: 'geo', zoom: 5, height: '44vh', html: k.ui.h('Landlocked countries', `${L.length} ${reg === 'world' ? 'worldwide' : 'in ' + k.cap(reg)}, largest first`), after: k.ui.list(L.map(c => ({ title: `${c.flag || ''} ${nm(c)}`, sub: c.subregion, meta: area(c.area), run: 'country profile of ' + nm(c).toLowerCase() }))) });
       return k.say(`There are ${L.length} landlocked countries ${reg === 'world' ? 'in the world' : 'in ' + k.cap(reg)}. The largest is ${nm(L[0])}.`);
     },
   },
@@ -306,8 +348,8 @@ export const skills = [
       const z = m[1] || m[2];
       const d = await k.get('https://api.zippopotam.us/us/' + z, { ttl: 604800 }).catch(() => { throw new Error(`${z} isn't a US zip code I know`) });
       const p = d.places[0];
-      k.panel('ZIP CODE · ' + z, k.ui.h(`${p['place name']}, ${p['state abbreviation']}`, `ZIP ${z} · ${p.state}`) + k.ui.list(d.places.map(x => ({ title: x['place name'], sub: x.state, meta: `${(+x.latitude).toFixed(3)}, ${(+x.longitude).toFixed(3)}` }))), 'geo');
-      k.globe(+p.latitude, +p.longitude, `${p['place name']} ${z}`);
+      await k.mapPoints('ZIP CODE · ' + z, d.places.map((x, i) => ({ lat: +x.latitude, lon: +x.longitude, label: `${x['place name']} · ${z}`, info: pinInfo(k, x['place name'], [['ZIP', z], ['State', x.state], ['Coordinates', `${(+x.latitude).toFixed(3)}, ${(+x.longitude).toFixed(3)}`]]), color: i ? COL.cyan : COL.gold, size: i ? 1 : 1.6 })),
+        { kind: 'geo', zoom: 12, height: '46vh', html: k.ui.h(`${p['place name']}, ${p['state abbreviation']}`, `ZIP ${z} · ${p.state}`), after: k.ui.list(d.places.map(x => ({ title: x['place name'], sub: x.state, meta: `${(+x.latitude).toFixed(3)}, ${(+x.longitude).toFixed(3)}` }))) });
       return k.say(`Zip code ${z.split('').join(' ')} is ${p['place name']}, ${p.state}.`);
     },
   },
@@ -319,8 +361,8 @@ export const skills = [
       const p = await place(k, m[1] || m[2] || 'here');
       const d = await k.get(`https://api.open-meteo.com/v1/elevation?latitude=${p.lat.toFixed(4)}&longitude=${p.lon.toFixed(4)}`, { ttl: 604800 });
       const e = d.elevation && d.elevation[0]; if (e == null) throw new Error('no elevation data there');
-      k.panel('ELEVATION · ' + p.name, k.ui.h(label(p), 'Height above sea level') + k.ui.big(Math.round(e).toLocaleString('en-GB'), 'metres', e < 0 ? 'down' : '') + k.ui.kv([['Feet', Math.round(e * 3.28084).toLocaleString('en-GB')], ['Air pressure', '≈ ' + Math.round(1013.25 * Math.pow(1 - 2.25577e-5 * Math.max(e, -400), 5.25588)) + ' hPa'], ['Boiling point', '≈ ' + (100 - e / 300).toFixed(1) + ' °C']]), 'geo');
-      k.globe(p.lat, p.lon, p.name);
+      await k.mapPoints('ELEVATION · ' + p.name, [{ lat: p.lat, lon: p.lon, label: `${p.name} · ${Math.round(e).toLocaleString('en-GB')} m`, info: pinInfo(k, label(p), [['Elevation', Math.round(e).toLocaleString('en-GB') + ' m'], ['Feet', Math.round(e * 3.28084).toLocaleString('en-GB')]]), color: e < 0 ? COL.cyan : e > 2000 ? COL.red : COL.gold, size: 1.5 }],
+        { kind: 'geo', zoom: 11, sat: true, height: '40vh', html: k.ui.h(label(p), 'Height above sea level') + k.ui.big(Math.round(e).toLocaleString('en-GB'), 'metres', e < 0 ? 'down' : '') + k.ui.gauge(Math.max(0, Math.round(e)), 8849, 'metres vs Everest', e > 2000 ? COL.red : COL.gold) + k.ui.kv([['Feet', Math.round(e * 3.28084).toLocaleString('en-GB')], ['Air pressure', '≈ ' + Math.round(1013.25 * Math.pow(1 - 2.25577e-5 * Math.max(e, -400), 5.25588)) + ' hPa'], ['Boiling point', '≈ ' + (100 - e / 300).toFixed(1) + ' °C']]) });
       return k.say(e < 0 ? `${p.name} sits ${Math.round(-e)} metres below sea level.` : `${p.here ? 'You are' : p.name + ' is'} about ${Math.round(e).toLocaleString('en-GB')} metres above sea level, or ${Math.round(e * 3.28084).toLocaleString('en-GB')} feet.`);
     },
   },
@@ -334,10 +376,13 @@ export const skills = [
       let [a, b] = await Promise.all([place(k, qa), place(k, qb)]);
       if (b.here) [a, b] = [b, a];
       const { km, brg } = gc(a, b), mi = km * 0.621371, fly = km / 800 + 0.5;
-      k.panel('DISTANCE · ' + a.name + ' → ' + b.name, k.ui.h(`${label(a)} → ${label(b)}`, 'Great-circle distance, as the crow flies') + k.ui.big(Math.round(km).toLocaleString('en-GB'), 'km') +
+      const arc = gcArc(a, b), bb = arc[arc.length - 1];
+      await k.mapPoints('DISTANCE · ' + a.name + ' → ' + b.name, [
+        { lat: a.lat, lon: a.lon, label: a.here ? 'You' : a.name, info: pinInfo(k, label(a), [['Coordinates', `${a.lat.toFixed(3)}, ${a.lon.toFixed(3)}`]]), color: COL.cyan, size: 1.3 },
+        { lat: bb.lat, lon: bb.lon, label: `${b.here ? 'You' : b.name} · ${Math.round(km).toLocaleString('en-GB')} km`, info: pinInfo(k, label(b), [['Distance', Math.round(km).toLocaleString('en-GB') + ' km'], ['Heading', Math.round(brg) + '° ' + compass(brg)]]), color: COL.gold, size: 1.5 },
+      ], { kind: 'geo', zoom: 10, height: '42vh', lines: [arc], html: k.ui.h(`${label(a)} → ${label(b)}`, 'Great-circle distance, as the crow flies') + k.ui.big(Math.round(km).toLocaleString('en-GB'), 'km'), after:
         k.ui.kv([['Miles', Math.round(mi).toLocaleString('en-GB')], ['Nautical miles', Math.round(km / 1.852).toLocaleString('en-GB')], ['Flight time ≈', km > 150 ? hm(fly) : 'n/a'], ['Heading', Math.round(brg) + '° ' + compass(brg)], ['Driving 90 km/h ≈', hm(km * 1.25 / 90)], ['Walking ≈', km < 400 ? hm(km * 1.2 / 5) : Math.round(km * 1.2 / 5 / 8) + ' days']]) +
-        k.ui.chips([`driving distance from ${qa} to ${qb}`, `time zone of ${b.name.toLowerCase()}`]), 'geo');
-      k.globe(b.lat, b.lon, b.name);
+        k.ui.chips([`driving distance from ${qa} to ${qb}`, `time zone of ${b.name.toLowerCase()}`]) });
       return k.say(`${b.name} is ${Math.round(km).toLocaleString('en-GB')} kilometres, or ${Math.round(mi).toLocaleString('en-GB')} miles, from ${a.here ? 'you' : a.name} as the crow flies${km > 150 ? `. Roughly ${hmSay(fly)} by air` : ''}.`);
     },
   },
@@ -349,15 +394,17 @@ export const skills = [
       const p = await place(k, m[2] || 'here'); k.status('SCANNING THE AREA');
       let pages;
       try {
-        const d = await k.get(`https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=geosearch&ggscoord=${p.lat.toFixed(4)}%7C${p.lon.toFixed(4)}&ggsradius=10000&ggslimit=20&prop=pageimages%7Ccoordinates%7Cdescription&piprop=thumbnail&pithumbsize=160&pilimit=20`, { ttl: 3600, headers: WIKI_H });
-        pages = Object.values(d.query?.pages || {}).map(x => ({ ...x, href: 'https://en.wikipedia.org/?curid=' + x.pageid, dist: x.coordinates ? gc(p, { lat: x.coordinates[0].lat, lon: x.coordinates[0].lon }).km * 1000 : 0 }));
+        const d = await k.get(`https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=geosearch&ggscoord=${p.lat.toFixed(4)}%7C${p.lon.toFixed(4)}&ggsradius=10000&ggslimit=20&prop=pageimages%7Ccoordinates%7Cdescription&piprop=thumbnail&pithumbsize=160&pilimit=20&colimit=20`, { ttl: 3600, headers: WIKI_H });
+        pages = Object.values(d.query?.pages || {}).map(x => ({ ...x, lat: x.coordinates?.[0].lat, lon: x.coordinates?.[0].lon, href: 'https://en.wikipedia.org/?curid=' + x.pageid, dist: x.coordinates ? gc(p, { lat: x.coordinates[0].lat, lon: x.coordinates[0].lon }).km * 1000 : 0 }));
       } catch {
         // Wikipedia busy: fall back to OpenStreetMap tourist attractions.
-        pages = (await pois(k, p, 'tourism', 'attraction')).filter(e => e.name).map(e => ({ title: e.name, description: e.tags.tourism || 'attraction', dist: gc(p, e).km * 1000, href: `https://www.openstreetmap.org/?mlat=${e.lat}&mlon=${e.lon}#map=18/${e.lat}/${e.lon}` }));
+        pages = (await pois(k, p, 'tourism', 'attraction')).filter(e => e.name).map(e => ({ title: e.name, lat: e.lat, lon: e.lon, description: e.tags.tourism || 'attraction', dist: gc(p, e).km * 1000, href: `https://www.openstreetmap.org/?mlat=${e.lat}&mlon=${e.lon}#map=18/${e.lat}/${e.lon}` }));
       }
       pages.sort((a, b) => a.dist - b.dist);
-      if (!pages.length) { k.panel('NEARBY · ' + p.name, k.ui.h(`Around ${label(p)}`, 'Nothing notable found nearby') + k.ui.chips(['coffee shops near me', 'where am i']), 'geo'); return k.say(`I found nothing of note near ${label(p)}, I'm afraid.`) }
-      k.panel('NEARBY · ' + p.name, k.ui.h(`Around ${label(p)}`, `${pages.length} notable places nearby`) + k.ui.list(pages.map(x => ({ title: x.title, sub: x.description, img: x.thumbnail?.source, meta: fmtDist(x.dist), href: x.href }))), 'geo');
+      if (!pages.length) { await k.mapPoints('NEARBY · ' + p.name, [{ lat: p.lat, lon: p.lon, label: p.here ? 'You' : p.name, color: COL.cyan }], { kind: 'geo', zoom: 14, height: '40vh', html: k.ui.h(`Around ${label(p)}`, 'Nothing notable found nearby'), after: k.ui.chips(['coffee shops near me', 'where am i']) }); return k.say(`I found nothing of note near ${label(p)}, I'm afraid.`) }
+      const pts = [{ lat: p.lat, lon: p.lon, label: p.here ? 'You' : p.name, info: pinInfo(k, label(p)), color: COL.cyan, size: 1.2 },
+        ...pages.filter(x => x.lat != null).map((x, i) => ({ lat: x.lat, lon: x.lon, label: x.title, info: pinInfo(k, x.title, [['', x.description], ['Distance', fmtDist(x.dist)]], x.thumbnail?.source) + `<br><a href="${k.esc(x.href)}" target="_blank" rel="noopener">Read more ↗</a>`, color: i < 3 ? COL.gold : COL.violet, size: i < 3 ? 1.3 : .9 }))];
+      await k.mapPoints('NEARBY · ' + p.name, pts, { kind: 'geo', zoom: 15, height: '50vh', html: k.ui.h(`Around ${label(p)}`, `${pages.length} notable places nearby`), after: k.ui.list(pages.map(x => ({ title: x.title, sub: x.description, img: x.thumbnail?.source, meta: fmtDist(x.dist), href: x.href }))) });
       return k.say(`The nearest notable spots to ${p.here ? 'you' : p.name} are ${listSay(pages.slice(0, 3).map(x => x.title))}.`);
     },
   },
@@ -371,10 +418,12 @@ export const skills = [
       const p = await place(k, where); k.status('SEARCHING OPENSTREETMAP');
       const all = (await pois(k, p, key, val)).map(e => ({ ...e, dist: gc(p, e).km * 1000 }));
       const list = all.sort((a, b) => a.dist - b.dist).slice(0, 15);
-      if (!list.length) { k.panel(plural.toUpperCase() + ' · ' + p.name, k.ui.h(`${k.cap(plural)} near ${label(p)}`, 'None found within a mile or so'), 'geo'); return k.say(`I couldn't find any ${plural} within a mile or so of ${label(p)}.`) }
+      if (!list.length) { await k.mapPoints(plural.toUpperCase() + ' · ' + p.name, [{ lat: p.lat, lon: p.lon, label: p.here ? 'You' : p.name, color: COL.cyan }], { kind: 'geo', zoom: 14, height: '40vh', html: k.ui.h(`${k.cap(plural)} near ${label(p)}`, 'None found within a mile or so') }); return k.say(`I couldn't find any ${plural} within a mile or so of ${label(p)}.`) }
       const named = list.filter(x => x.name);
-      k.panel(plural.toUpperCase() + ' · ' + p.name, k.ui.h(`${k.cap(plural)} near ${label(p)}`, `${list.length} found, nearest first`) + k.ui.list(list.map(x => ({ title: x.name || k.cap(plural.replace(/s$/, '')), sub: [x.tags['addr:housenumber'], x.tags['addr:street'], x.tags.opening_hours].filter(Boolean).join(' · '), meta: fmtDist(x.dist), href: `https://www.openstreetmap.org/?mlat=${x.lat}&mlon=${x.lon}#map=18/${x.lat}/${x.lon}` }))) + k.ui.note('Data © OpenStreetMap contributors'), 'geo');
-      if (!p.here) k.map(where);
+      const what = k.cap(plural.replace(/s$/, '').replace(/ie$/, 'y').replace(/che$/, 'ch'));
+      const pts = [{ lat: p.lat, lon: p.lon, label: p.here ? 'You' : p.name, info: pinInfo(k, label(p)), color: COL.cyan, size: 1.2 },
+        ...list.map((x, i) => ({ lat: x.lat, lon: x.lon, label: `${x.name || what} · ${fmtDist(x.dist)}`, info: pinInfo(k, x.name || what, [['Address', [x.tags['addr:housenumber'], x.tags['addr:street']].filter(Boolean).join(' ')], ['Hours', x.tags.opening_hours], ['Phone', x.tags.phone], ['Distance', fmtDist(x.dist)]]), color: i ? COL.gold : COL.green, size: i ? 1 : 1.5 }))];
+      await k.mapPoints(plural.toUpperCase() + ' · ' + p.name, pts, { kind: 'geo', zoom: 16, height: '50vh', html: k.ui.h(`${k.cap(plural)} near ${label(p)}`, `${list.length} found, nearest first`), after: k.ui.list(list.map(x => ({ title: x.name || k.cap(plural.replace(/s$/, '')), sub: [x.tags['addr:housenumber'], x.tags['addr:street'], x.tags.opening_hours].filter(Boolean).join(' · '), meta: fmtDist(x.dist), href: `https://www.openstreetmap.org/?mlat=${x.lat}&mlon=${x.lon}#map=18/${x.lat}/${x.lon}` }))) + k.ui.note('Data © OpenStreetMap contributors') });
       const f = named[0] || list[0];
       return k.say(`The nearest is ${f.name || 'unnamed'}, ${fmtDist(f.dist).replace('km', 'kilometres').replace(' m', ' metres')} away. I've listed ${list.length} ${plural}.`);
     },
@@ -388,8 +437,8 @@ export const skills = [
       const [b, r] = await Promise.all([reverse(k, h.lat, h.lon).catch(() => ({})), k.get(`${NOM}reverse?format=jsonv2&zoom=18&addressdetails=1&lat=${h.lat.toFixed(5)}&lon=${h.lon.toFixed(5)}`, { ttl: 600 }).catch(() => ({}))]);
       if (!b.country && !r.address && !h.name) throw new Error('I can\'t pin down your address just now');
       const a = r.address || {}, town = a.city || a.town || a.village || b.city || b.locality || h.name, area = a.suburb || a.neighbourhood || (b.locality !== town ? b.locality : '');
-      k.panel('LOCATION', k.ui.h(town || 'Your location', r.display_name || [area, town, b.region, b.country].filter(Boolean).join(', ')) + k.ui.kv([['Street', [a.house_number, a.road].filter(Boolean).join(' ')], ['Area', area], ['City', town], ['Region', b.region], ['Postcode', a.postcode || b.postcode], ['Country', a.country || b.country], ['Coordinates', `${h.lat.toFixed(4)}, ${h.lon.toFixed(4)}`]]) + k.ui.chips(["what's near me", 'coffee shops near me', 'my elevation here']), 'geo');
-      k.globe(h.lat, h.lon, town || 'You');
+      await k.mapPoints('LOCATION', [{ lat: h.lat, lon: h.lon, label: '◉ You · ' + (town || 'here'), info: pinInfo(k, town || 'Your location', [['Street', [a.house_number, a.road].filter(Boolean).join(' ')], ['Area', area], ['Postcode', a.postcode || b.postcode], ['Coordinates', `${h.lat.toFixed(4)}, ${h.lon.toFixed(4)}`]]), color: COL.cyan, size: 1.8 }],
+        { kind: 'geo', zoom: 16, sat: true, height: '46vh', html: k.ui.h(town || 'Your location', r.display_name || [area, town, b.region, b.country].filter(Boolean).join(', ')), after: k.ui.kv([['Street', [a.house_number, a.road].filter(Boolean).join(' ')], ['Area', area], ['City', town], ['Region', b.region], ['Postcode', a.postcode || b.postcode], ['Country', a.country || b.country], ['Coordinates', `${h.lat.toFixed(4)}, ${h.lon.toFixed(4)}`]]) + k.ui.chips(["what's near me", 'coffee shops near me', 'my elevation here']) });
       return k.say(`You appear to be ${a.road ? 'on ' + a.road + ', ' : 'in '}${area && area !== town ? area + ', ' : ''}${town}${(a.country || b.country) ? ', ' + (a.country || b.country) : ''}.`);
     },
   },
@@ -400,8 +449,8 @@ export const skills = [
     async run(m, k) {
       const p = await place(k, m[1]);
       const dms = (v, pos, neg) => { const a = Math.abs(v), d = Math.floor(a), mm = Math.floor((a - d) * 60), s = ((a - d - mm / 60) * 3600).toFixed(1); return `${d}°${mm}′${s}″${v >= 0 ? pos : neg}` };
-      k.panel('COORDINATES · ' + p.name, k.ui.h(label(p), 'WGS84') + k.ui.big(`${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`) + k.ui.kv([['Latitude', dms(p.lat, 'N', 'S')], ['Longitude', dms(p.lon, 'E', 'W')], ['Hemisphere', (p.lat >= 0 ? 'Northern' : 'Southern') + ' / ' + (p.lon >= 0 ? 'Eastern' : 'Western')]]) + k.ui.links([['OpenStreetMap', `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=14/${p.lat}/${p.lon}`]]), 'geo');
-      k.globe(p.lat, p.lon, p.name);
+      await k.mapPoints('COORDINATES · ' + p.name, [{ lat: p.lat, lon: p.lon, label: `${p.name} · ${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`, info: pinInfo(k, label(p), [['Latitude', dms(p.lat, 'N', 'S')], ['Longitude', dms(p.lon, 'E', 'W')]]), color: COL.gold, size: 1.6 }],
+        { kind: 'geo', zoom: 15, sat: true, height: '44vh', html: k.ui.h(label(p), 'WGS84') + k.ui.big(`${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`), after: k.ui.kv([['Latitude', dms(p.lat, 'N', 'S')], ['Longitude', dms(p.lon, 'E', 'W')], ['Hemisphere', (p.lat >= 0 ? 'Northern' : 'Southern') + ' / ' + (p.lon >= 0 ? 'Eastern' : 'Western')]]) + k.ui.links([['OpenStreetMap', `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=14/${p.lat}/${p.lon}`]]) });
       return k.say(`${p.name} is at ${Math.abs(p.lat).toFixed(2)} degrees ${p.lat >= 0 ? 'north' : 'south'}, ${Math.abs(p.lon).toFixed(2)} degrees ${p.lon >= 0 ? 'east' : 'west'}.`);
     },
   },
@@ -416,8 +465,10 @@ export const skills = [
       const lon = a.lon, guess = Math.abs(a.lat) > 60 ? (a.lat > 0 ? 'the Arctic Ocean' : 'the Southern Ocean') : lon > 20 && lon < 147 && a.lat < 30 ? 'the Indian Ocean' : lon >= -70 && lon <= 20 ? 'the Atlantic Ocean' : 'the Pacific Ocean';
       const ocean = r.ocean ? 'the ' + r.ocean.replace(/^the /i, '') : guess;
       const land = r.country ? [r.locality || r.city, r.region, r.country].filter((x, i, arr) => x && arr.indexOf(x) === i).join(', ') : null;
-      k.panel('ANTIPODE · ' + p.name, k.ui.h(`Opposite ${label(p)}`, 'Straight through the centre of the Earth, 12,742 km') + k.ui.kv([['From', `${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}`], ['Antipode', `${a.lat.toFixed(3)}, ${a.lon.toFixed(3)}`], ['You surface in', land || ocean]]), 'geo');
-      k.globe(a.lat, a.lon, 'Antipode of ' + p.name);
+      await k.mapPoints('ANTIPODE · ' + p.name, [
+        { lat: p.lat, lon: p.lon, label: p.here ? 'You' : p.name, info: pinInfo(k, label(p), [['Coordinates', `${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}`]]), color: COL.cyan, size: 1.4 },
+        { lat: a.lat, lon: a.lon, label: '⟲ ' + (land ? (r.locality || r.city || r.country) : ocean), info: pinInfo(k, 'Antipode of ' + p.name, [['Coordinates', `${a.lat.toFixed(3)}, ${a.lon.toFixed(3)}`], ['You surface in', land || ocean]]), color: COL.gold, size: 1.8 },
+      ], { kind: 'geo', zoom: 3, height: '44vh', html: k.ui.h(`Opposite ${label(p)}`, 'Straight through the centre of the Earth, 12,742 km'), after: k.ui.kv([['From', `${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}`], ['Antipode', `${a.lat.toFixed(3)}, ${a.lon.toFixed(3)}`], ['You surface in', land || ocean]]) });
       return k.say(land ? `Dig straight through from ${p.here ? 'here' : p.name} and you'd emerge in ${land}.` : `Dig straight through from ${p.here ? 'here' : p.name} and you'd surface in ${ocean}. Bring a snorkel.`);
     },
   },
@@ -432,7 +483,8 @@ export const skills = [
       const now = new Date(), part = o => new Intl.DateTimeFormat('en-GB', { timeZone: tz, ...o }).format(now);
       const off = (new Intl.DateTimeFormat('en-GB', { timeZone: tz, timeZoneName: 'shortOffset' }).formatToParts(now).find(x => x.type === 'timeZoneName') || {}).value || 'UTC';
       const local = part({ hour: '2-digit', minute: '2-digit' }), day = part({ weekday: 'long', day: 'numeric', month: 'long' });
-      k.panel('TIME ZONE · ' + p.name, k.ui.h(label(p), tz) + k.ui.big(local, off) + k.ui.kv([['Zone', tz], ['Offset', off.replace('GMT', 'UTC')], ['Date there', day]]), 'geo');
+      await k.mapPoints('TIME ZONE · ' + p.name, [{ lat: p.lat, lon: p.lon, label: `${p.name} · ${local}`, info: pinInfo(k, label(p), [['Local time', local], ['Zone', tz], ['Offset', off.replace('GMT', 'UTC')]]), color: COL.gold, size: 1.5 }],
+        { kind: 'geo', zoom: 5, height: '38vh', html: k.ui.h(label(p), tz) + k.ui.big(local, off), after: k.ui.kv([['Zone', tz], ['Offset', off.replace('GMT', 'UTC')], ['Date there', day]]) });
       return k.say(`${p.name} keeps ${off === 'GMT' ? 'UTC' : off.replace('GMT', 'UTC ').replace('+', 'plus ').replace('-', 'minus ')}, in the ${tz.split('/').pop().replace(/_/g, ' ')} zone. It's ${local} there now.`);
     },
   },
@@ -444,8 +496,8 @@ export const skills = [
       const p = await place(k, m[1] || m[2]);
       if (!p.country) throw new Error(`I found ${p.name} but not its country`);
       const c = await findCountry(k, p.country, true);
-      k.panel('LOCATION · ' + p.name, k.ui.h(p.name, [p.admin, p.country].filter(Boolean).join(', ')) + (c ? k.ui.img(flagUrl(c, 320), p.country) : '') + k.ui.kv([['Country', p.country], ['Region', p.admin], ['Coordinates', `${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}`]]) + (c ? k.ui.chips(['country profile of ' + nm(c).toLowerCase()]) : ''), 'geo');
-      k.globe(p.lat, p.lon, p.name);
+      await k.mapPoints('LOCATION · ' + p.name, [{ lat: p.lat, lon: p.lon, label: `${p.name} · ${p.country}`, info: pinInfo(k, p.name, [['Region', p.admin], ['Country', p.country]], c && flagUrl(c, 160)), color: COL.gold, size: 1.6 }],
+        { kind: 'geo', zoom: 6, height: '42vh', html: k.ui.h(p.name, [p.admin, p.country].filter(Boolean).join(', ')) + k.ui.kv([['Country', p.country], ['Region', p.admin], ['Coordinates', `${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}`]]), after: (c ? k.ui.img(flagUrl(c, 320), p.country) + k.ui.chips(['country profile of ' + nm(c).toLowerCase()]) : '') });
       return k.say(`${p.name} is in ${p.admin ? p.admin + ', ' : ''}${p.country}.`);
     },
   },

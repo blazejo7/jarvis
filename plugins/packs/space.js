@@ -34,6 +34,40 @@ const plain = s => String(s || '').replace(/\s+/g, ' ').trim();
 const firstSentence = s => { const t = plain(s); const m = /^(.{20,220}?[.!?])\s/.exec(t + ' '); return m ? m[1] : t.slice(0, 200) };
 const normWorld = w => w.replace(/^the /, '');
 
+// ---------- visuals: gauges, gauge rows, pad pins ----------
+const gauge = (k, v, max, lbl, col, text) => { const g = k.ui.gauge(v, max, lbl, col).replace('style="color:', 'style="width:100%;max-width:190px;color:'); return text == null ? g : g.replace(/(<text[^>]*>)[^<]*(<\/text>)/, `$1${k.esc(text)}$2`) };
+const gauges = gs => `<div style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:6px 0">${gs.filter(Boolean).map(g => `<div style="flex:1 1 130px;max-width:200px;text-align:center">${g}</div>`).join('')}</div>`;
+const kpCol = kp => kp >= 7 ? '#ff5050' : kp >= 5 ? '#ff9e3d' : kp >= 4 ? '#ffd166' : '#7dffb0';
+const padOk = l => l.pad && isFinite(parseFloat(l.pad.latitude)) && isFinite(parseFloat(l.pad.longitude));
+const shortName = l => l.name.split('|')[1]?.trim() || l.name;
+// One pin per launch pad; several launches from the same pad share it.
+function padPins(k, list, labelOf, colorOf) {
+  const by = new Map();
+  for (const l of list.filter(padOk)) { const key = l.pad.id ?? l.pad.name; if (!by.has(key)) by.set(key, []); by.get(key).push(l) }
+  return [...by.values()].map(ls => ({ lat: parseFloat(ls[0].pad.latitude), lon: parseFloat(ls[0].pad.longitude), color: colorOf ? colorOf(ls[0]) : undefined, size: 1 + Math.min(ls.length, 4) * 0.25,
+    label: labelOf(ls[0]) + (ls.length > 1 ? ` (+${ls.length - 1})` : ''),
+    info: `<b>${k.esc(ls[0].pad.name)}</b><br>${k.esc(ls[0].pad.location?.name || '')}<br>${ls.map(l => `${k.esc(shortName(l))} · ${k.esc(l.rocket?.configuration?.name || '')}<br><small>${k.esc(fmtWhen(new Date(l.net)))} · ${k.esc(new Date(l.net) > Date.now() ? until(new Date(l.net)) : l.status?.abbrev || '')}</small>`).join('<br>')}` }));
+}
+// Animated flyby diagram: Earth in the middle, the Moon's orbit, each asteroid sweeping past at its
+// closest distance (log scale), faster rocks moving faster. Red = potentially hazardous.
+function passSvg(k, list) {
+  const W = 640, H = 380, cx = W / 2, cy = H / 2, R = ld => Math.min(178, 30 + 62 * Math.log10(1 + ld));
+  const rocks = list.slice(0, 12).map((a, i) => {
+    const ang = (i * 137.5 + 20) * DEG, r = R(a.ld), px = cx + r * Math.cos(ang), py = cy + r * Math.sin(ang), dx = -Math.sin(ang), dy = Math.cos(ang), L = 460;
+    const path = `M${(px - L * dx).toFixed(1)},${(py - L * dy).toFixed(1)} L${(px + L * dx).toFixed(1)},${(py + L * dy).toFixed(1)}`;
+    const dur = (3 + 7 * (1 - Math.min(a.kmh || 40000, 120000) / 120000)).toFixed(1), col = a.haz ? '#ff6b6b' : '#ffd166', dot = (2.5 + Math.log10(Math.max(a.size, 1)) * 1.3).toFixed(1);
+    const lx = cx + (r + 10) * Math.cos(ang), ly = cy + (r + 10) * Math.sin(ang);
+    return `<path d="${path}" stroke="${col}" stroke-opacity=".18" stroke-dasharray="3 5" fill="none"/>` +
+      `<circle r="${dot}" fill="${col}" style="filter:drop-shadow(0 0 5px ${col})"><animateMotion dur="${dur}s" begin="${(i * 0.45).toFixed(2)}s" repeatCount="indefinite" path="${path}"/></circle>` +
+      (i < 8 ? `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" fill="${col}" font-size="10" font-family="Rajdhani,sans-serif" text-anchor="${Math.cos(ang) < -0.2 ? 'end' : Math.cos(ang) > 0.2 ? 'start' : 'middle'}">${k.esc(a.name.replace(/^\d+\s+/, ''))} · ${k.esc(k.num(a.ld, 1))} LD</text>` : '');
+  }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;display:block;margin:8px 0;background:radial-gradient(circle at 50% 50%,rgba(40,90,160,.18),transparent 70%);border:1px solid color-mix(in srgb,var(--c) 30%,transparent)">` +
+    `<defs><radialGradient id="sxEarth" cx="35%" cy="35%"><stop offset="0" stop-color="#9fe0ff"/><stop offset=".6" stop-color="#1c6fd1"/><stop offset="1" stop-color="#0a2c5a"/></radialGradient></defs>` +
+    [1, 10, 50].map(ld => `<circle cx="${cx}" cy="${cy}" r="${R(ld).toFixed(1)}" fill="none" stroke="rgba(255,255,255,${ld === 1 ? .35 : .1})" stroke-dasharray="${ld === 1 ? '4 4' : '2 6'}"/><text x="${cx + 4}" y="${(cy - R(ld) - 3).toFixed(1)}" fill="rgba(255,255,255,.45)" font-size="9" font-family="Orbitron,sans-serif">${ld === 1 ? 'MOON 1 LD' : ld + ' LD'}</text>`).join('') +
+    `<g><circle cx="${(cx + R(1)).toFixed(1)}" cy="${cy}" r="4" fill="#ddd"/><animateTransform attributeName="transform" type="rotate" from="0 ${cx} ${cy}" to="360 ${cx} ${cy}" dur="40s" repeatCount="indefinite"/></g>` +
+    `<circle cx="${cx}" cy="${cy}" r="13" fill="url(#sxEarth)" style="filter:drop-shadow(0 0 10px #4dabf7)"/>` + rocks + `</svg>`;
+}
+
 // ---------- NASA APOD (DEMO_KEY, with a public mirror as a fallback) ----------
 let nasaDownUntil = 0; // skip the slow NASA call for a while after it fails
 async function apod(k, q = '') {
@@ -70,7 +104,7 @@ async function ll(k, path) {
 }
 const lpad = l => l.pad ? [l.pad.name, l.pad.location?.name].filter(Boolean).join(', ') : '';
 const lrow = l => ({ title: l.name, sub: [l.launch_service_provider?.name, lpad(l)].filter(Boolean).join(' · '), meta: new Date(l.net) > Date.now() ? until(new Date(l.net)) : (l.status?.abbrev || ''), img: l.image?.thumbnail_url || l.image?.image_url, href: l.slug ? 'https://www.spacelaunchnow.me/launch/' + l.slug : undefined });
-function launchPanel(k, l, title) {
+async function launchPanel(k, l, title) {
   const net = new Date(l.net);
   const html = k.ui.h(l.name, `${l.launch_service_provider?.name || ''} · ${l.status?.name || ''}`) +
     (l.image?.image_url ? k.ui.img(l.image.image_url, l.name) : '') +
@@ -78,8 +112,9 @@ function launchPanel(k, l, title) {
     k.ui.kv([['Rocket', l.rocket?.configuration?.full_name || l.rocket?.configuration?.name], ['Mission', l.mission?.name], ['Orbit', l.mission?.orbit?.name], ['Pad', l.pad?.name], ['Location', l.pad?.location?.name], ['Precision', l.net_precision?.name], ['Probability', l.probability != null ? l.probability + '%' : null]]) +
     (l.mission?.description ? k.ui.p(l.mission.description) : '') +
     k.ui.chips(['upcoming rocket launches', 'recent rocket launches', 'who is in space right now']);
-  k.panel(title, html, 'space');
-  if (l.pad?.latitude != null) k.globe(+l.pad.latitude, +l.pad.longitude, l.pad.name);
+  // The pad on satellite imagery, pulsing, with the countdown floating above it.
+  if (padOk(l)) await k.mapPoints(title, padPins(k, [l], x => `${x.pad.name} · ${until(net)}`), { html, sat: true, zoom: 14, height: '40vh', kind: 'space' });
+  else k.panel(title, html, 'space');
 }
 
 // ---------- NOAA SWPC ----------
@@ -124,7 +159,9 @@ function moonNow(d = new Date()) {
 function moonSvg(f) {
   const r = 90, waxing = f < 0.5, x = Math.cos(2 * Math.PI * f) * r; // terminator ellipse half-width
   const lit = waxing ? `M100,10 A${r},${r} 0 0,1 100,190 A${Math.abs(x)},${r} 0 0,${x > 0 ? 0 : 1} 100,10Z` : `M100,10 A${r},${r} 0 0,0 100,190 A${Math.abs(x)},${r} 0 0,${x > 0 ? 1 : 0} 100,10Z`;
-  return `<svg viewBox="0 0 200 200" style="width:min(220px,50%);display:block;margin:10px auto;filter:drop-shadow(0 0 18px rgba(255,255,230,.45))"><defs><radialGradient id="sxm" cx="40%" cy="35%"><stop offset="0" stop-color="#fffbe8"/><stop offset="1" stop-color="#c9c2a8"/></radialGradient></defs><circle cx="100" cy="100" r="${r}" fill="#1b1d26"/><path d="${lit}" fill="url(#sxm)"/><circle cx="70" cy="80" r="12" fill="#000" opacity=".07"/><circle cx="125" cy="120" r="18" fill="#000" opacity=".06"/><circle cx="110" cy="60" r="8" fill="#000" opacity=".07"/></svg>`;
+  // Breathing glow, a soft halo and a few twinkling stars around the drawing.
+  const stars = [[14, 22], [182, 30], [24, 168], [176, 160], [100, 4], [6, 96], [194, 108], [150, 12]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 3 ? 1 : 1.6}" fill="#fff" class="sx-star" style="animation-delay:${(i * .45).toFixed(2)}s"/>`).join('');
+  return `<style>@keyframes sxGlow{0%,100%{filter:drop-shadow(0 0 14px rgba(255,255,230,.35))}50%{filter:drop-shadow(0 0 34px rgba(255,255,230,.75))}}@keyframes sxTw{0%,100%{opacity:.15}50%{opacity:.9}}@keyframes sxHalo{0%,100%{opacity:.25;transform:scale(1)}50%{opacity:.5;transform:scale(1.04)}}.sx-moon{animation:sxGlow 5s ease-in-out infinite}.sx-star{animation:sxTw 2.8s ease-in-out infinite}.sx-halo{transform-origin:100px 100px;animation:sxHalo 5s ease-in-out infinite}</style><svg class="sx-moon" viewBox="0 0 200 200" style="width:min(240px,55%);display:block;margin:10px auto;overflow:visible"><defs><radialGradient id="sxh" cx="50%" cy="50%"><stop offset=".72" stop-color="#fffbe8" stop-opacity=".35"/><stop offset="1" stop-color="#fffbe8" stop-opacity="0"/></radialGradient><radialGradient id="sxm" cx="40%" cy="35%"><stop offset="0" stop-color="#fffbe8"/><stop offset="1" stop-color="#c9c2a8"/></radialGradient></defs>${stars}<circle class="sx-halo" cx="100" cy="100" r="${r + 14}" fill="url(#sxh)"/><circle cx="100" cy="100" r="${r}" fill="#1b1d26"/><path d="${lit}" fill="url(#sxm)"/><circle cx="70" cy="80" r="12" fill="#000" opacity=".07"/><circle cx="125" cy="120" r="18" fill="#000" opacity=".06"/><circle cx="110" cy="60" r="8" fill="#000" opacity=".07"/></svg>`;
 }
 const MOON_NAMES = ['Wolf Moon', 'Snow Moon', 'Worm Moon', 'Pink Moon', 'Flower Moon', 'Strawberry Moon', 'Buck Moon', 'Sturgeon Moon', 'Harvest Moon', "Hunter's Moon", 'Beaver Moon', 'Cold Moon'];
 
@@ -343,6 +380,7 @@ export const skills = [
       const near = all[0], big = [...all].sort((a, b) => b.size - a.size)[0], haz = all.filter(a => a.haz).length;
       k.panel('NEAR-EARTH ASTEROIDS · 7 DAYS', k.ui.h(`${all.length} asteroids pass Earth this week`, 'Miss distance in lunar distances (1 LD = 384,400 km)') +
         k.ui.kv([['Closest', near.name], ['Closest pass', k.num(near.ld, 1) + ' LD'], ['Largest', `${k0(big.size)} m`], ['Hazardous', haz], ['Fastest', k0(Math.max(...all.map(a => a.kmh))) + ' km/h']]) +
+        passSvg(k, all) + k.ui.note('Flybys drawn at their closest distance on a log scale; the grey dot is the Moon. Red rocks are potentially hazardous.') +
         k.ui.bars(all.slice(0, 12).map(a => ({ label: (a.haz ? '⚠ ' : '') + a.name, value: a.ld, show: `${k.num(a.ld, 1)} LD` }))) +
         k.ui.h('Size', 'Estimated diameter in metres') + k.ui.bars([...all].sort((a, b) => b.size - a.size).slice(0, 8).map(a => ({ label: a.name, value: a.size, show: k0(a.size) + ' m' }))) +
         k.ui.list(all.slice(0, 10).map(a => ({ title: a.name, sub: `${a.when} · ${k0(a.kmh)} km/h · ~${k0(a.size)} m`, meta: k0(a.km) + ' km', href: a.url }))), 'space');
@@ -392,9 +430,12 @@ export const skills = [
       const d = await ll(k, 'launches/upcoming/?limit=12&mode=normal');
       const list = (d.results || []).filter(l => new Date(l.net) > Date.now() - 36e5);
       if (!list.length) return k.say('Nothing is on the launch manifest just now, sir.');
-      k.panel('UPCOMING LAUNCHES', k.ui.h(`Next ${list.length} launches`, 'Times shown in your local time') + k.ui.list(list.map(lrow)) +
-        k.ui.table(['Date', 'Rocket', 'Provider'], list.map(l => [fmtWhen(new Date(l.net)), l.rocket?.configuration?.name || '', l.launch_service_provider?.abbrev || l.launch_service_provider?.name || ''])) +
-        k.ui.chips(['when is the next rocket launch', 'when is the next spacex launch', 'recent rocket launches']), 'space');
+      const soon = l => { const h = (new Date(l.net) - Date.now()) / 36e5; return h < 24 ? '#ff6b6b' : h < 72 ? '#ffd166' : '#7dffb0' };
+      await k.mapPoints('UPCOMING LAUNCHES', padPins(k, list, l => `${l.rocket?.configuration?.name || shortName(l)} · ${until(new Date(l.net))}`, soon), { height: '44vh', kind: 'space',
+        html: k.ui.h(`Next ${list.length} launches`, 'Pads worldwide · countdown above each pad · red within 24 h'),
+        after: k.ui.list(list.map(lrow)) +
+          k.ui.table(['Date', 'Rocket', 'Provider'], list.map(l => [fmtWhen(new Date(l.net)), l.rocket?.configuration?.name || '', l.launch_service_provider?.abbrev || l.launch_service_provider?.name || ''])) +
+          k.ui.chips(['when is the next rocket launch', 'when is the next spacex launch', 'recent rocket launches']) });
       const l = list[0];
       return k.say(`The next launch is ${l.name.split('|')[1]?.trim() || l.name} on ${l.rocket?.configuration?.name || 'a rocket'}, ${untilWords(new Date(l.net))}.`);
     },
@@ -409,7 +450,7 @@ export const skills = [
       const d = await ll(k, 'launches/upcoming/?limit=12&mode=normal');
       const l = (d.results || []).find(l => new Date(l.net) > Date.now());
       if (!l) return k.say('Nothing is on the launch manifest just now, sir.');
-      launchPanel(k, l, 'NEXT LAUNCH · ' + (l.rocket?.configuration?.name || ''));
+      await launchPanel(k, l, 'NEXT LAUNCH · ' + (l.rocket?.configuration?.name || ''));
       return k.say(`The next launch is ${l.name.split('|')[1]?.trim() || l.name} on ${l.rocket?.configuration?.name || 'a rocket'} from ${l.pad?.location?.name?.split(',')[0] || 'its pad'}, ${untilWords(new Date(l.net))}.`);
     },
   },
@@ -425,7 +466,7 @@ export const skills = [
       const all = (d.results || []).filter(l => new Date(l.net) > Date.now() - 36e5);
       const l = star ? all.find(l => /starship/i.test(l.name)) : all[0];
       if (!l) return k.say(star ? 'No Starship flight is on the manifest yet, sir.' : 'SpaceX has nothing on the manifest just now.');
-      launchPanel(k, l, 'SPACEX · ' + (l.rocket?.configuration?.name || ''));
+      await launchPanel(k, l, 'SPACEX · ' + (l.rocket?.configuration?.name || ''));
       return k.say(`SpaceX's next launch is ${l.name.split('|')[1]?.trim() || l.name} on ${l.rocket?.configuration?.name || 'Falcon 9'}, ${untilWords(new Date(l.net))}.`);
     },
   },
@@ -440,9 +481,11 @@ export const skills = [
       const list = d.results || [];
       if (!list.length) return k.say('The launch log is empty, sir.');
       const ok = list.filter(l => /success/i.test(l.status?.name || '')).length;
-      k.panel('RECENT LAUNCHES', k.ui.h(`Last ${list.length} launches`, `${ok} successful`) +
-        k.ui.list(list.map(l => ({ ...lrow(l), sub: `${fmtWhen(new Date(l.net))} · ${l.launch_service_provider?.name || ''} · ${l.pad?.location?.name || ''}`, meta: l.status?.abbrev || '' }))) +
-        k.ui.chips(['upcoming rocket launches', 'when is the next spacex launch']), 'space');
+      const stCol = l => /success/i.test(l.status?.name || '') ? '#7dffb0' : /fail/i.test(l.status?.name || '') ? '#ff5050' : '#ffd166';
+      await k.mapPoints('RECENT LAUNCHES', padPins(k, list, l => `${l.rocket?.configuration?.name || shortName(l)} · ${l.status?.abbrev || ''}`, stCol), { height: '44vh', kind: 'space',
+        html: k.ui.h(`Last ${list.length} launches`, `${ok} successful · green success, red failure`) + gauges([gauge(k, ok, list.length, 'successful', ok === list.length ? '#7dffb0' : '#ffd166', `${ok}/${list.length}`)]),
+        after: k.ui.list(list.map(l => ({ ...lrow(l), sub: `${fmtWhen(new Date(l.net))} · ${l.launch_service_provider?.name || ''} · ${l.pad?.location?.name || ''}`, meta: l.status?.abbrev || '' }))) +
+          k.ui.chips(['upcoming rocket launches', 'when is the next spacex launch']) });
       const l = list[0];
       return k.say(`The latest was ${l.name.split('|')[1]?.trim() || l.name} on ${l.rocket?.configuration?.name || 'a rocket'}: ${(l.status?.name || 'status unknown').toLowerCase()}. ${ok} of the last ${list.length} succeeded.`);
     },
@@ -458,11 +501,15 @@ export const skills = [
       const list = (d.results || []).filter(a => !/non-human/i.test(a.type?.name || ''));
       if (!list.length) return k.say('Remarkably, nobody appears to be in space right now, sir.');
       const by = {}; for (const a of list) { const g = a.agency?.abbrev || a.agency?.name || 'Other'; by[g] = (by[g] || 0) + 1 }
-      k.panel(`${list.length} PEOPLE IN SPACE`, k.ui.big(list.length, 'humans off-world') +
-        k.ui.bars(Object.entries(by).sort((a, b) => b[1] - a[1]).map(([g, n]) => ({ label: g, value: n, show: n }))) +
-        k.ui.grid(list.filter(a => a.image?.image_url).map(a => ({ src: a.image.thumbnail_url || a.image.image_url, caption: `${a.name} · ${a.agency?.abbrev || ''}`, href: a.wiki || undefined }))) +
+      // Crew portraits first, as a photo wall, then where the station is right now.
+      const crew = list.filter(a => a.image?.image_url).map((a, i) => `<figure style="margin:0;text-align:center;animation:pkIn .5s ${(i * .06).toFixed(2)}s both">${a.wiki ? `<a href="${k.esc(a.wiki)}" target="_blank" rel="noopener">` : ''}<img src="${k.esc(a.image.thumbnail_url || a.image.image_url)}" alt="${k.esc(a.name)}" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;object-position:top;border-radius:50%;border:2px solid var(--c);box-shadow:0 0 16px color-mix(in srgb,var(--c) 60%,transparent)">${a.wiki ? '</a>' : ''}<figcaption style="font-size:14px;color:#fff;margin-top:6px">${k.esc(a.name)}</figcaption><figcaption style="font-size:12px;opacity:.7">${k.esc(a.agency?.abbrev || '')} · ${k.esc(k0(isoDur(a.time_in_space)))} days aloft</figcaption></figure>`).join('');
+      const top = k.ui.big(list.length, 'humans off-world') + (crew ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:14px;margin:12px 0">${crew}</div>` : '');
+      const rest = k.ui.bars(Object.entries(by).sort((a, b) => b[1] - a[1]).map(([g, n]) => ({ label: g, value: n, show: n }))) +
         k.ui.table(['Name', 'Agency', 'Nationality', 'Career days in space'], list.map(a => [a.name, a.agency?.abbrev || '', a.nationality?.[0]?.nationality_name || '', k0(isoDur(a.time_in_space))])) +
-        k.ui.chips(['where is the iss', 'when is the next rocket launch']), 'space');
+        k.ui.chips(['where is the iss', 'when is the next rocket launch']);
+      const iss = await k.get('https://api.wheretheiss.at/v1/satellites/25544', { ttl: 5 }).catch(() => null);
+      if (iss && isFinite(iss.latitude)) await k.mapPoints(`${list.length} PEOPLE IN SPACE`, [{ lat: iss.latitude, lon: iss.longitude, label: `ISS · ${k0(iss.altitude)} km up · ${k0(iss.velocity)} km/h`, color: '#4dabf7', size: 2, info: '<b>International Space Station</b><br>Position right now' }], { html: top, after: rest, zoom: 3, height: '32vh', kind: 'space' });
+      else k.panel(`${list.length} PEOPLE IN SPACE`, top + rest, 'space');
       const names = list.slice(0, 3).map(a => a.name).join(', ');
       return k.say(`There are ${list.length} people in space right now, including ${names}.`);
     },
@@ -496,6 +543,9 @@ export const skills = [
       const now = sc['0'] || {}, speed = (Array.isArray(ws) ? ws[0] : ws)?.proton_speed, bz = (Array.isArray(mg) ? mg[0] : mg)?.bz_gsm, p = pr[0] || {};
       const lvl = (s, t) => (s?.Scale ?? '0') === '0' || s?.Scale == null ? 'None' : `${t}${s.Scale}`;
       k.panel('SPACE WEATHER', k.ui.h('Space weather now', 'NOAA Space Weather Prediction Center') + k.ui.big('Kp ' + k.num(kp.now, 1), kpWord(kp.now)) +
+        gauges([gauge(k, kp.now, 9, 'Kp now', kpCol(kp.now), k.num(kp.now, 1)), kp.max != null && gauge(k, kp.max, 9, 'Kp next 24h', kpCol(kp.max), k.num(kp.max, 1)),
+          speed && gauge(k, +speed, 1000, 'km/s solar wind', +speed > 600 ? '#ff6b6b' : +speed > 450 ? '#ffd166' : '#7dffb0', k0(+speed)), bz != null && gauge(k, Math.max(0, -bz), 20, 'Bz nT (south = aurora)', bz < -5 ? '#ff6b6b' : bz < 0 ? '#ffd166' : '#7dffb0', String(bz)),
+          p.m_class_1_day != null && gauge(k, +p.m_class_1_day, 100, 'M-flare odds %'), p.x_class_1_day != null && gauge(k, +p.x_class_1_day, 100, 'X-flare odds %')]) +
         k.ui.kv([['Geomagnetic storm', lvl(now.G, 'G')], ['Solar radiation', lvl(now.S, 'S')], ['Radio blackout', lvl(now.R, 'R')], ['Solar wind', speed ? speed + ' km/s' : null], ['Bz', bz != null ? bz + ' nT' : null], ['Kp next 24h max', kp.max != null ? k.num(kp.max, 1) : null], ['M-flare odds', p.m_class_1_day != null ? p.m_class_1_day + '%' : null], ['X-flare odds', p.x_class_1_day != null ? p.x_class_1_day + '%' : null]]) +
         k.ui.spark(kp.rows.map(r => r.kp), ['Kp, 7 days ago', 'now']) + k.ui.chips(['aurora forecast', 'solar flares', 'solar wind', 'kp index']), 'space');
       return k.say(`Space weather shows ${kpWord(kp.now)}, Kp ${k.num(kp.now, 1)}${speed ? `, with the solar wind at ${speed} kilometres a second` : ''}.`);
@@ -513,10 +563,15 @@ export const skills = [
       const peak = Math.max(kp.now, kp.max ?? 0), need = auroraLat(peak), lat = Math.abs(at.lat);
       const chance = lat >= need + 3 ? 'Good' : lat >= need ? 'Possible' : lat >= need - 4 ? 'Unlikely' : 'Very unlikely';
       const where = at.name || place || 'your location';
-      k.panel('AURORA · ' + where, k.ui.h(`Aurora outlook for ${where}`, `${at.lat >= 0 ? 'Northern' : 'Southern'} lights · latitude ${k.num(at.lat, 1)}°`) + k.ui.big(chance, `Kp ${k.num(peak, 1)} peak`) +
-        k.ui.kv([['Kp now', k.num(kp.now, 1)], ['Kp next 24h', kp.max != null ? k.num(kp.max, 1) : '—'], ['Visible from about', `${k.num(need, 0)}° latitude`], ['Your latitude', `${k.num(lat, 1)}°`]]) +
-        (kp.pred.length ? k.ui.h('Kp forecast', 'Three-hour blocks, UTC') + k.ui.bars(kp.pred.slice(0, 12).map(r => ({ label: fmtWhen(new Date(r.t + 'Z'), 'UTC'), value: r.kp, show: k.num(r.kp, 2) }))) : '') +
-        k.ui.note('Rule of thumb only: dark, clear skies away from city lights help enormously. Best between 10 pm and 2 am.') + k.ui.chips(['space weather', 'moon phase tonight']), 'space');
+      const cc = { Good: '#7dffb0', Possible: '#ffd166', Unlikely: '#ff9e3d', 'Very unlikely': '#ff6b6b' }[chance], hemi = at.lat >= 0 ? 1 : -1;
+      const edge = Array.from({ length: 37 }, (_, i) => ({ lat: hemi * need, lon: -180 + i * 10 }));
+      await k.mapPoints('AURORA · ' + where, [{ lat: at.lat, lon: at.lon, color: cc, size: 1.8, label: `${where} · ${chance}`, info: `<b>${k.esc(where)}</b><br>Latitude ${k.esc(k.num(at.lat, 1))}°<br>Aurora visible from about ${k.esc(k.num(need, 0))}° tonight` }], { lines: [edge], zoom: 3, height: '36vh', kind: 'space',
+        html: k.ui.h(`Aurora outlook for ${where}`, `${at.lat >= 0 ? 'Northern' : 'Southern'} lights · latitude ${k.num(at.lat, 1)}°`) + k.ui.big(chance, `Kp ${k.num(peak, 1)} peak`) +
+          gauges([gauge(k, peak, 9, 'Kp peak · 24h', kpCol(peak), k.num(peak, 1)), gauge(k, kp.now, 9, 'Kp now', kpCol(kp.now), k.num(kp.now, 1)), gauge(k, Math.max(0, Math.min(10, lat - need + 6)), 10, 'from the line · ' + chance.toLowerCase(), cc, (lat >= need ? '+' : '−') + k.num(Math.abs(lat - need), 0) + '°')]) +
+          k.ui.kv([['Kp now', k.num(kp.now, 1)], ['Kp next 24h', kp.max != null ? k.num(kp.max, 1) : '—'], ['Visible from about', `${k.num(need, 0)}° latitude`], ['Your latitude', `${k.num(lat, 1)}°`]]),
+        after: k.ui.note('The moving dashed line is roughly how far from the pole the aurora may be seen tonight.') +
+          (kp.pred.length ? k.ui.h('Kp forecast', 'Three-hour blocks, UTC') + k.ui.bars(kp.pred.slice(0, 12).map(r => ({ label: fmtWhen(new Date(r.t + 'Z'), 'UTC'), value: r.kp, show: k.num(r.kp, 2) }))) : '') +
+          k.ui.note('Rule of thumb only: dark, clear skies away from city lights help enormously. Best between 10 pm and 2 am.') + k.ui.chips(['space weather', 'moon phase tonight']) });
       return k.say(chance === 'Good' ? `Good odds for the aurora from ${where}, with Kp reaching ${k.num(peak, 0)}. Look poleward once it's properly dark.` :
         chance === 'Possible' ? `Aurora is possible from ${where} if the skies are clear and dark, with Kp around ${k.num(peak, 0)}.` :
         `I'm afraid the aurora is ${chance.toLowerCase()} from ${where}; it would need Kp of about ${k.num(Math.min(9, (66.5 - lat) / 2.05), 0)}, and we're at ${k.num(peak, 0)}.`);
@@ -535,6 +590,8 @@ export const skills = [
       if (!fl.length) return k.say('The Sun has been perfectly quiet this week, sir. No flares recorded.');
       const top = [...fl].sort((a, b) => b.v - a.v)[0], strong = fl.filter(f => f.v >= 4).length;
       k.panel('SOLAR FLARES · 7 DAYS', k.ui.h(`${fl.length} flares this week`, 'GOES X-ray peak class: A < B < C < M < X (each ten times stronger)') + k.ui.big(top.cls, 'strongest · ' + fmtWhen(top.t)) +
+        gauges([gauge(k, top.v, 6, 'strongest class', top.v >= 5 ? '#ff5050' : top.v >= 4 ? '#ff9e3d' : top.v >= 3 ? '#ffd166' : '#7dffb0', top.cls), p.c_class_1_day != null && gauge(k, +p.c_class_1_day, 100, 'C-flare odds %'), p.m_class_1_day != null && gauge(k, +p.m_class_1_day, 100, 'M-flare odds %'), p.x_class_1_day != null && gauge(k, +p.x_class_1_day, 100, 'X-flare odds %')]) +
+        (fl.length > 1 ? k.ui.p('Flare strength through the week') + k.ui.spark([...fl].sort((a, b) => a.t - b.t).map(f => f.v), ['7 days ago', 'now']) : '') +
         k.ui.kv([['M or X class', strong], ['C-flare odds 24h', p.c_class_1_day != null ? p.c_class_1_day + '%' : null], ['M-flare odds 24h', p.m_class_1_day != null ? p.m_class_1_day + '%' : null], ['X-flare odds 24h', p.x_class_1_day != null ? p.x_class_1_day + '%' : null]]) +
         k.ui.bars([...fl].sort((a, b) => b.v - a.v).slice(0, 14).map(f => ({ label: fmtWhen(f.t), value: f.v, show: f.cls }))) + k.ui.chips(['space weather', 'aurora forecast']), 'space');
       return k.say(`${fl.length} flares in the past week. The strongest was a class ${top.cls}${strong ? `, and ${strong} reached M class or above` : ', nothing alarming'}.`);
@@ -549,7 +606,8 @@ export const skills = [
       k.status('CONTACTING NOAA SWPC');
       const kp = await kpData(k);
       if (!kp.rows.length) return k.say('NOAA has no Kp readings just now, sir.');
-      k.panel('KP INDEX', k.ui.big('Kp ' + k.num(kp.now, 2), kpWord(kp.now)) + k.ui.spark(kp.rows.map(r => r.kp), [fmtDate(new Date(kp.rows[0].t + 'Z')), 'now']) +
+      k.panel('KP INDEX', k.ui.big('Kp ' + k.num(kp.now, 2), kpWord(kp.now)) +
+        gauges([gauge(k, kp.now, 9, 'Kp now · ' + (kp.now >= 5 ? 'storm' : kp.now >= 4 ? 'active' : 'quiet'), kpCol(kp.now), k.num(kp.now, 1)), kp.max != null && gauge(k, kp.max, 9, 'max next 24h', kpCol(kp.max), k.num(kp.max, 1))]) + k.ui.spark(kp.rows.map(r => r.kp), [fmtDate(new Date(kp.rows[0].t + 'Z')), 'now']) +
         (kp.pred.length ? k.ui.h('Forecast', 'Three-hour blocks, UTC') + k.ui.bars(kp.pred.slice(0, 16).map(r => ({ label: fmtWhen(new Date(r.t + 'Z'), 'UTC'), value: r.kp, show: k.num(r.kp, 2) }))) : '') +
         k.ui.note('Kp 0 to 9. Kp 5 or more is a geomagnetic storm.') + k.ui.chips(['aurora forecast', 'space weather']), 'space');
       return k.say(`The Kp index is ${k.num(kp.now, 1)}, meaning ${kpWord(kp.now)}${kp.max != null ? kp.max > kp.now ? `. It may reach ${k.num(kp.max, 1)} in the next day` : `, easing to about ${k.num(kp.max, 1)} at most over the next day` : ''}.`);
@@ -567,6 +625,7 @@ export const skills = [
       if (s.proton_speed == null) return k.say('The solar wind sensors are silent just now, sir.');
       const v = +s.proton_speed, word = v > 700 ? 'very fast' : v > 500 ? 'fast' : v > 350 ? 'moderate' : 'slow';
       k.panel('SOLAR WIND', k.ui.big(k0(v), 'km/s · ' + word) +
+        gauges([gauge(k, v, 1000, 'km/s · ' + word, v > 600 ? '#ff6b6b' : v > 450 ? '#ffd166' : '#7dffb0', k0(v)), b.bt != null && gauge(k, +b.bt, 30, 'Bt nT', '#4dabf7', String(b.bt)), b.bz_gsm != null && gauge(k, Math.max(0, -b.bz_gsm), 20, 'Bz nT (south = aurora)', b.bz_gsm < -5 ? '#ff6b6b' : b.bz_gsm < 0 ? '#ffd166' : '#7dffb0', String(b.bz_gsm))]) +
         k.ui.kv([['Speed', k0(v) + ' km/s'], ['Speed', k0(v * 3600) + ' km/h'], ['Total field Bt', b.bt != null ? b.bt + ' nT' : null], ['Bz', b.bz_gsm != null ? b.bz_gsm + ' nT' : null], ['Sun to Earth', `${k.num(AU / v / 86400, 1)} days at this speed`], ['Measured', s.time_tag ? fmtTime(new Date(s.time_tag)) : null]]) +
         k.ui.bars([{ label: 'Slow wind', value: 300 }, { label: 'Now', value: v }, { label: 'Fast stream', value: 700 }, { label: 'Big CME', value: 1500 }].map(x => ({ ...x, show: x.value + ' km/s' }))) +
         k.ui.note('A southward (negative) Bz couples with Earth\'s field and favours aurora.') + k.ui.chips(['space weather', 'aurora forecast']), 'space');

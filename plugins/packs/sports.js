@@ -46,6 +46,7 @@ async function tsdbTeam(q, k) {
   return (await search(q)).find(ok) || null;
 }
 
+const tLogo = x => (x.team && (x.team.logo || (x.team.logos && x.team.logos[0] && x.team.logos[0].href))) || (x.athlete && x.athlete.flag && x.athlete.flag.href) || '';
 // One ESPN event -> flat row for a team sport.
 function game(e) {
   const c = (e.competitions || [])[0] || {}, cs = c.competitors || [];
@@ -54,7 +55,7 @@ function game(e) {
   const nm = x => (x.team && (x.team.shortDisplayName || x.team.displayName)) || (x.athlete && x.athlete.displayName) || 'TBD';
   return { date: e.date, state: st.state || 'pre', detail: st.shortDetail || st.detail || '', home: nm(home), away: nm(away), hs: sc(home.score), as: sc(away.score),
     hId: home.id || (home.team && home.team.id), aId: away.id || (away.team && away.team.id), hw: home.winner, aw: away.winner,
-    logo: home.team && (home.team.logo || (home.team.logos && home.team.logos[0] && home.team.logos[0].href)), venue: c.venue && c.venue.fullName, name: e.name };
+    logo: tLogo(home), hLogo: tLogo(home), aLogo: tLogo(away), venue: c.venue && c.venue.fullName, name: e.name };
 }
 const line = g => g.state === 'pre' ? `${g.home} v ${g.away}` : `${g.home} ${g.hs} – ${g.as} ${g.away}`;
 const gameRow = g => ({ title: line(g), sub: [g.state === 'pre' ? fmtDate(g.date) : '', g.venue].filter(Boolean).join(' · '), meta: g.state === 'pre' ? 'UPCOMING' : g.detail, img: g.logo });
@@ -133,6 +134,110 @@ async function f1Standings(k, yr, which) {
   return { season: yr || (g.standings.season) || (d.seasons && d.seasons[0] && d.seasons[0].year) || '', rows, pts };
 }
 
+// ---------- visuals (scoped .spx styles, injected into each panel) ----------
+const STYLE = `<style>
+.spx-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin:10px 0}
+.spx-c{border:1px solid color-mix(in srgb,var(--c) 35%,transparent);background:linear-gradient(160deg,color-mix(in srgb,var(--c) 10%,transparent),transparent);padding:10px 12px;animation:pkIn .45s both;position:relative;overflow:hidden}
+.spx-c.live{border-color:#ff4d5e;box-shadow:0 0 16px rgba(255,77,94,.25)}
+.spx-st{display:inline-flex;align-items:center;gap:6px;font:700 10px Orbitron,sans-serif;letter-spacing:.12em;padding:2px 8px;margin-bottom:6px;border:1px solid currentColor}
+.spx-st.live{color:#ff4d5e}.spx-st.live:before{content:'';width:7px;height:7px;border-radius:50%;background:#ff4d5e;animation:spxBlink 1s infinite}
+.spx-st.post{color:#9fb4c8}.spx-st.pre{color:var(--warn,#ffb347)}
+.spx-tm{display:flex;align-items:center;gap:10px;padding:4px 0;color:#fff;font-size:16px}
+.spx-tm img{width:30px;height:30px;object-fit:contain;flex:none;filter:drop-shadow(0 0 4px rgba(255,255,255,.25))}
+.spx-tm span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spx-tm b{font:700 20px Orbitron,sans-serif;min-width:34px;text-align:right}
+.spx-tm.lose{opacity:.55}.spx-tm.win b{color:#7dffb0;text-shadow:0 0 10px #7dffb0}
+.spx-sub{font-size:12px;opacity:.65;margin-top:4px}
+.spx-hero{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;text-align:center;margin:10px 0 14px}
+.spx-hero img{width:min(110px,22cqw);height:min(110px,22cqw);object-fit:contain;filter:drop-shadow(0 0 14px var(--c));animation:pkIn .6s both}
+.spx-hero .n{color:#fff;font-size:16px;margin-top:6px}
+.spx-hero .s{font:700 clamp(30px,10cqw,70px)/1 Orbitron,sans-serif;color:#fff;text-shadow:0 0 24px var(--c);white-space:nowrap}
+.spx-t{width:100%;border-collapse:collapse;margin:10px 0;font-size:14px}
+.spx-t th{font:600 10px Orbitron,sans-serif;letter-spacing:.12em;color:var(--c);text-align:left;padding:5px;border-bottom:1px solid var(--c)}
+.spx-t td{padding:5px;border-bottom:1px solid color-mix(in srgb,var(--c) 15%,transparent);color:#fff;vertical-align:middle}
+.spx-t tr{animation:pkIn .4s both}.spx-t img{width:22px;height:22px;object-fit:contain;vertical-align:middle;margin-right:8px}
+.spx-t td:has(>.bar){width:22%;min-width:70px}.spx-t .bar{height:8px;background:linear-gradient(90deg,var(--c),var(--c2));box-shadow:0 0 8px var(--c);transform-origin:left;animation:pkGrow .9s both;min-width:2px}
+.spx-t tr.top td{background:color-mix(in srgb,#7dffb0 8%,transparent)}.spx-t tr.bot td{background:color-mix(in srgb,#ff6b6b 8%,transparent)}
+.spx-rb{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.spx-rb>*{display:grid;grid-template-columns:24px 26px minmax(90px,30%) 1fr auto;gap:8px;align-items:center;font-size:14px;color:#fff;text-decoration:none;animation:pkIn .4s both}
+.spx-rb img{width:24px;height:24px;object-fit:cover;border-radius:3px}.spx-rb em{font:700 11px Orbitron,sans-serif;color:var(--c);font-style:normal}
+.spx-rb i{display:block;height:12px;transform-origin:left;animation:pkGrow 1s both}.spx-rb b{font:600 13px Orbitron,sans-serif}
+.spx-form{display:flex;gap:8px;justify-content:center;margin:12px 0}
+.spx-form b{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font:700 15px Orbitron,sans-serif;color:#02070d;animation:pkIn .4s both}
+.spx-form .W{background:#7dffb0;box-shadow:0 0 12px #7dffb0}.spx-form .D{background:#ffd166;box-shadow:0 0 12px #ffd166}.spx-form .L{background:#ff6b6b;box-shadow:0 0 12px #ff6b6b}
+.spx-cd{display:flex;gap:10px;justify-content:center;margin:10px 0}
+.spx-cd div{min-width:64px;text-align:center;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);background:color-mix(in srgb,var(--c) 8%,transparent);padding:6px 4px}
+.spx-cd b{display:block;font:700 clamp(22px,6cqw,40px)/1.1 Orbitron,sans-serif;color:#fff;text-shadow:0 0 14px var(--c)}
+.spx-cd span{font:600 9px Orbitron,sans-serif;letter-spacing:.14em;color:var(--c)}
+.spx-pod{display:flex;align-items:flex-end;justify-content:center;gap:10px;margin:14px 0}
+.spx-pod>div{flex:1;max-width:160px;text-align:center;animation:pkIn .6s both}
+.spx-pod img{width:44px;height:30px;object-fit:cover;border:1px solid rgba(255,255,255,.3)}
+.spx-pod .nm{color:#fff;font-size:15px;margin:4px 0}
+.spx-pod .st{font:700 28px Orbitron,sans-serif;color:#02070d;display:grid;place-items:center;transform-origin:bottom;animation:spxRise .9s both}
+.spx-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;margin:10px 0}
+.spx-grid div{border-top:2px solid var(--c);padding:4px 8px;color:#fff;font-size:14px;background:color-mix(in srgb,var(--c) 6%,transparent);animation:pkIn .4s both;display:flex;gap:8px;align-items:center}
+.spx-grid div:nth-child(even){margin-top:22px}.spx-grid em{font:700 12px Orbitron,sans-serif;color:var(--c);font-style:normal}
+.spx-grid img{width:22px;height:15px;object-fit:cover}
+.spx-big{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:12px 0}
+.spx-big div{text-align:center;border:1px solid color-mix(in srgb,var(--c) 35%,transparent);padding:10px 6px;animation:pkIn .45s both}
+.spx-big b{display:block;font:700 clamp(24px,7cqw,44px)/1.1 Orbitron,sans-serif;color:#fff;text-shadow:0 0 16px var(--c)}
+.spx-big span{font:600 10px Orbitron,sans-serif;letter-spacing:.12em;color:var(--c);text-transform:uppercase}.spx-big small{display:block;opacity:.6;font-size:12px}
+@keyframes spxBlink{50%{opacity:.2}}@keyframes spxRise{from{transform:scaleY(0)}}
+</style>`;
+const DEF_LOGO = 'https://a.espncdn.com/i/teamlogos/default-team-logo-500.png';
+const dl = (i, s = .05) => `animation-delay:${(i * s).toFixed(2)}s`;
+const img = (k, src, alt = '') => src ? `<img src="${k.esc(src)}" alt="${k.esc(alt)}" loading="lazy" onerror="this.style.visibility='hidden'">` : '';
+// Status chip: LIVE (pulsing), FINAL, or kick-off time.
+const chip = (k, g) => `<span class="spx-st ${g.state}">${k.esc(g.state === 'in' ? 'LIVE · ' + g.detail : g.state === 'post' ? (g.detail || 'FINAL').toUpperCase() : fmtDate(g.date))}</span>`;
+// A scoreboard card for one game (team sport).
+const card = (k, g, i = 0) => { const row = (n, logo, s, w, l) => `<div class="spx-tm ${w ? 'win' : l ? 'lose' : ''}">${img(k, logo || DEF_LOGO)}<span>${k.esc(n)}</span><b>${g.state === 'pre' ? '' : k.esc(s)}</b></div>`;
+  return `<div class="spx-c ${g.state === 'in' ? 'live' : ''}" style="${dl(i)}">${chip(k, g)}${row(g.away, g.aLogo, g.as, g.aw, g.hw)}${row(g.home, g.hLogo, g.hs, g.hw, g.aw)}${g.venue ? `<div class="spx-sub">${k.esc(g.venue)}</div>` : ''}</div>` };
+const cards = (k, gs) => `<div class="spx-g">${gs.map((g, i) => card(k, g, i)).join('')}</div>`;
+// Big head-to-head: logos either side of the score.
+const hero = (k, g, mid) => `<div class="spx-hero"><div>${img(k, g.hLogo || DEF_LOGO)}<div class="n">${k.esc(g.home)}</div></div><div><div class="s">${k.esc(mid)}</div>${chip(k, g)}</div><div>${img(k, g.aLogo || DEF_LOGO)}<div class="n">${k.esc(g.away)}</div></div></div>`;
+// Table whose cells are raw HTML (escape before passing).
+const tbl = (head, rows, cls = []) => `<table class="spx-t"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr class="${cls[i] || ''}" style="${dl(i, .03)}">${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+const barCell = (v, max, col) => `<div class="bar" style="width:${Math.max(2, (+v || 0) / (max || 1) * 100).toFixed(1)}%${col ? `;background:${col};box-shadow:0 0 8px ${col}` : ''}"></div>`;
+// Ranked bars with an image per row: [{img, label, value, show, color, href}]. base lifts the zero so close values still differ.
+const rankBars = (k, items, base = 0) => { const max = Math.max(...items.map(x => (+x.value || 0) - base), 1);
+  return `<div class="spx-rb">${items.map((x, i) => { const inner = `<em>${i + 1}</em>${x.img ? img(k, x.img) : '<span></span>'}<span>${k.esc(x.label)}</span><i style="width:${Math.max(1, ((+x.value || 0) - base) / max * 100).toFixed(1)}%;background:${x.color || 'linear-gradient(90deg,var(--c),var(--c2))'};box-shadow:0 0 8px ${x.color || 'var(--c)'};${dl(i, .04)}"></i><b>${k.esc(x.show ?? x.value)}</b>`;
+    return x.href ? `<a href="${k.esc(x.href)}" target="_blank" rel="noopener" style="${dl(i, .04)}">${inner}</a>` : `<div style="${dl(i, .04)}">${inner}</div>` }).join('')}</div>` };
+const formPills = (k, res) => `<div class="spx-form">${res.map((r, i) => `<b class="${r}" style="${dl(i, .08)}">${r}</b>`).join('')}</div>`;
+const bigStats = (k, items) => `<div class="spx-big">${items.map(([l, v, sm], i) => `<div style="${dl(i)}"><span>${k.esc(l)}</span><b>${k.esc(v)}</b>${sm ? `<small>${k.esc(sm)}</small>` : ''}</div>`).join('')}</div>`;
+// Live countdown blocks; tick() keeps them running while the panel is open.
+const cdParts = ms => { ms = Math.max(0, ms); return [Math.floor(ms / 864e5), Math.floor(ms / 36e5) % 24, Math.floor(ms / 6e4) % 60, Math.floor(ms / 1e3) % 60] };
+const countdown = (k, when) => `<div class="spx-cd" data-to="${+new Date(when)}">${cdParts(new Date(when) - Date.now()).map((v, i) => `<div><b>${String(v).padStart(2, '0')}</b><span>${['DAYS', 'HOURS', 'MINS', 'SECS'][i]}</span></div>`).join('')}</div>`;
+function tick(wb) {
+  if (typeof window === 'undefined' || !wb || !wb.querySelector) return;
+  const el = wb.querySelector('.spx-cd'); if (!el || !el.dataset) return;
+  const t = +el.dataset.to, bs = el.querySelectorAll('b');
+  const id = setInterval(() => { if (!el.isConnected) return clearInterval(id); cdParts(t - Date.now()).forEach((v, i) => { if (bs[i]) bs[i].textContent = String(v).padStart(2, '0') }) }, 1000);
+}
+const flagOf = x => x && x.flag && x.flag.href;
+const podium = (k, rows) => { const o = [rows[1], rows[0], rows[2]], h = [70, 100, 50], col = ['#c0c8d4', '#ffd166', '#d9925b'], pos = [2, 1, 3];
+  return `<div class="spx-pod">${o.map((x, i) => x ? `<div style="${dl(i, .15)}">${img(k, flagOf(x.athlete))}<div class="nm">${k.esc(x.athlete.displayName)}</div><div class="st" style="height:${h[i]}px;background:${col[i]};box-shadow:0 0 18px ${col[i]};${dl(i, .15)}">${pos[i]}</div></div>` : '').join('')}</div>` };
+
+// F1 circuit coordinates by city (ESPN gives city/country only).
+const CIRCUITS = { melbourne: [-37.8497, 144.968], shanghai: [31.3389, 121.2197], suzuka: [34.8431, 136.5407], sakhir: [26.0325, 50.5106], bahrain: [26.0325, 50.5106], jeddah: [21.6319, 39.1044],
+  florida: [25.9581, -80.2389], miami: [25.9581, -80.2389], montreal: [45.5, -73.5228], 'monte carlo': [43.7347, 7.4206], monaco: [43.7347, 7.4206], barcelona: [41.57, 2.2611], montmelo: [41.57, 2.2611],
+  spielberg: [47.2197, 14.7647], zeltweg: [47.2197, 14.7647], silverstone: [52.0786, -1.0169], stavelot: [50.4372, 5.9714], spa: [50.4372, 5.9714], 'spa-francorchamps': [50.4372, 5.9714],
+  budapest: [47.5789, 19.2486], mogyorod: [47.5789, 19.2486], zandvoort: [52.3888, 4.5409], monza: [45.6156, 9.2811], madrid: [40.4637, -3.6163], baku: [40.3725, 49.8533],
+  'kuala lumpur': [2.7608, 101.7382], sepang: [2.7608, 101.7382], singapore: [1.2914, 103.864], austin: [30.1328, -97.6411], 'mexico city': [19.4042, -99.0907],
+  'sao paulo': [-23.7036, -46.6997], 'são paulo': [-23.7036, -46.6997], nevada: [36.1147, -115.1728], 'las vegas': [36.1147, -115.1728], lusail: [25.49, 51.4542], doha: [25.49, 51.4542],
+  'abu dhabi': [24.4672, 54.6031], 'yas marina': [24.4672, 54.6031], imola: [44.3439, 11.7167], portimao: [37.227, -8.6267], 'portimão': [37.227, -8.6267], istanbul: [40.9517, 29.405],
+  sochi: [43.4057, 39.9578], hockenheim: [49.3278, 8.5656], nurburg: [50.3356, 6.9475], 'nürburg': [50.3356, 6.9475], nurburgring: [50.3356, 6.9475], 'magny-cours': [46.8642, 3.1633],
+  indianapolis: [39.795, -86.2347], yeongam: [34.7333, 126.4167], 'greater noida': [28.3487, 77.5331], 'new delhi': [28.3487, 77.5331], 'le castellet': [43.2506, 5.7917],
+  mugello: [43.9975, 11.3719], scarperia: [43.9975, 11.3719], valencia: [39.4589, -0.3317], adelaide: [-34.9272, 138.617], estoril: [38.7506, -9.3942], jerez: [36.7083, -6.0342],
+  kyalami: [-25.9894, 28.0767], midrand: [-25.9894, 28.0767], detroit: [42.33, -83.04], phoenix: [33.45, -112.07], 'long beach': [33.765, -118.189], 'watkins glen': [42.3369, -76.9272],
+  'buenos aires': [-34.6943, -58.4593], zolder: [50.99, 5.2567], dijon: [47.3625, 4.8992], 'brands hatch': [51.3569, 0.2631], donington: [52.8306, -1.3797], aida: [34.915, 134.221],
+  fuji: [35.3717, 138.9256], oyama: [35.3717, 138.9256], anderstorp: [57.2639, 13.6011], 'rio de janeiro': [-22.975, -43.395], jarama: [40.6171, -3.5858], 'magny cours': [46.8642, 3.1633] };
+async function circuitAt(k, ci) {
+  const a = (ci && ci.address) || {}, keys = [a.city, ci && ci.fullName, a.state, a.country].filter(Boolean).map(x => x.toLowerCase());
+  for (const key of keys) { if (CIRCUITS[key]) return CIRCUITS[key]; const hit = Object.keys(CIRCUITS).find(c => key.includes(c)); if (hit) return CIRCUITS[hit] }
+  if (!a.city) return null;
+  try { const g = await k.geocode(a.city); return [g.lat, g.lon] } catch { return null }
+}
+
 // Chess.com usernames for famous players
 const CHESSCOM = { 'magnus carlsen': 'magnuscarlsen', 'magnus': 'magnuscarlsen', 'carlsen': 'magnuscarlsen', 'hikaru nakamura': 'hikaru', 'hikaru': 'hikaru', 'nakamura': 'hikaru',
   'fabiano caruana': 'fabianocaruana', 'caruana': 'fabianocaruana', 'gukesh': 'gukeshdommaraju', 'gukesh dommaraju': 'gukeshdommaraju', 'alireza firouzja': 'firouzja2003', 'firouzja': 'firouzja2003',
@@ -146,6 +251,9 @@ const WC = [[1930, 'Uruguay', 'Argentina', 'Uruguay'], [1934, 'Italy', 'Czechosl
   [1998, 'France', 'Brazil', 'France'], [2002, 'Brazil', 'Germany', 'South Korea & Japan'], [2006, 'Italy', 'France', 'Germany'], [2010, 'Spain', 'Netherlands', 'South Africa'], [2014, 'Germany', 'Argentina', 'Brazil'],
   [2018, 'France', 'Croatia', 'Russia'], [2022, 'Argentina', 'France', 'Qatar']];
 
+// Map positions for World Cup winners and Olympic hosts.
+const WC_AT = { Uruguay: [-34.9, -56.16], Italy: [41.9, 12.5], 'West Germany': [50.73, 7.1], Germany: [52.52, 13.4], Brazil: [-15.8, -47.9], England: [51.5, -0.13], Argentina: [-34.6, -58.4], France: [48.86, 2.35], Spain: [40.42, -3.7] };
+const OLY_AT = { 'Paris, France': [48.8566, 2.3522], "Milan & Cortina d'Ampezzo, Italy": [45.4642, 9.19], 'Los Angeles, USA': [34.0522, -118.2437], 'French Alps, France': [45.9237, 6.8694], 'Brisbane, Australia': [-27.4698, 153.0251], 'Salt Lake City, USA': [40.7608, -111.891] };
 const OLYMPICS = [['2024-07-26', '2024-08-11', 'Summer Olympics', 'Paris, France'], ['2026-02-06', '2026-02-22', 'Winter Olympics', 'Milan & Cortina d\'Ampezzo, Italy'],
   ['2028-07-14', '2028-07-30', 'Summer Olympics', 'Los Angeles, USA'], ['2030-02-01', '2030-02-17', 'Winter Olympics', 'French Alps, France'],
   ['2032-07-23', '2032-08-08', 'Summer Olympics', 'Brisbane, Australia'], ['2034-02-10', '2034-02-26', 'Winter Olympics', 'Salt Lake City, USA']];
@@ -161,7 +269,7 @@ export const skills = [
       const d = await scoreboard(path, k), ev = (d.events || []).map(game);
       if (!ev.length) return k.say(`There are no ${name} games around today, sir.`);
       const live = ev.filter(g => g.state === 'in'), done = ev.filter(g => g.state === 'post'), next = ev.filter(g => g.state === 'pre');
-      k.panel(name + ' · SCORES', k.ui.h(name, `${ev.length} games · ${live.length} live`) + k.ui.list([...live, ...done, ...next].map(gameRow)) + k.ui.chips([`${m[1]} table`, `${m[1]} headlines`]));
+      k.panel(name + ' · SCORES', STYLE + k.ui.h(name, `${ev.length} games · ${live.length} live`) + cards(k, [...live, ...done, ...next]) + k.ui.chips([`${m[1]} table`, `${m[1]} headlines`]));
       const top = (live[0] || done[0]);
       return k.say(top ? `${live.length ? live.length + ' live. ' : ''}${top.home} ${top.hs}, ${top.away} ${top.as}${live[0] ? ', in progress' : ''}. The rest are on screen.` : `${next.length} ${name} games coming up. First is ${next[0].home} against ${next[0].away}.`);
     },
@@ -175,12 +283,18 @@ export const skills = [
       const { groups, stat } = await standingsGroups(path, k);
       if (!groups.length) return k.say(`ESPN has no ${name} table at the moment, sir.`);
       const soccer = path.startsWith('soccer') || path.startsWith('rugby');
-      let html = k.ui.h(name + ' standings', groups.length > 1 ? groups.map(g => g.name).join(' · ') : '');
+      let html = STYLE + k.ui.h(name + ' standings', groups.length > 1 ? groups.map(g => g.name).join(' · ') : '');
+      const team = e => img(k, (e.team.logos && e.team.logos[0] && e.team.logos[0].href) || DEF_LOGO) + k.esc(e.team.displayName);
       for (const g of groups.slice(0, 4)) {
         if (groups.length > 1) html += `<p class="sub">${k.esc(g.name)}</p>`;
-        html += soccer
-          ? k.ui.table(['#', 'Team', 'P', 'W', 'D', 'L', 'GD', 'Pts'], g.standings.entries.map((e, i) => [stat(e, 'rank') || i + 1, e.team.displayName, stat(e, 'gamesPlayed'), stat(e, 'wins'), stat(e, 'ties'), stat(e, 'losses'), stat(e, 'pointDifferential'), stat(e, 'points')]))
-          : k.ui.table(['#', 'Team', 'W', 'L', 'Pct', 'GB', 'Strk'], g.standings.entries.map((e, i) => [i + 1, e.team.displayName, stat(e, 'wins'), stat(e, 'losses'), stat(e, 'winPercent'), stat(e, 'gamesBehind'), stat(e, 'streak')]));
+        const es = g.standings.entries, n = es.length;
+        if (soccer) {
+          const max = Math.max(...es.map(e => +stat(e, 'points') || 0), 1);
+          html += tbl(['#', 'Team', 'P', 'W', 'D', 'L', 'GD', 'Pts', ''], es.map((e, i) => [k.esc(stat(e, 'rank') || i + 1), team(e), ...['gamesPlayed', 'wins', 'ties', 'losses', 'pointDifferential'].map(x => k.esc(stat(e, x))), `<b>${k.esc(stat(e, 'points'))}</b>`, barCell(stat(e, 'points'), max)]),
+            es.map((e, i) => groups.length === 1 && n > 10 ? (i < 4 ? 'top' : i >= n - 3 ? 'bot' : '') : ''));
+        } else {
+          html += tbl(['#', 'Team', 'W', 'L', 'Pct', 'GB', 'Strk', ''], es.map((e, i) => [i + 1, team(e), stat(e, 'wins'), stat(e, 'losses'), stat(e, 'winPercent'), stat(e, 'gamesBehind'), stat(e, 'streak'), barCell(parseFloat(stat(e, 'winPercent')) || 0, 1, /^W/.test(stat(e, 'streak')) ? '#7dffb0' : /^L/.test(stat(e, 'streak')) ? '#ff6b6b' : '')].map(x => typeof x === 'string' && !x.startsWith('<') ? k.esc(x) : String(x))));
+        }
       }
       k.panel(name + ' · TABLE', html + k.ui.chips([`${key} scores`, `teams in the ${key}`]));
       const lead = groups.map(g => g.standings.entries[0]).filter(Boolean);
@@ -226,9 +340,11 @@ export const skills = [
       if (!g) return k.say(`${t.name} haven't played yet this season, sir.`);
       const won = (g.hId === t.id && g.hw) || (g.aId === t.id && g.aw), lost = (g.hId === t.id && g.aw) || (g.aId === t.id && g.hw);
       const tag = g.state === 'in' ? 'LIVE' : won ? 'WIN' : lost ? 'LOSS' : 'DRAW';
-      k.panel(t.name + ' · ' + tag, k.ui.h(t.name, [team.recordSummary, team.standingSummary].filter(Boolean).join(' · ')) + (t.logo ? k.ui.img(t.logo, t.name).replace('class="hero"', 'class="hero" style="max-height:120px"') : '') +
-        k.ui.big(`${g.hs} – ${g.as}`, tag, won ? 'up' : lost ? 'down' : '') + k.ui.kv([['Home', g.home], ['Away', g.away], ['Status', g.detail], ['Date', fmtDate(g.date, false)], ['Venue', g.venue]]) +
-        k.ui.list(played.slice(-6, -1).reverse().map(gameRow)) + k.ui.chips([`when do ${clean(q)} play next`, `${clean(q)} recent form`]));
+      const res = x => { const w = (x.hId === t.id && x.hw) || (x.aId === t.id && x.aw), l = (x.hId === t.id && x.aw) || (x.aId === t.id && x.hw); return w ? 'W' : l ? 'L' : 'D' };
+      k.panel(t.name + ' · ' + tag, STYLE + k.ui.h(t.name, [team.recordSummary, team.standingSummary].filter(Boolean).join(' · ')) +
+        hero(k, g, `${g.hs} – ${g.as}`) + k.ui.big(tag, [fmtDate(g.date, false), g.venue].filter(Boolean).join(' · '), won ? 'up' : lost ? 'down' : '') +
+        (played.length > 1 ? `<p class="sub">Recent form</p>` + formPills(k, played.filter(x => x.state === 'post').slice(-5).map(res)) : '') +
+        cards(k, played.slice(-6, -1).reverse()) + k.ui.chips([`when do ${clean(q)} play next`, `${clean(q)} recent form`]));
       return k.say(g.state === 'in' ? `${t.name} are playing now: ${g.home} ${g.hs}, ${g.away} ${g.as}.` : `${won ? 'A win' : lost ? 'A defeat' : 'A draw'} for ${t.name}: ${g.home} ${g.hs}, ${g.away} ${g.as}.`);
     },
   },
@@ -243,8 +359,10 @@ export const skills = [
       const next = events.filter(g => g.state === 'pre' && new Date(g.date) > Date.now() - 36e5 * 3);
       if (!next.length) return k.say(`I can't see any upcoming games for ${t.name}, sir.`);
       const g = next[0], opp = g.hId === t.id ? g.away : g.home, venue = g.hId === t.id ? 'at home' : 'away';
-      k.panel(t.name + ' · FIXTURES', k.ui.h(t.name, [team.recordSummary, team.standingSummary].filter(Boolean).join(' · ')) +
-        k.ui.big(fmtDate(g.date), venue) + k.ui.kv([['Opponent', opp], ['Venue', g.venue], ['Kick-off', fmtDate(g.date)]]) + k.ui.list(next.slice(0, 8).map(gameRow)) + k.ui.chips([`${clean(q)} result`, `${clean(q)} recent form`]));
+      const wb = k.panel(t.name + ' · FIXTURES', STYLE + k.ui.h(t.name, [team.recordSummary, team.standingSummary].filter(Boolean).join(' · ')) +
+        hero(k, g, 'v') + countdown(k, g.date) + k.ui.kv([['Opponent', opp], ['Where', venue], ['Venue', g.venue], ['Kick-off', fmtDate(g.date)]]) +
+        `<p class="sub">Coming up</p>` + cards(k, next.slice(1, 9)) + k.ui.chips([`${clean(q)} result`, `${clean(q)} recent form`]));
+      tick(wb);
       return k.say(`${t.name} play ${opp} ${venue} on ${spokenDate(g.date)}.`);
     },
   },
@@ -260,10 +378,10 @@ export const skills = [
       if (!done.length) return k.say(`${t.name} haven't played this season yet, sir.`);
       const res = done.map(g => { const w = (g.hId === t.id && g.hw) || (g.aId === t.id && g.aw), l = (g.hId === t.id && g.aw) || (g.aId === t.id && g.hw); return w ? 'W' : l ? 'L' : 'D' });
       const cnt = c => res.filter(x => x === c).length;
-      k.panel(t.name + ' · FORM', k.ui.h(t.name, team.standingSummary || t.sub || '') + k.ui.big(res.slice(-5).join(' '), 'last five') +
+      k.panel(t.name + ' · FORM', STYLE + `<div style="display:flex;gap:14px;align-items:center">${t.logo ? img(k, t.logo).replace('<img', '<img style="width:64px;height:64px;object-fit:contain"') : ''}<div>${k.ui.h(t.name, team.standingSummary || t.sub || '')}</div></div>` + formPills(k, res) + k.ui.note('Last ' + res.length + ', oldest first') +
         k.ui.kv([['Record', team.recordSummary], ['Position', team.standingSummary], ['Last 10 wins', cnt('W')], ['Last 10 losses', cnt('L')], ['Last 10 draws', cnt('D') || null]]) +
         k.ui.bars([{ label: 'Wins', value: cnt('W') }, { label: 'Draws', value: cnt('D') }, { label: 'Losses', value: cnt('L') }]) +
-        k.ui.list(done.slice().reverse().map(gameRow)) + k.ui.chips([`when do ${clean(q)} play next`]));
+        cards(k, done.slice().reverse()) + k.ui.chips([`when do ${clean(q)} play next`]));
       return k.say(`${t.name} have won ${cnt('W')} of their last ${done.length}${team.standingSummary ? ', and sit ' + team.standingSummary : ''}.`);
     },
   },
@@ -276,10 +394,14 @@ export const skills = [
       const t = await tsdbTeam(q, k);
       if (!t) return k.say(`I have no club file on ${q}, sir.`);
       const bio = (t.strDescriptionEN || '').split(/\n+/).filter(Boolean);
-      k.panel(t.strTeam + ' · PROFILE', k.ui.h(t.strTeam, [t.strLeague, t.strCountry].filter(Boolean).join(' · ')) + (t.strBadge ? `<img src="${k.esc(t.strBadge)}" alt="" style="float:right;width:min(140px,30%);margin:0 0 8px 12px">` : '') +
-        k.ui.kv([['Founded', t.intFormedYear], ['Stadium', t.strStadium], ['Capacity', t.intStadiumCapacity ? k.num(t.intStadiumCapacity) : null], ['Location', t.strLocation], ['Sport', t.strSport], ['Nickname', (t.strTeamAlternate || '').split(',')[0]]]) +
-        bio.slice(0, 3).map(p => k.ui.p(p)).join('') + (t.strFanart1 ? k.ui.img(t.strFanart1, t.strTeam) : '') +
-        k.ui.links([['Website', t.strWebsite ? 'https://' + t.strWebsite.replace(/^https?:\/\//, '') : ''], ['Wikipedia', 'https://en.wikipedia.org/wiki/' + encodeURIComponent(t.strTeam)]].filter(x => x[1])) + k.ui.chips([`${q} result`, `${q} fixtures`]));
+      const parts = (t.strLocation || '').split(',').map(x => x.trim()).filter(x => x && x !== t.strCountry);
+      let at = null; for (const c of [parts[1], parts[0]].filter(Boolean)) { try { at = await k.geocode(c); break } catch {} }
+      const top = STYLE + k.ui.h(t.strTeam, [t.strLeague, t.strCountry].filter(Boolean).join(' · ')) + (t.strBadge ? `<img src="${k.esc(t.strBadge)}" alt="" style="float:right;width:min(140px,30%);margin:0 0 8px 12px;filter:drop-shadow(0 0 12px var(--c))">` : '') +
+        k.ui.kv([['Founded', t.intFormedYear], ['Stadium', t.strStadium], ['Capacity', t.intStadiumCapacity ? k.num(t.intStadiumCapacity) : null], ['Location', t.strLocation], ['Sport', t.strSport], ['Nickname', (t.strTeamAlternate || '').split(',')[0]]]);
+      const rest = bio.slice(0, 3).map(p => k.ui.p(p)).join('') + (t.strFanart1 ? k.ui.img(t.strFanart1, t.strTeam) : '') +
+        k.ui.links([['Website', t.strWebsite ? 'https://' + t.strWebsite.replace(/^https?:\/\//, '') : ''], ['Wikipedia', 'https://en.wikipedia.org/wiki/' + encodeURIComponent(t.strTeam)]].filter(x => x[1])) + k.ui.chips([`${q} result`, `${q} fixtures`]);
+      if (at) await k.mapPoints(t.strTeam + ' · PROFILE', [{ lat: at.lat, lon: at.lon, label: t.strStadium || t.strTeam, info: `<b>${k.esc(t.strStadium || t.strTeam)}</b><br>${k.esc(t.strLocation || '')}`, size: 1.6 }], { html: top, after: rest, zoom: 12, height: '38vh' });
+      else k.panel(t.strTeam + ' · PROFILE', top + rest);
       return k.say(`${t.strTeam}${t.intFormedYear ? ', founded in ' + t.intFormedYear : ''}${t.strStadium ? ', play at ' + t.strStadium : ''}.`);
     },
   },
@@ -330,12 +452,14 @@ export const skills = [
       const d = await k.get(ESPN + 'tennis/' + tour + '/scoreboard', { ttl: 120 });
       const ev = d.events || []; if (!ev.length) return k.say(`No ${tour.toUpperCase()} tournaments are on right now, sir.`);
       const e = ev[0], comps = (e.groupings || []).flatMap(g => g.competitions || []).concat(e.competitions || []);
-      const rows = comps.filter(c => (c.competitors || []).some(x => x.athlete && x.athlete.displayName !== 'TBD')).slice(-20).reverse().map(c => {
-        const [a, b] = c.competitors, nm = x => (x.athlete && x.athlete.displayName) || 'TBD', sets = x => (x.linescores || []).map(l => l.value).join(' ');
-        const st = (c.status && c.status.type) || {};
-        return { title: `${a.winner ? '✓ ' : ''}${nm(a)}  v  ${b.winner ? '✓ ' : ''}${nm(b)}`, sub: [sets(a) && `${sets(a)}  |  ${sets(b)}`, c.round && c.round.displayName].filter(Boolean).join(' · '), meta: st.shortDetail || '' };
+      const rows = comps.filter(c => (c.competitors || []).some(x => x.athlete && x.athlete.displayName !== 'TBD')).slice(-20).reverse().map((c, i) => {
+        const [a, b] = c.competitors, nm = x => (x.athlete && x.athlete.displayName) || 'TBD';
+        const st = (c.status && c.status.type) || {}, g = { state: st.state || 'pre', detail: st.shortDetail || '', date: c.date };
+        const sets = x => (x.linescores || []).map(l => `<b style="min-width:18px;${l.winner ? 'color:#7dffb0' : 'opacity:.7'}">${k.esc(l.value)}${l.tiebreak ? `<sup>${k.esc(l.tiebreak)}</sup>` : ''}</b>`).join('');
+        const row = (x, o) => `<div class="spx-tm ${x.winner ? 'win' : o.winner ? 'lose' : ''}">${img(k, flagOf(x.athlete)).replace('<img', '<img style="width:26px;height:18px;object-fit:cover"')}<span>${x.winner ? '✓ ' : ''}${k.esc(nm(x))}</span>${sets(x)}</div>`;
+        return `<div class="spx-c ${g.state === 'in' ? 'live' : ''}" style="${dl(i)}">${chip(k, g)}${row(a, b)}${row(b, a)}${c.round && c.round.displayName ? `<div class="spx-sub">${k.esc(c.round.displayName)}</div>` : ''}</div>`;
       });
-      k.panel(tour.toUpperCase() + ' · ' + e.name, k.ui.h(e.name, [fmtDate(e.date, false), (e.status && e.status.type && e.status.type.description)].filter(Boolean).join(' · ')) + (rows.length ? k.ui.list(rows) : k.ui.note('The draw is not out yet.')) + k.ui.chips([tour === 'atp' ? 'wta scores' : 'atp scores']));
+      k.panel(tour.toUpperCase() + ' · ' + e.name, STYLE + k.ui.h(e.name, [fmtDate(e.date, false), (e.status && e.status.type && e.status.type.description)].filter(Boolean).join(' · ')) + (rows.length ? `<div class="spx-g">${rows.join('')}</div>` : k.ui.note('The draw is not out yet.')) + k.ui.chips([tour === 'atp' ? 'wta scores' : 'atp scores']));
       return k.say(`On the ${tour.toUpperCase()} tour: ${e.name}. ${rows.length ? 'The latest matches are on screen.' : 'The draw is not out yet.'}`);
     },
   },
@@ -348,10 +472,18 @@ export const skills = [
       const d = await k.get(ESPN + 'mma/ufc/scoreboard', { ttl: 600 });
       const e = (d.events || [])[0]; if (!e) return k.say('I have no UFC event on the books, sir.');
       const cs = (e.competitions || []).slice().reverse();
-      const rows = cs.map(c => { const [a, b] = c.competitors || []; const nm = x => (x && x.athlete && x.athlete.displayName) || 'TBD';
+      const nm = x => (x && x.athlete && x.athlete.displayName) || 'TBD', rec = x => (x && x.records && x.records[0] && x.records[0].summary) || '';
+      const rows = cs.map(c => { const [a, b] = c.competitors || [];
         return { title: `${a && a.winner ? '✓ ' : ''}${nm(a)}  v  ${b && b.winner ? '✓ ' : ''}${nm(b)}`, sub: (c.type && c.type.abbreviation) || '', meta: (c.status && c.status.type && c.status.type.shortDetail) || '' } });
-      const main = rows[0];
-      k.panel('UFC · ' + e.name, k.ui.h(e.name, fmtDate(e.date) + ((e.competitions[0] && e.competitions[0].venue) ? ' · ' + e.competitions[0].venue.fullName : '')) + k.ui.big(main ? main.title.replace(/✓ /g, '') : e.name, 'main event') + k.ui.list(rows));
+      const main = rows[0], mc = cs[0] || {}, [ma, mb] = mc.competitors || [];
+      const fighter = x => `<div>${img(k, flagOf(x && x.athlete)).replace('<img', '<img style="width:min(110px,22cqw);height:auto;aspect-ratio:3/2;object-fit:cover"')}<div class="n">${k.esc(nm(x))}</div><div class="spx-sub">${k.esc(rec(x))}</div></div>`;
+      const fights = cs.map((c, i) => { const [a, b] = c.competitors || [], st = (c.status && c.status.type) || {}, g = { state: st.state || 'pre', detail: st.shortDetail || '', date: c.date || e.date };
+        const row = (x, o) => `<div class="spx-tm ${x && x.winner ? 'win' : o && o.winner ? 'lose' : ''}">${img(k, flagOf(x && x.athlete)).replace('<img', '<img style="width:26px;height:18px;object-fit:cover"')}<span>${x && x.winner ? '✓ ' : ''}${k.esc(nm(x))}</span><small style="opacity:.6">${k.esc(rec(x))}</small></div>`;
+        return `<div class="spx-c ${g.state === 'in' ? 'live' : ''}" style="${dl(i)}">${chip(k, g)}${row(a, b)}${row(b, a)}<div class="spx-sub">${k.esc((c.type && c.type.abbreviation) || '')}</div></div>` });
+      const wb = k.panel('UFC · ' + e.name, STYLE + k.ui.h(e.name, fmtDate(e.date) + ((e.competitions[0] && e.competitions[0].venue) ? ' · ' + e.competitions[0].venue.fullName : '')) +
+        (ma && mb ? `<div class="spx-hero">${fighter(ma)}<div><div class="s">VS</div><span class="spx-st pre">MAIN EVENT</span></div>${fighter(mb)}</div>` : k.ui.big(main ? main.title.replace(/✓ /g, '') : e.name, 'main event')) +
+        (new Date(e.date) > Date.now() ? countdown(k, e.date) : '') + `<div class="spx-g">${fights.join('')}</div>`);
+      tick(wb);
       return k.say(`${e.name}, on ${spokenDate(e.date)}. ${rows.length} fights on the card.`);
     },
   },
@@ -365,8 +497,11 @@ export const skills = [
       const e = (d.events || [])[0]; if (!e) return k.say('No golf tournament is on just now, sir.');
       const c = e.competitions[0], ps = (c.competitors || []).slice().sort((a, b) => (a.order || 999) - (b.order || 999));
       if (!ps.length) return k.say(`${e.name} hasn't teed off yet, sir.`);
-      k.panel('GOLF · ' + e.name, k.ui.h(e.name, [fmtDate(e.date, false), e.status && e.status.type && e.status.type.detail].filter(Boolean).join(' · ')) +
-        k.ui.table(['Pos', 'Player', 'To par'], ps.slice(0, 25).map((p, i) => [p.order || i + 1, (p.athlete && p.athlete.displayName) || '', sc(p.score)])));
+      const par = p => { const v = String(sc(p.score)); return v === 'E' ? 0 : parseInt(v) || 0 }, best = Math.min(...ps.slice(0, 25).map(par)), worst = Math.max(...ps.slice(0, 25).map(par));
+      const lead = ps[0], la = lead.athlete || {};
+      k.panel('GOLF · ' + e.name, STYLE + k.ui.h(e.name, [fmtDate(e.date, false), e.status && e.status.type && e.status.type.detail].filter(Boolean).join(' · ')) +
+        `<div style="display:flex;gap:14px;align-items:center;justify-content:center">${img(k, flagOf(la)).replace('<img', '<img style="width:64px;height:42px;object-fit:cover"')}${k.ui.big(String(sc(lead.score)), la.displayName || '')}</div>` +
+        tbl(['Pos', 'Player', 'To par', ''], ps.slice(0, 25).map((p, i) => [k.esc(p.order || i + 1), img(k, flagOf(p.athlete)) + k.esc((p.athlete && p.athlete.displayName) || ''), `<b style="color:${par(p) < 0 ? '#7dffb0' : par(p) > 0 ? '#ff6b6b' : '#fff'}">${k.esc(sc(p.score))}</b>`, barCell(worst - par(p) + 1, worst - best + 1)]), ps.slice(0, 25).map((p, i) => i === 0 ? 'top' : '')));
       return k.say(`${ps[0].athlete.displayName} ${e.status && e.status.type && e.status.type.completed ? 'won' : 'leads'} ${e.name} at ${sc(ps[0].score)}.`);
     },
   },
@@ -383,8 +518,12 @@ export const skills = [
       if (!e) return k.say("The Formula 1 season is over and next year's calendar isn't out yet, sir.");
       const race = (e.competitions || []).find(c => c.type && c.type.abbreviation === 'Race') || {}, when = new Date(race.date || e.date);
       const days = Math.max(0, Math.ceil((when - Date.now()) / 864e5)), ci = e.circuit || {}, where = ci.address ? [ci.address.city, ci.address.country].filter(Boolean).join(', ') : '';
-      k.panel('F1 · ' + e.name, k.ui.h(e.name, [ci.fullName, where].filter(Boolean).join(' · ')) + k.ui.big(days, days === 1 ? 'day to go' : 'days to go') +
-        k.ui.table(['Session', 'Your time'], (e.competitions || []).map(c => [F1S[c.type && c.type.abbreviation] || (c.type && c.type.abbreviation) || '', fmtDate(c.date)])) + k.ui.chips(['f1 driver standings', 'f1 calendar', 'last f1 race']));
+      const top = STYLE + k.ui.h(e.name, [ci.fullName, where].filter(Boolean).join(' · ')) + countdown(k, when);
+      const rest = k.ui.table(['Session', 'Your time'], (e.competitions || []).map(c => [F1S[c.type && c.type.abbreviation] || (c.type && c.type.abbreviation) || '', fmtDate(c.date)])) + k.ui.chips(['f1 driver standings', 'f1 calendar', 'last f1 race']);
+      const at = await circuitAt(k, ci);
+      const wb = at ? await k.mapPoints('F1 · ' + e.name, [{ lat: at[0], lon: at[1], label: `${ci.fullName || e.name} · ${days}d`, info: `<b>${k.esc(e.name)}</b><br>${k.esc(ci.fullName || '')}<br>${k.esc(fmtDate(race.date || e.date))}`, color: '#ff2a3d', size: 2 }], { html: top, after: rest, sat: true, zoom: 14, height: '40vh' })
+        : k.panel('F1 · ' + e.name, top + k.ui.big(days, days === 1 ? 'day to go' : 'days to go') + rest);
+      tick(wb);
       return k.say(`The ${e.name} is on ${spokenDate(when)}${ci.fullName ? ', at ' + ci.fullName : ''}. ${days} days to go.`);
     },
   },
@@ -396,9 +535,9 @@ export const skills = [
       k.status('CHECKING THE CHEQUERED FLAG');
       const r = await f1Latest(k, 'Race'); if (!r) return k.say('No race has been run yet this season, sir.');
       const { e, c } = r, res = (c.competitors || []).slice().sort((a, b) => a.order - b.order), nm = x => x.athlete.displayName;
-      k.panel('F1 · ' + e.name, k.ui.h(e.name, [e.circuit && e.circuit.fullName, fmtDate(c.date, false)].filter(Boolean).join(' · ')) +
-        k.ui.kv(res.slice(0, 3).map((x, i) => [['Winner', 'Second', 'Third'][i], nm(x)])) +
-        k.ui.table(['Pos', 'Driver', 'Country'], res.map(x => [x.order, nm(x), (x.athlete.flag && x.athlete.flag.alt) || ''])) + k.ui.chips(['f1 driver standings', 'f1 qualifying results', 'when is the next f1 race']));
+      k.panel('F1 · ' + e.name, STYLE + k.ui.h(e.name, [e.circuit && e.circuit.fullName, fmtDate(c.date, false)].filter(Boolean).join(' · ')) +
+        podium(k, res) +
+        tbl(['Pos', 'Driver', 'Country'], res.map(x => [k.esc(x.order), img(k, flagOf(x.athlete)) + k.esc(nm(x)), k.esc((x.athlete.flag && x.athlete.flag.alt) || '')]), res.map((x, i) => i < 3 ? 'top' : '')) + k.ui.chips(['f1 driver standings', 'f1 qualifying results', 'when is the next f1 race']));
       return k.say(`${nm(res[0])} won the ${e.name}${res[2] ? `, ahead of ${nm(res[1])} and ${nm(res[2])}` : ''}.`);
     },
   },
@@ -410,8 +549,8 @@ export const skills = [
       k.status('CHECKING QUALIFYING');
       const r = await f1Latest(k, 'Qual'); if (!r) return k.say('No qualifying session has been run yet this season, sir.');
       const { e, c } = r, q = (c.competitors || []).slice().sort((a, b) => a.order - b.order), nm = x => x.athlete.displayName;
-      k.panel('F1 · QUALIFYING · ' + e.name, k.ui.h(`${e.name} qualifying`, fmtDate(c.date, false)) + k.ui.big(nm(q[0]), 'pole position') +
-        k.ui.table(['Pos', 'Driver', 'Country'], q.map(x => [x.order, nm(x), (x.athlete.flag && x.athlete.flag.alt) || ''])));
+      k.panel('F1 · QUALIFYING · ' + e.name, STYLE + k.ui.h(`${e.name} qualifying`, fmtDate(c.date, false)) + k.ui.big(nm(q[0]), 'pole position') +
+        `<p class="sub">Starting grid</p><div class="spx-grid">${q.map((x, i) => `<div style="${dl(i, .04)}${i === 0 ? ';border-color:#ff2a3d;box-shadow:0 0 12px rgba(255,42,61,.4)' : ''}"><em>P${k.esc(x.order)}</em>${img(k, flagOf(x.athlete))}<span>${k.esc(nm(x))}</span></div>`).join('')}</div>`);
       return k.say(`${nm(q[0])} took pole for the ${e.name}${q[1] ? ', with ' + nm(q[1]) + ' alongside' : ''}.`);
     },
   },
@@ -423,8 +562,8 @@ export const skills = [
       const yr = m[1] || m[2]; k.status('TALLYING POINTS');
       const s = await f1Standings(k, yr, 0); if (!s) return k.say(`I have no driver standings for ${yr || 'this season'}, sir.`);
       const { season, rows, pts } = s, nm = x => x.athlete.displayName;
-      k.panel(`F1 · DRIVERS ${season}`, k.ui.h(`${season} drivers' championship`, rows.length + ' drivers') + k.ui.bars(rows.slice(0, 10).map(x => ({ label: nm(x), value: +pts(x) || 0, show: pts(x) }))) +
-        k.ui.table(['Pos', 'Driver', 'Country', 'Pts'], rows.map(x => [f1Stat(x, 'rank'), nm(x), (x.athlete.flag && x.athlete.flag.alt) || '', pts(x)])) + k.ui.chips(['f1 constructor standings', 'when is the next f1 race']));
+      k.panel(`F1 · DRIVERS ${season}`, STYLE + k.ui.h(`${season} drivers' championship`, rows.length + ' drivers') + podium(k, rows) +
+        rankBars(k, rows.map(x => ({ img: flagOf(x.athlete), label: nm(x), value: +pts(x) || 0, show: pts(x) + ' pts' }))) + k.ui.chips(['f1 constructor standings', 'when is the next f1 race']));
       return k.say(`${nm(rows[0])} ${yr ? 'topped the ' + season + ' table' : 'leads'} on ${pts(rows[0])} points${rows[1] ? ', ' + (pts(rows[0]) - pts(rows[1])) + ' clear of ' + nm(rows[1]) : ''}.`);
     },
   },
@@ -436,8 +575,10 @@ export const skills = [
       const yr = m[1] || m[2]; k.status('TALLYING POINTS');
       const s = await f1Standings(k, yr, 1); if (!s) return k.say(`I have no constructor standings for ${yr || 'this season'}, sir.`);
       const { season, rows, pts } = s;
-      k.panel(`F1 · CONSTRUCTORS ${season}`, k.ui.h(`${season} constructors' championship`, rows.length + ' teams') + k.ui.bars(rows.map(x => ({ label: x.team.displayName, value: +pts(x) || 0, show: pts(x) }))) +
-        k.ui.table(['Pos', 'Team', 'Pts'], rows.map(x => [f1Stat(x, 'rank'), x.team.displayName, pts(x)])));
+      const col = x => /^[0-9a-f]{6}$/i.test((x.team && x.team.color) || '') ? '#' + x.team.color : null;
+      k.panel(`F1 · CONSTRUCTORS ${season}`, STYLE + k.ui.h(`${season} constructors' championship`, rows.length + ' teams') +
+        bigStats(k, rows.slice(0, 3).map((x, i) => ['P' + (i + 1), x.team.displayName, pts(x) + ' pts'])) +
+        rankBars(k, rows.map(x => ({ label: x.team.displayName, value: +pts(x) || 0, show: pts(x) + ' pts', color: col(x) }))));
       return k.say(`${rows[0].team.displayName} ${yr ? 'won the ' + season + ' constructors\' title' : 'lead the constructors'} on ${pts(rows[0])} points.`);
     },
   },
@@ -451,8 +592,14 @@ export const skills = [
       if (!(m[1] || m[2]) && !d.events.some(e => new Date(e.endDate || e.date) > now)) { const n = await f1Season(k, yr + 1).catch(() => null); if (n && n.events.length) { d = n; yr++ } }
       const ev = d.events; if (!ev.length) return k.say(`The ${yr} calendar isn't published yet, sir.`);
       const next = ev.find(e => new Date(e.endDate || e.date) > now);
-      k.panel(`F1 · ${yr} CALENDAR`, k.ui.h(`${yr} Formula 1 calendar`, `${ev.length} races`) +
-        k.ui.list(ev.map((e, i) => ({ title: `${i + 1}. ${e.name}`, sub: e.circuit ? [e.circuit.fullName, e.circuit.address && e.circuit.address.country].filter(Boolean).join(' · ') : '', meta: (e === next ? 'NEXT · ' : '') + fmtDate(e.endDate || e.date, false).replace(/^\w+, /, '') }))));
+      const list = k.ui.list(ev.map((e, i) => ({ title: `${i + 1}. ${e.name}`, sub: e.circuit ? [e.circuit.fullName, e.circuit.address && e.circuit.address.country].filter(Boolean).join(' · ') : '', meta: (e === next ? 'NEXT · ' : '') + fmtDate(e.endDate || e.date, false).replace(/^\w+, /, '') })));
+      const at = await Promise.all(ev.map(e => circuitAt(k, e.circuit)));
+      const pts = ev.map((e, i) => at[i] && { lat: at[i][0], lon: at[i][1], label: `R${i + 1} ${((e.circuit && e.circuit.address && e.circuit.address.city) || e.name.replace(/ Grand Prix.*/, '').split(' ').pop())}`,
+        info: `<b>R${i + 1} · ${k.esc(e.name)}</b><br>${k.esc((e.circuit && e.circuit.fullName) || '')}<br>${k.esc(fmtDate(e.endDate || e.date, false))}`,
+        color: e === next ? '#ff2a3d' : new Date(e.endDate || e.date) < now ? '#7f8c99' : null, size: e === next ? 2.2 : 1 }).filter(Boolean);
+      const head = STYLE + k.ui.h(`${yr} Formula 1 calendar`, `${ev.length} races${next ? ' · next: ' + next.name : ''}`) + (next ? countdown(k, next.date) : '');
+      if (pts.length >= 2) tick(await k.mapPoints(`F1 · ${yr} CALENDAR`, pts, { html: head, after: list, lines: [pts], labels: 30, height: '48vh' }));
+      else tick(k.panel(`F1 · ${yr} CALENDAR`, head + list));
       return k.say(`The ${yr} season has ${ev.length} races${next ? '. Next up is the ' + next.name : ', from the ' + ev[0].name + ' to the ' + ev[ev.length - 1].name}.`);
     },
   },
@@ -466,9 +613,10 @@ export const skills = [
       const [s, c] = await Promise.all([f1Standings(k, yr, 0), f1Standings(k, yr, 1).catch(() => null)]);
       if (!s) return k.say(`I have no championship result for ${yr}, sir.`);
       const w = s.rows[0], nm = x => x.athlete.displayName, ru = s.rows[1];
-      k.panel(`F1 · ${yr} CHAMPION`, k.ui.h(`${yr} world champion`, 'Formula 1 drivers\' championship') + k.ui.big(nm(w), (w.athlete.flag && w.athlete.flag.alt) || '') +
+      k.panel(`F1 · ${yr} CHAMPION`, STYLE + k.ui.h(`${yr} world champion`, 'Formula 1 drivers\' championship') +
+        `<div style="display:flex;gap:14px;align-items:center;justify-content:center">${img(k, flagOf(w.athlete)).replace('<img', '<img style="width:72px;height:48px;object-fit:cover;box-shadow:0 0 14px var(--c)"')}${k.ui.big(nm(w), (w.athlete.flag && w.athlete.flag.alt) || '')}</div>` +
         k.ui.kv([['Points', s.pts(w)], ['Runner-up', ru ? `${nm(ru)} (${s.pts(ru)})` : null], ['Constructors\' champion', c && c.rows[0] ? c.rows[0].team.displayName : null]]) +
-        k.ui.table(['Pos', 'Driver', 'Pts'], s.rows.slice(0, 10).map(x => [f1Stat(x, 'rank'), nm(x), s.pts(x)])) + k.ui.chips([`${nm(w).toLowerCase()} f1 career`]));
+        podium(k, s.rows) + rankBars(k, s.rows.slice(0, 10).map(x => ({ img: flagOf(x.athlete), label: nm(x), value: +s.pts(x) || 0, show: s.pts(x) + ' pts' }))) + k.ui.chips([`${nm(w).toLowerCase()} f1 career`]));
       return k.say(`${nm(w)} won the ${yr} title with ${s.pts(w)} points${ru ? ', beating ' + nm(ru) : ''}.`);
     },
   },
@@ -487,7 +635,7 @@ export const skills = [
       const pos = row && f1Stat(row, 'rank'), pts = row && st.pts(row);
       k.panel('F1 · ' + (a.displayName || p.displayName), k.ui.h(a.displayName || p.displayName, [(a.flag && a.flag.alt), a.status && a.status.name].filter(Boolean).join(' · ')) +
         (a.headshot && a.headshot.href ? k.ui.img(a.headshot.href, a.displayName).replace('class="hero"', 'class="hero" style="max-height:220px"') : '') +
-        (row ? k.ui.big('P' + pos, `${st.season} championship · ${pts} pts`) : '') +
+        (row ? `<div style="display:flex;gap:16px;align-items:center;justify-content:center">${k.ui.gauge(pts, st.pts(st.rows[0]) || pts || 1, `P${pos} · pts`, '#ff2a3d')}${k.ui.big('P' + pos, `${st.season} championship · ${pts} pts`)}</div>` : '') +
         k.ui.kv([['F1 debut', a.debutYear], ['Born', a.displayDOB], ['Age', a.age], ['Nationality', a.flag && a.flag.alt], ['Height', a.displayHeight]]) +
         k.ui.links([['ESPN profile', (a.links || []).map(l => l.href).find(h => /^https:\/\/www\.espn/.test(h || '')) || 'https://www.espn.com/f1/'], ['Wikipedia', 'https://en.wikipedia.org/wiki/' + encodeURIComponent((a.displayName || p.displayName).replace(/ /g, '_'))]]) + k.ui.chips(['f1 driver standings', 'when is the next f1 race']));
       const bits = [a.debutYear && 'debuted in Formula 1 in ' + a.debutYear, row && `is P${pos} in the ${st.season} standings on ${pts} points`].filter(Boolean);
@@ -507,8 +655,10 @@ export const skills = [
       const modes = [['Bullet', 'chess_bullet'], ['Blitz', 'chess_blitz'], ['Rapid', 'chess_rapid'], ['Daily', 'chess_daily']].filter(([, key]) => r(key));
       if (!modes.length) return k.say(`${p.username} has no rated games on chess.com, sir.`);
       const name = p.name || p.username;
-      k.panel('CHESS.COM · ' + p.username, k.ui.h((p.title ? p.title + ' ' : '') + name, '@' + p.username + (p.league ? ' · ' + p.league + ' league' : '')) + (p.avatar ? `<img src="${k.esc(p.avatar)}" alt="" style="float:right;width:96px;margin-left:12px">` : '') +
-        k.ui.kv(modes.map(([n, key]) => [n, r(key) + (best(key) ? ` (best ${best(key)})` : '')])) + k.ui.bars(modes.map(([n, key]) => ({ label: n, value: r(key) }))) +
+      k.panel('CHESS.COM · ' + p.username, STYLE + (p.avatar ? `<img src="${k.esc(p.avatar)}" alt="" style="float:right;width:96px;margin-left:12px;border:1px solid var(--c);box-shadow:0 0 14px var(--c)">` : '') + k.ui.h((p.title ? p.title + ' ' : '') + name, '@' + p.username + (p.league ? ' · ' + p.league + ' league' : '')) +
+        bigStats(k, modes.map(([n, key]) => [n, r(key), best(key) ? `best ${best(key)}` : ''])) +
+        `<div style="display:flex;flex-wrap:wrap;justify-content:center">${modes.map(([n, key]) => `<div style="width:min(150px,24%)">${k.ui.gauge(r(key), Math.max(3000, best(key) || 0), n.toLowerCase(), 'var(--c)')}</div>`).join('')}</div>` +
+        k.ui.bars(modes.flatMap(([n, key]) => [{ label: n + ' now', value: r(key) }, ...(best(key) ? [{ label: n + ' best', value: best(key) }] : [])])) +
         k.ui.kv([['Followers', p.followers != null ? k.num(p.followers) : null], ['Puzzles best', s.tactics && s.tactics.highest && s.tactics.highest.rating], ['FIDE', s.fide || null]]) + k.ui.links([['Profile', p.url]]));
       const top = modes.find(x => x[0] === 'Blitz') || modes[0];
       return k.say(`${name} is rated ${r(top[1])} in ${top[0].toLowerCase()} on chess.com.`);
@@ -523,8 +673,14 @@ export const skills = [
       let p; try { p = await k.get('https://lichess.org/api/user/' + u, { ttl: 600 }) } catch { return k.say(`There's no lichess player called ${u}, sir.`) }
       if (!p || p.disabled) return k.say(`That lichess account is closed, sir.`);
       const perfs = Object.entries(p.perfs || {}).filter(([, v]) => v && v.games > 0 && v.rating).sort((a, b) => b[1].games - a[1].games);
-      k.panel('LICHESS · ' + p.username, k.ui.h((p.title ? p.title + ' ' : '') + p.username, [p.profile && (p.profile.realName || [p.profile.firstName, p.profile.lastName].filter(Boolean).join(' ')), p.profile && p.profile.location].filter(Boolean).join(' · ') || 'lichess.org') +
-        k.ui.kv(perfs.slice(0, 8).map(([n, v]) => [n, v.rating + (v.prov ? '?' : '')])) + k.ui.bars(perfs.slice(0, 8).map(([n, v]) => ({ label: n, value: v.rating }))) +
+      let hist = ''; // rating history of the most-played time control
+      try { const h = await k.get('https://lichess.org/api/user/' + u + '/rating-history', { ttl: 3600 });
+        const top = perfs[0] && (h || []).find(x => x.name.toLowerCase() === perfs[0][0].toLowerCase()), pts = top ? top.points.slice(-200) : [];
+        if (pts.length > 1) { const d = x => new Date(x[0], x[1], x[2]).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }); hist = `<p class="sub">${k.esc(top.name)} rating history · peak ${Math.max(...pts.map(x => x[3]))}</p>` + k.ui.spark(pts.map(x => x[3]), [d(pts[0]), d(pts[pts.length - 1])]) }
+      } catch {}
+      k.panel('LICHESS · ' + p.username, STYLE + k.ui.h((p.title ? p.title + ' ' : '') + p.username, [p.profile && (p.profile.realName || [p.profile.firstName, p.profile.lastName].filter(Boolean).join(' ')), p.profile && p.profile.location].filter(Boolean).join(' · ') || 'lichess.org') +
+        bigStats(k, perfs.slice(0, 4).map(([n, v]) => [n, v.rating + (v.prov ? '?' : ''), k.num(v.games) + ' games' + (v.prog ? ` · ${v.prog > 0 ? '+' : ''}${v.prog}` : '')])) + hist +
+        k.ui.bars(perfs.slice(0, 8).map(([n, v]) => ({ label: n, value: v.rating }))) +
         k.ui.kv([['Games', p.count && k.num(p.count.all)], ['Wins', p.count && k.num(p.count.win)], ['Losses', p.count && k.num(p.count.loss)], ['Member since', p.createdAt ? new Date(p.createdAt).getFullYear() : null]]) + k.ui.links([['Profile', p.url]]));
       if (!perfs.length) return k.say(`${p.username} hasn't played any rated games, sir.`);
       return k.say(`${p.username} is rated ${perfs[0][1].rating} in ${perfs[0][0]} on lichess.`);
@@ -554,7 +710,7 @@ export const skills = [
       const pz = d.puzzle; if (!pz) return k.say('No lichess puzzle today, sir.');
       const toMove = pz.initialPly % 2 === 0 ? 'Black' : 'White';
       const players = ((d.game && d.game.players) || []).map(p => p.name + (p.rating ? ` (${p.rating})` : '')).join(' v ');
-      k.panel('LICHESS · DAILY PUZZLE', k.ui.h('Lichess puzzle of the day', players) + k.ui.big(pz.rating, 'puzzle rating') +
+      k.panel('LICHESS · DAILY PUZZLE', k.ui.h('Lichess puzzle of the day', players) + k.ui.gauge(pz.rating, 3000, 'puzzle rating') +
         k.ui.kv([['To move', toMove], ['Moves to find', Math.ceil((pz.solution || []).length / 2)], ['Played', k.num(pz.plays)]]) + k.ui.chips((pz.themes || []).slice(0, 6)).replace(/data-run="[^"]*"/g, 'disabled') +
         k.ui.links([['Solve on lichess', 'https://lichess.org/training/' + pz.id]]));
       return k.say(`Today's lichess puzzle is rated ${pz.rating}. ${toMove} to move and win.`);
@@ -568,8 +724,9 @@ export const skills = [
       const mode = m[1] || m[2] || 'blitz'; k.status('RANKING PLAYERS');
       const d = await k.get('https://lichess.org/api/player/top/15/' + mode, { ttl: 3600 });
       const u = d.users || []; if (!u.length) return k.say('The leaderboard is empty, sir.');
-      k.panel('LICHESS · TOP ' + mode.toUpperCase(), k.ui.h(`Top ${mode} players`, 'lichess.org') +
-        k.ui.table(['#', 'Player', 'Rating', 'Trend'], u.map((x, i) => [i + 1, (x.title ? x.title + ' ' : '') + x.username, x.perfs[mode].rating, (x.perfs[mode].progress > 0 ? '+' : '') + x.perfs[mode].progress])) +
+      const rs = u.map(x => x.perfs[mode].rating), pr = x => x.perfs[mode].progress;
+      k.panel('LICHESS · TOP ' + mode.toUpperCase(), STYLE + k.ui.h(`Top ${mode} players`, 'lichess.org') + k.ui.big(rs[0], (u[0].title ? u[0].title + ' ' : '') + u[0].username) +
+        rankBars(k, u.map(x => ({ label: (x.title ? x.title + ' ' : '') + x.username, value: x.perfs[mode].rating, show: `${x.perfs[mode].rating} ${pr(x) > 0 ? '▲' + pr(x) : pr(x) < 0 ? '▼' + -pr(x) : ''}`, href: 'https://lichess.org/@/' + x.username, color: pr(x) > 0 ? '#7dffb0' : pr(x) < 0 ? '#ff6b6b' : null })), Math.min(...rs) - 40) +
         k.ui.chips(['lichess bullet leaderboard', 'lichess rapid leaderboard', 'chess.com leaderboard']));
       return k.say(`${u[0].username} tops the lichess ${mode} rankings at ${u[0].perfs[mode].rating}.`);
     },
@@ -582,8 +739,9 @@ export const skills = [
       const mode = m[1] || 'blitz', key = mode === 'daily' ? 'daily' : 'live_' + mode; k.status('RANKING PLAYERS');
       const d = await k.get('https://api.chess.com/pub/leaderboards', { ttl: 3600 });
       const u = (d[key] || []).slice(0, 15); if (!u.length) return k.say('That leaderboard is empty, sir.');
-      k.panel('CHESS.COM · TOP ' + mode.toUpperCase(), k.ui.h(`Chess.com ${mode} leaderboard`, 'Live rankings') +
-        k.ui.list(u.map(x => ({ title: (x.title ? x.title + ' ' : '') + (x.name || x.username), sub: '@' + x.username + (x.country ? ' · ' + x.country.split('/').pop() : ''), meta: x.score, img: x.avatar, href: x.url }))));
+      k.panel('CHESS.COM · TOP ' + mode.toUpperCase(), STYLE + k.ui.h(`Chess.com ${mode} leaderboard`, 'Live rankings') +
+        `<div style="display:flex;gap:14px;align-items:center;justify-content:center">${u[0].avatar ? `<img src="${k.esc(u[0].avatar)}" alt="" style="width:80px;height:80px;border:1px solid var(--c);box-shadow:0 0 16px var(--c)">` : ''}${k.ui.big(u[0].score, (u[0].title ? u[0].title + ' ' : '') + (u[0].name || u[0].username))}</div>` +
+        rankBars(k, u.map(x => ({ img: x.avatar, label: (x.title ? x.title + ' ' : '') + (x.name || x.username) + (x.country ? ' · ' + x.country.split('/').pop() : ''), value: x.score, href: x.url })), Math.min(...u.map(x => x.score)) - 40));
       return k.say(`${u[0].name || u[0].username} leads the chess.com ${mode} leaderboard on ${u[0].score}.`);
     },
   },
@@ -596,7 +754,7 @@ export const skills = [
       const d = await k.get('https://lichess.org/api/tv/channels', { ttl: 30 });
       const ch = Object.entries(d || {}).filter(([, v]) => v && v.user);
       if (!ch.length) return k.say('Nothing is on lichess TV at the moment, sir.');
-      k.panel('LICHESS TV', k.ui.h('Lichess TV', 'Top live games by channel') + k.ui.list(ch.map(([n, v]) => ({ title: (v.user.title ? v.user.title + ' ' : '') + v.user.name, sub: n, meta: v.rating, href: 'https://lichess.org/' + v.gameId }))));
+      k.panel('LICHESS TV', k.ui.h('Lichess TV', 'Top live games by channel · tap a board to watch') + k.ui.grid(ch.map(([n, v]) => ({ src: 'https://lichess1.org/game/export/gif/thumbnail/' + v.gameId + '.gif', caption: `${n} · ${(v.user.title ? v.user.title + ' ' : '') + v.user.name} (${v.rating})`, href: 'https://lichess.org/' + v.gameId }))));
       const best = ch.find(([n]) => n === 'best') || ch.find(([n]) => n === 'blitz') || ch[0];
       return k.say(`${best[0] === 'best' ? 'The top game right now features' : 'On the ' + best[0] + ' channel,'} ${best[1].user.name}, rated ${best[1].rating}. Tap any game to watch.`);
     },
@@ -631,8 +789,11 @@ export const skills = [
       const row = yr ? list.find(x => x[0] === yr) : list[list.length - 1];
       if (yr && !row) return k.say(`There was no World Cup final in ${yr}, sir.`);
       const tally = {}; for (const x of list) tally[x[1]] = (tally[x[1]] || 0) + 1;
-      k.panel('FIFA WORLD CUP', k.ui.h(yr ? `${yr} World Cup` : 'World Cup winners', yr ? `Hosted by ${row[3]}` : `${list.length} tournaments`) + k.ui.big(row[1], `beat ${row[2]}${row[4] ? ' ' + row[4] : ''}`) +
-        k.ui.bars(Object.entries(tally).sort((a, b) => b[1] - a[1]).map(([c, n]) => ({ label: c, value: n }))) + k.ui.table(['Year', 'Winner', 'Runner-up', 'Host'], list.slice().reverse().map(x => x.slice(0, 4))));
+      const top = k.ui.h(yr ? `${yr} World Cup` : 'World Cup winners', yr ? `Hosted by ${row[3]}` : `${list.length} tournaments`) + k.ui.big(row[1], `beat ${row[2]}${row[4] ? ' ' + row[4] : ''}`);
+      const rest = k.ui.bars(Object.entries(tally).sort((a, b) => b[1] - a[1]).map(([c, n]) => ({ label: c, value: n }))) + k.ui.table(['Year', 'Winner', 'Runner-up', 'Host'], list.slice().reverse().map(x => x.slice(0, 4)));
+      const pts = Object.entries(tally).filter(([c]) => WC_AT[c]).map(([c, n]) => ({ lat: WC_AT[c][0], lon: WC_AT[c][1], label: `${c} · ${n}★`, size: .8 + n * .35, color: c === row[1] ? '#ffd166' : null,
+        info: `<b>${k.esc(c)}</b><br>${n} title${n > 1 ? 's' : ''}: ${list.filter(x => x[1] === c).map(x => x[0]).join(', ')}` }));
+      await k.mapPoints('FIFA WORLD CUP', pts, { html: top, after: rest, height: '42vh', zoom: 3 });
       return k.say(yr ? `${row[1]} won the ${yr} World Cup, beating ${row[2]} in the final.` : `${row[1]} are the reigning world champions. Brazil have the most titles, with ${tally.Brazil}.`);
     },
   },
@@ -645,8 +806,10 @@ export const skills = [
       const up = OLYMPICS.filter(o => new Date(o[1]) > now && (!type || o[2].toLowerCase().startsWith(type)));
       if (!up.length) return k.say("I don't have the dates for the next Games yet, sir.");
       const o = up[0], days = Math.ceil((new Date(o[0]) - now) / 864e5), on = new Date(o[0]) <= now;
-      k.panel('OLYMPICS · ' + o[3].split(',')[0].toUpperCase(), k.ui.h(`${o[0].slice(0, 4)} ${o[2]}`, o[3]) + k.ui.big(on ? 'ON NOW' : days, on ? '' : 'days to go') +
-        k.ui.kv([['Opens', fmtDate(o[0], false)], ['Closes', fmtDate(o[1], false)]]) + k.ui.table(['Games', 'Host', 'Dates'], OLYMPICS.filter(x => new Date(x[1]) > now).map(x => [x[0].slice(0, 4) + ' ' + x[2], x[3], `${x[0]} → ${x[1]}`])));
+      const top = STYLE + k.ui.h(`${o[0].slice(0, 4)} ${o[2]}`, o[3]) + (on ? k.ui.big('ON NOW') : countdown(k, o[0] + 'T12:00:00'));
+      const rest = k.ui.kv([['Opens', fmtDate(o[0], false)], ['Closes', fmtDate(o[1], false)]]) + k.ui.table(['Games', 'Host', 'Dates'], OLYMPICS.filter(x => new Date(x[1]) > now).map(x => [x[0].slice(0, 4) + ' ' + x[2], x[3], `${x[0]} → ${x[1]}`]));
+      const pts = OLYMPICS.filter(x => new Date(x[1]) > now && OLY_AT[x[3]]).map(x => ({ lat: OLY_AT[x[3]][0], lon: OLY_AT[x[3]][1], label: `${x[0].slice(0, 4)} ${x[3].split(',')[0]}`, color: x === o ? '#ffd166' : /Winter/.test(x[2]) ? '#8fd3ff' : null, size: x === o ? 2 : 1, info: `<b>${k.esc(x[0].slice(0, 4) + ' ' + x[2])}</b><br>${k.esc(x[3])}` }));
+      tick(await k.mapPoints('OLYMPICS · ' + o[3].split(',')[0].toUpperCase(), pts, { html: top, after: rest, height: '40vh' }));
       return k.say(on ? `The ${o[2]} in ${o[3]} are on right now, sir.` : `The ${o[0].slice(0, 4)} ${o[2]} open in ${o[3]} in ${days} days.`);
     },
   },

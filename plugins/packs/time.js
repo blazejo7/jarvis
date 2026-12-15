@@ -189,6 +189,88 @@ function tick(wb, sel, target) {
 }
 const countdownText = target => { let s = Math.max(0, Math.floor((target - Date.now()) / 1000)); const dd = Math.floor(s / 86400); s %= 86400; const hh = Math.floor(s / 3600); s %= 3600; return `${dd}d ${String(hh).padStart(2, '0')}h ${String(Math.floor(s / 60)).padStart(2, '0')}m ${String(s % 60).padStart(2, '0')}s` };
 
+// ---------- visuals: clock faces, timelines, sun arcs, count-up numbers ----------
+const VIS = `<style>
+.tmv-faces{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin:8px 0 12px}
+.tmv-face{text-align:center;animation:pkIn .5s both;flex:0 1 150px;min-width:110px}
+.tmv-face svg{width:100%;max-width:150px;filter:drop-shadow(0 0 10px color-mix(in srgb,var(--c) 45%,transparent))}
+.tmv-face b{display:block;color:#fff;font:700 clamp(13px,2.6cqw,16px) Orbitron,sans-serif;margin-top:4px}
+.tmv-face span{display:block;font-size:13px;opacity:.75}
+.tmv-tl{position:relative;margin:12px 0 12px 8px;padding-left:20px;border-left:2px solid color-mix(in srgb,var(--c) 40%,transparent)}
+.tmv-ev{position:relative;margin:0 0 9px;padding:6px 10px;background:color-mix(in srgb,var(--c) 6%,transparent);animation:pkIn .45s both;display:flex;gap:10px;align-items:center;cursor:default}
+.tmv-ev[data-run]{cursor:pointer}.tmv-ev[data-run]:hover{background:color-mix(in srgb,var(--c) 16%,transparent)}
+.tmv-ev:before{content:'';position:absolute;left:-27px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c)}
+.tmv-ev.past{opacity:.42}.tmv-ev.next:before{background:var(--warn);box-shadow:0 0 14px var(--warn);animation:tmvBeat 1.6s ease-in-out infinite}
+.tmv-ev .t{flex:1;min-width:0}.tmv-ev .t b{display:block;color:#fff;font-size:16px}.tmv-ev .t span{opacity:.75;font-size:13px}
+.tmv-ev .d{font:600 12px Orbitron,sans-serif;color:var(--c2);flex:none;text-align:right}
+.tmv-chip{flex:none;font:700 11px Orbitron,sans-serif;padding:3px 9px;border:1px solid var(--c);color:var(--c2);border-radius:12px;white-space:nowrap}
+.tmv-ev.next .tmv-chip,.tmv-chip.hot{border-color:var(--warn);color:var(--warn);box-shadow:0 0 10px color-mix(in srgb,var(--warn) 50%,transparent)}
+.tmv-sun{width:100%;display:block;margin:6px 0 2px;overflow:visible}
+.tmv-sun .arc{fill:none;stroke:#ffd166;stroke-width:3;filter:drop-shadow(0 0 6px #ffb347);stroke-dasharray:1400;animation:tmvDraw 1.8s both}
+.tmv-sun text{font:600 11px Rajdhani,sans-serif;fill:#cfe}
+.tmv-sun .lbl{font:700 12px Orbitron,sans-serif;fill:#fff}
+@keyframes tmvBeat{50%{transform:scale(1.6)}}
+@keyframes tmvDraw{from{stroke-dashoffset:1400}to{stroke-dashoffset:0}}
+</style>`;
+const hms = (date, tz) => { const p = {}; for (const x of new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(date)) p[x.type] = +x.value; return [p.hour % 24, p.minute, p.second] };
+// An analogue clock face with hands set to the local time in tz; live hands keep turning.
+function face(k, date, tz, name, sub, live = true) {
+  const [h, mi, s] = hms(date, tz), night = h < 6 || h >= 19;
+  const aH = (h % 12) * 30 + mi * .5 + s / 120, aM = mi * 6 + s * .1, aS = s * 6;
+  const hand = (a, len, w, col, dur) => `<g transform="rotate(${a.toFixed(2)} 50 50)"><line x1="50" y1="${(50 + len * .2).toFixed(1)}" x2="50" y2="${50 - len}" stroke="${col}" stroke-width="${w}" stroke-linecap="round"/>${live ? `<animateTransform attributeName="transform" type="rotate" from="${a.toFixed(2)} 50 50" to="${(a + 360).toFixed(2)} 50 50" dur="${dur}s" repeatCount="indefinite"/>` : ''}</g>`;
+  let ticks = ''; for (let i = 0; i < 60; i++) { const big = i % 5 === 0, r1 = big ? 38 : 41, a = i * 6 * Math.PI / 180; ticks += `<line x1="${(50 + r1 * Math.sin(a)).toFixed(1)}" y1="${(50 - r1 * Math.cos(a)).toFixed(1)}" x2="${(50 + 44 * Math.sin(a)).toFixed(1)}" y2="${(50 - 44 * Math.cos(a)).toFixed(1)}" stroke="${big ? '#fff' : 'rgba(255,255,255,.35)'}" stroke-width="${big ? 2 : .8}"/>` }
+  return `<div class="tmv-face"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" fill="${night ? '#030a18' : '#0b2233'}" stroke="var(--c)" stroke-width="2"/>${ticks}<text x="50" y="68" text-anchor="middle" font-size="9" fill="${night ? '#9ab' : '#ffd166'}">${night ? '☾' : '☀'}</text>` +
+    hand(aH, 24, 4, '#fff', 43200) + hand(aM, 34, 2.6, 'var(--c2)', 3600) + (live ? hand(aS, 38, 1, '#ff6b6b', 60) : '') + `<circle cx="50" cy="50" r="3" fill="var(--warn)"/></svg><b>${k.esc(clock(date, tz))}</b><span>${k.esc(name)}${sub ? ' · ' + k.esc(sub) : ''}</span></div>`;
+}
+const faces = (k, list) => `<div class="tmv-faces">${list.map((f, i) => face(k, f.date, f.tz, f.name, f.sub, f.live !== false).replace('class="tmv-face"', `class="tmv-face" style="animation-delay:${(i * .08).toFixed(2)}s"`)).join('')}</div>`;
+// A vertical timeline: [{title, sub, date (ms), run}] with countdown chips.
+function timeline(k, items) {
+  const t = todayU(), nx = items.find(x => x.date >= t);
+  return `<div class="tmv-tl">${items.map((x, i) => { const n = Math.round((x.date - t) / DAY), cls = x.date < t ? 'past' : x === nx ? 'next' : '';
+    const chip = n === 0 ? 'TODAY' : n === 1 ? 'TOMORROW' : n > 0 ? (n < 60 ? `IN ${n} DAYS` : `IN ${Math.round(n / 7)} WKS`) : n === -1 ? 'YESTERDAY' : `${-n}D AGO`;
+    return `<div class="tmv-ev ${cls}" ${x.run ? `data-run="${k.esc(x.run)}"` : ''} style="animation-delay:${Math.min(i * .04, 1.6).toFixed(2)}s"><div class="t"><b>${k.esc(x.title)}</b>${x.sub ? `<span>${k.esc(x.sub)}</span>` : ''}</div><div class="d">${k.esc(x.when || fmt(x.date, { weekday: 'short', day: 'numeric', month: 'short' }))}</div><span class="tmv-chip">${chip}</span></div>` }).join('')}</div>`;
+}
+// A big number that counts up from zero when the panel opens.
+const bigCount = (k, n, small, cls = '') => `<div class="big tmv-count ${cls}" data-n="${Number(n) || 0}"><span>${k.esc(Number(n).toLocaleString('en-GB'))}</span>${small ? `<small>${k.esc(small)}</small>` : ''}</div>`;
+function animate(wb) {
+  if (typeof window === 'undefined' || !wb || typeof wb.querySelectorAll !== 'function') return;
+  wb.querySelectorAll('.tmv-count').forEach(el => {
+    const to = +el.dataset.n, sp = el.querySelector('span'); if (!sp || !isFinite(to) || !to) return; const t0 = performance.now(), dur = 1300;
+    const step = now => { const f = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - f, 3); sp.textContent = Math.round(to * e).toLocaleString('en-GB'); if (f < 1 && el.isConnected) requestAnimationFrame(step) };
+    requestAnimationFrame(step);
+  });
+}
+const panelA = (k, title, html, kind) => { const wb = k.panel(title, VIS + html, kind); animate(wb); return wb };
+const mapA = (k, title, pts, o = {}) => k.mapPoints(title, pts.filter(p => p && p.lat != null && p.lon != null && isFinite(+p.lat) && isFinite(+p.lon)), { ...o, html: VIS + (o.html || '') }).then(wb => { animate(wb); return wb }, () => null);
+// Local hour (0-24, fractional) of an instant in a zone.
+const localH = (d, tz) => { const [h, m, s] = hms(d, tz); return h + m / 60 + s / 3600 };
+// The sun's path across the day: arc from sunrise to sunset, golden and blue bands, and where the sun is now.
+function sunArc(k, s) {
+  const ok = x => { const t = s.T(x); return !isNaN(t) && t.getUTCFullYear() > 1971 ? t : null };
+  const rise = ok(s.r.sunrise), set = ok(s.r.sunset), noon = ok(s.r.solar_noon), cb = ok(s.r.civil_twilight_begin), ce = ok(s.r.civil_twilight_end);
+  if (!rise || !set) return '';
+  const W = 600, H = 210, base = 170, A = 130, X = h => 20 + h / 24 * (W - 40);
+  const hr = localH(rise, s.tz), hs = localH(set, s.tz); if (hs <= hr) return '';
+  const Y = h => base - A * Math.sin(Math.PI * (h - hr) / (hs - hr));
+  let path = ''; for (let i = 0; i <= 60; i++) { const h = hr + (hs - hr) * i / 60; path += (i ? 'L' : 'M') + X(h).toFixed(1) + ',' + Y(h).toFixed(1) }
+  const band = (a, b, col) => a != null && b != null && b > a ? `<rect x="${X(a).toFixed(1)}" y="20" width="${(X(b) - X(a)).toFixed(1)}" height="${base - 20}" fill="${col}"/>` : '';
+  const hcb = cb ? localH(cb, s.tz) : null, hce = ce ? localH(ce, s.tz) : null;
+  const mark = (h, lbl, t, col = '#ffd166') => `<g><line x1="${X(h).toFixed(1)}" y1="${base}" x2="${X(h).toFixed(1)}" y2="${(Y(h) - 4).toFixed(1)}" stroke="${col}" stroke-dasharray="2 3" opacity=".6"/><circle cx="${X(h).toFixed(1)}" cy="${Y(h).toFixed(1)}" r="5" fill="${col}"/><text class="lbl" x="${X(h).toFixed(1)}" y="${base + 17}" text-anchor="middle">${k.esc(t)}</text><text x="${X(h).toFixed(1)}" y="${base + 31}" text-anchor="middle">${lbl}</text></g>`;
+  let now = '';
+  if (s.when === 'today') {
+    const hn = localH(new Date(), s.tz), up = hn > hr && hn < hs, y = up ? Y(hn) : base + 8;
+    now = `<g><circle cx="${X(hn).toFixed(1)}" cy="${y.toFixed(1)}" r="16" fill="${up ? '#ffd166' : '#9ab'}" opacity=".25"><animate attributeName="r" values="10;22;10" dur="2.4s" repeatCount="indefinite"/><animate attributeName="opacity" values=".5;0;.5" dur="2.4s" repeatCount="indefinite"/></circle><circle cx="${X(hn).toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="${up ? '#ffe28a' : '#cdd'}" style="filter:drop-shadow(0 0 10px ${up ? '#ffb347' : '#9ab'})"/><text class="lbl" x="${X(hn).toFixed(1)}" y="${(y - 16).toFixed(1)}" text-anchor="middle">NOW</text></g>`;
+  }
+  const hours = [0, 6, 12, 18, 24].map(h => `<text x="${X(h).toFixed(1)}" y="${H + 12}" text-anchor="middle" opacity=".55">${String(h % 24).padStart(2, '0')}:00</text>`).join('');
+  return `<svg class="tmv-sun" viewBox="0 0 ${W} ${H + 16}"><defs><linearGradient id="tmvSky" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#0b3a5a" stop-opacity=".55"/><stop offset="1" stop-color="#ffb347" stop-opacity=".12"/></linearGradient></defs>` +
+    `<rect x="${X(hr).toFixed(1)}" y="20" width="${(X(hs) - X(hr)).toFixed(1)}" height="${base - 20}" fill="url(#tmvSky)"/>` +
+    band(hcb, hr, 'rgba(90,140,255,.28)') + band(hs, hce, 'rgba(90,140,255,.28)') + band(hr, Math.min(hr + 1, hs), 'rgba(255,179,71,.3)') + band(Math.max(hs - 1, hr), hs, 'rgba(255,179,71,.3)') +
+    `<line x1="20" y1="${base}" x2="${W - 20}" y2="${base}" stroke="var(--c)" stroke-width="1.5" opacity=".7"/><path class="arc" d="${path}"/>` +
+    mark(hr, 'SUNRISE', clock(rise, s.tz)) + (noon ? mark(localH(noon, s.tz), 'SOLAR NOON', clock(noon, s.tz), '#fff') : '') + mark(hs, 'SUNSET', clock(set, s.tz), '#ff9f5a') + now + hours +
+    `<g font-size="11"><rect x="24" y="4" width="10" height="10" fill="rgba(255,179,71,.6)"/><text x="38" y="13">golden hour</text><rect x="118" y="4" width="10" height="10" fill="rgba(90,140,255,.6)"/><text x="132" y="13">blue hour</text></g></svg>`;
+}
+const sunPin = s => [{ lat: s.p.lat, lon: s.p.lon, label: `${s.p.name} · ☀ ${s.c(s.r.sunrise)} → ${s.c(s.r.sunset)}`, color: '#ffd166', size: 1.4 }];
+
 // A date-ish thing follows: a digit, month, weekday, named day, birthday, or today/tomorrow.
 const DATEISH = `(?=\\d|(?:the |my |next |this )?(?:${MON}|${NAMED_RE}|monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|yesterday|birthday|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|twent|thirt|\\w+teenth|(?:my |his |her |our |their )(?:birthday|anniversary|wedding|holiday|trip|party)))`;
 const TIME_RE = "(\\d{1,2}(?::\\d\\d)? ?(?:am|pm|a\\.m\\.|p\\.m\\.)|\\d{1,2}:\\d\\d|noon|midday|midnight)";
@@ -208,8 +290,9 @@ export const skills = [
       if (!list.length) throw new Error(`I have no holidays listed for ${c.name} in ${year}`);
       const t = todayU(), seen = new Set(), rows = list.filter(h => { const key = h.date + h.name; if (seen.has(key)) return false; seen.add(key); return true });
       const next = rows.find(h => hdate(h.date) >= t);
-      k.panel(`HOLIDAYS · ${c.name} ${year}`, k.ui.h(`${c.name} · ${year}`, `${rows.length} public holidays`) +
-        k.ui.list(rows.map(h => ({ title: h.name, sub: (h.localName !== h.name ? h.localName + ' · ' : '') + (h.global ? 'Nationwide' : 'Regional') + (h.types?.length ? ' · ' + h.types.join(', ') : ''), meta: fmt(hdate(h.date), { weekday: 'short', day: 'numeric', month: 'short' }) + (h === next ? ' · NEXT' : '') }))) +
+      panelA(k, `HOLIDAYS · ${c.name} ${year}`, k.ui.h(`${c.name} · ${year}`, `${rows.length} public holidays`) +
+        (next ? bigCount(k, (hdate(next.date) - t) / DAY, ((hdate(next.date) - t) / DAY === 1 ? 'day to ' : 'days to ') + next.name) : '') +
+        timeline(k, rows.map(h => ({ title: h.name, sub: (h.localName !== h.name ? h.localName + ' · ' : '') + (h.global ? 'Nationwide' : 'Regional') + (h.types?.length ? ' · ' + h.types.join(', ') : ''), date: hdate(h.date) }))) +
         k.ui.chips([`long weekends in ${c.name.toLowerCase()}`, `when is the next public holiday in ${c.name.toLowerCase()}`, `public holidays in ${c.name.toLowerCase()} ${year === ty ? 'next year' : 'this year'}`]));
       return k.say(`${theName(c.name)} has ${rows.length} public holidays in ${year}.` + (next ? ` The next is ${next.name} on ${fmt(hdate(next.date), { weekday: 'long', day: 'numeric', month: 'long' })}.` : ''));
     },
@@ -223,8 +306,8 @@ export const skills = [
       const c = await country(k, m[1]), list = await k.get(`${NAGER}NextPublicHolidays/${c.cc}`, { ttl: 3600 });
       if (!list.length) throw new Error(`I have no upcoming holidays for ${c.name}`);
       const n = list[0], ms = hdate(n.date), days = (ms - todayU()) / DAY;
-      k.panel('NEXT HOLIDAY · ' + c.name, k.ui.h(n.name, `${c.name} · ${fmt(ms)}`) + k.ui.big(days === 0 ? 'TODAY' : String(days), days === 0 ? '' : days === 1 ? 'day to go' : 'days to go') +
-        k.ui.list(list.slice(1, 8).map(h => ({ title: h.name, sub: h.localName !== h.name ? h.localName : '', meta: fmtShort(hdate(h.date)) }))) + k.ui.chips([`public holidays in ${c.name.toLowerCase()}`, `long weekends in ${c.name.toLowerCase()}`]));
+      panelA(k, 'NEXT HOLIDAY · ' + c.name, k.ui.h(n.name, `${c.name} · ${fmt(ms)}`) + (days === 0 ? k.ui.big('TODAY') : bigCount(k, days, days === 1 ? 'day to go' : 'days to go')) +
+        timeline(k, list.slice(0, 8).map(h => ({ title: h.name, sub: h.localName !== h.name ? h.localName : '', date: hdate(h.date) }))) + k.ui.chips([`public holidays in ${c.name.toLowerCase()}`, `long weekends in ${c.name.toLowerCase()}`]));
       return k.say(days === 0 ? `Today is ${n.name} in ${theName(c.name)}.` : `The next public holiday in ${theName(c.name)} is ${n.name}, on ${fmt(ms, { weekday: 'long', day: 'numeric', month: 'long' })}. That's ${days === 1 ? 'tomorrow' : 'in ' + days + ' days'}.`);
     },
   },
@@ -237,9 +320,9 @@ export const skills = [
       const c = await country(k, m[1]), y = new Date().getFullYear(), t = todayU();
       const list = await k.get(`${NAGER}PublicHolidays/${y}/${c.cc}`, { ttl: 86400 });
       const hits = list.filter(h => hdate(h.date) === t), next = list.find(h => hdate(h.date) > t);
-      k.panel('HOLIDAY CHECK · ' + c.name, k.ui.h(hits.length ? 'Yes, a holiday' : 'An ordinary day', `${c.name} · ${fmt(t)}`) +
+      panelA(k, 'HOLIDAY CHECK · ' + c.name, k.ui.h(hits.length ? 'Yes, a holiday' : 'An ordinary day', `${c.name} · ${fmt(t)}`) +
         (hits.length ? k.ui.list(hits.map(h => ({ title: h.name, sub: h.localName, meta: h.global ? 'Nationwide' : 'Regional' }))) : k.ui.big('NO', 'public holiday today')) +
-        (next ? k.ui.kv([['Next holiday', next.name], ['On', fmtShort(hdate(next.date))], ['In', plural((hdate(next.date) - t) / DAY, 'day')]]) : '') + k.ui.chips([`public holidays in ${c.name.toLowerCase()}`]));
+        (next ? k.ui.kv([['Next holiday', next.name], ['On', fmtShort(hdate(next.date))], ['In', plural((hdate(next.date) - t) / DAY, 'day')]]) + timeline(k, list.filter(h => hdate(h.date) >= t).slice(0, 4).map(h => ({ title: h.name, sub: h.localName !== h.name ? h.localName : '', date: hdate(h.date) }))) : '') + k.ui.chips([`public holidays in ${c.name.toLowerCase()}`]));
       if (hits.length) return k.say(`Indeed it is. Today is ${hits[0].name} in ${theName(c.name)}${hits[0].global ? '' : ', in some regions at least'}.`);
       return k.say(`I'm afraid not, today is an ordinary working day in ${theName(c.name)}.` + (next ? ` The next holiday is ${next.name}, in ${plural((hdate(next.date) - t) / DAY, 'day')}.` : ''));
     },
@@ -258,8 +341,8 @@ export const skills = [
       if (m[1] && !up.length && !ys) { list = await k.get(`${NAGER}LongWeekend/${ty + 1}/${c.cc}`, { ttl: 86400 }); up = list }
       if (!list.length) throw new Error(`I found no long weekends for ${c.name}`);
       const show = m[1] ? up : list, nx = up[0];
-      k.panel(`LONG WEEKENDS · ${c.name}`, k.ui.h(`Long weekends · ${c.name}`, `${list.length} in ${parts(hdate(list[0].startDate))[0]}`) +
-        k.ui.list(show.map(w => ({ title: `${fmt(hdate(w.startDate), { weekday: 'short', day: 'numeric', month: 'short' })} to ${fmt(hdate(w.endDate), { weekday: 'short', day: 'numeric', month: 'short' })}`, sub: w.needBridgeDay ? 'Book off ' + (w.bridgeDays || []).map(b => fmt(hdate(b), { weekday: 'long', day: 'numeric', month: 'short' })).join(', ') : 'No leave needed', meta: plural(w.dayCount, 'day') + (w === nx ? ' · NEXT' : '') }))) +
+      panelA(k, `LONG WEEKENDS · ${c.name}`, k.ui.h(`Long weekends · ${c.name}`, `${list.length} in ${parts(hdate(list[0].startDate))[0]}`) +
+        timeline(k, show.map(w => ({ title: `${fmt(hdate(w.startDate), { weekday: 'short', day: 'numeric', month: 'short' })} to ${fmt(hdate(w.endDate), { weekday: 'short', day: 'numeric', month: 'short' })}`, sub: w.needBridgeDay ? 'Book off ' + (w.bridgeDays || []).map(b => fmt(hdate(b), { weekday: 'long', day: 'numeric', month: 'short' })).join(', ') : 'No leave needed', when: plural(w.dayCount, 'day'), date: hdate(w.startDate) }))) +
         k.ui.chips([`public holidays in ${c.name.toLowerCase()}`]));
       if (m[1] && nx) return k.say(`The next long weekend in ${theName(c.name)} runs from ${fmt(hdate(nx.startDate), { weekday: 'long', day: 'numeric', month: 'long' })}, ${plural(nx.dayCount, 'day')} in all${nx.needBridgeDay ? ', if you book a bridge day' : ''}.`);
       return k.say(`${theName(c.name)} has ${list.length} long weekends that year${nx ? `. The next begins on ${fmt(hdate(nx.startDate), { weekday: 'long', day: 'numeric', month: 'long' })}.` : '.'}`);
@@ -274,8 +357,12 @@ export const skills = [
       const [list, cs] = await Promise.all([k.get(NAGER + 'NextPublicHolidaysWorldwide', { ttl: 3600 }), k.get(NAGER + 'AvailableCountries', { ttl: 86400 })]);
       const nm = cc => (cs.find(c => c.countryCode === cc) || {}).name || cc, t = todayU();
       const today = list.filter(h => hdate(h.date) === t);
-      k.panel('WORLD HOLIDAYS', k.ui.h('Holidays around the world', `${list.length} in the coming week`) +
-        k.ui.list(list.slice(0, 60).map(h => ({ title: `${nm(h.countryCode)} · ${h.name}`, sub: h.localName !== h.name ? h.localName : '', meta: hdate(h.date) === t ? 'TODAY' : fmt(hdate(h.date), { weekday: 'short', day: 'numeric', month: 'short' }), run: `public holidays in ${nm(h.countryCode).toLowerCase()}` }))));
+      const ccs = [...new Set(list.map(h => h.countryCode))].slice(0, 30);
+      const geo = await Promise.all(ccs.map(cc => k.geocode(nm(cc)).then(g => g.cc && g.cc.toUpperCase() === cc ? g : null).catch(() => null)));
+      const pts = ccs.map((cc, i) => { const g = geo[i]; if (!g) return null; const hs = list.filter(h => h.countryCode === cc), first = hs[0], today0 = hdate(first.date) === t;
+        return { lat: g.lat, lon: g.lon, label: `${nm(cc)} · ${today0 ? 'TODAY' : fmt(hdate(first.date), { weekday: 'short', day: 'numeric' })}`, color: today0 ? '#ff6b6b' : undefined, size: today0 ? 1.5 : 1, info: `<b>${k.esc(nm(cc))}</b><br>` + hs.map(h => `${k.esc(h.name)} · ${k.esc(fmtShort(hdate(h.date)))}`).join('<br>') } }).filter(Boolean);
+      await mapA(k, 'WORLD HOLIDAYS', pts, { height: '44vh', labels: 30, html: k.ui.h('Holidays around the world', `${list.length} in the coming week · red pins are today`),
+        after: timeline(k, list.slice(0, 60).map(h => ({ title: `${nm(h.countryCode)} · ${h.name}`, sub: h.localName !== h.name ? h.localName : '', date: hdate(h.date), run: `public holidays in ${nm(h.countryCode).toLowerCase()}` }))) });
       const first = list[0];
       return k.say(today.length ? `${plural(new Set(today.map(h => h.countryCode)).size, 'country')} have a public holiday today, including ${theName(nm(today[0].countryCode))} for ${today[0].name}.` : `No country has a public holiday today. The next is ${first.name} in ${theName(nm(first.countryCode))}, on ${fmt(hdate(first.date), { weekday: 'long', day: 'numeric', month: 'long' })}.`);
     },
@@ -294,8 +381,10 @@ export const skills = [
       const ok = places.filter(Boolean); if (!ok.length) throw new Error(`I couldn't find ${q}`);
       const now = new Date(), me = offsetMin(localTz(), now);
       const rows = ok.map(p => { const off = offsetMin(p.tz, now); const diff = off - me; return { title: p.name + (p.country ? ', ' + p.country : ''), sub: `${dayName(now, p.tz)} · ${gmt(off)}${diff ? ' · ' + (diff > 0 ? '+' : '−') + hrs(diff).replace(/ hours?/, 'h').replace(/ and (\d+) minutes?/, ' $1m') + ' on you' : ' · same as you'}`, meta: clock(now, p.tz) } });
-      k.panel('WORLD CLOCK', (ok.length === 1 ? k.ui.h(rows[0].title, rows[0].sub) + k.ui.big(clock(now, ok[0].tz)) : k.ui.h('World clock', 'Local time across ' + ok.length + ' places')) + k.ui.list(rows) +
-        k.ui.chips(ok.length > 1 ? [`time difference between ${ok[0].name.toLowerCase()} and ${ok[1].name.toLowerCase()}`] : [`sunrise in ${ok[0].name.toLowerCase()}`]));
+      const pins = ok.map(p => { const [hh] = hms(now, p.tz); return { lat: p.lat, lon: p.lon, label: `${p.name} · ${clock(now, p.tz)}`, color: hh < 6 || hh >= 19 ? '#7fa8ff' : '#ffd166', info: `<b>${k.esc(p.name)}</b><br>${k.esc(dayName(now, p.tz))}<br>${k.esc(gmt(offsetMin(p.tz, now)))}` } });
+      await mapA(k, 'WORLD CLOCK', pins, { height: '40vh', zoom: 5, html: (ok.length === 1 ? k.ui.h(rows[0].title, rows[0].sub) : k.ui.h('World clock', 'Local time across ' + ok.length + ' places · gold pins in daylight, blue at night')) +
+        faces(k, ok.map(p => ({ date: now, tz: p.tz, name: p.name, sub: dayName(now, p.tz).split(' ')[0].slice(0, 3) + ' · ' + gmt(offsetMin(p.tz, now)) }))),
+        after: k.ui.list(rows) + k.ui.chips(ok.length > 1 ? [`time difference between ${ok[0].name.toLowerCase()} and ${ok[1].name.toLowerCase()}`] : [`sunrise in ${ok[0].name.toLowerCase()}`]) });
       const said = ok.slice(0, 4).map(p => `${clock(now, p.tz)} in ${p.name}`);
       return k.say(said.length === 1 ? `It's ${said[0]}, ${dayName(now, ok[0].tz).split(' ')[0]}.` : `It's ${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}.`);
     },
@@ -307,10 +396,13 @@ export const skills = [
     async run(m, k) {
       const [a, b] = await Promise.all([place(k, m[1] || m[3]), place(k, m[2] || m[4])]);
       const now = new Date(), oa = offsetMin(a.tz, now), ob = offsetMin(b.tz, now), d = oa - ob;
-      k.panel('TIME DIFFERENCE', k.ui.h(`${a.name} and ${b.name}`, d ? `${a.name} is ${hrs(d)} ${d > 0 ? 'ahead of' : 'behind'} ${b.name}` : 'The same time') +
-        k.ui.big((d >= 0 ? '+' : '−') + (Math.abs(d) / 60).toFixed(Math.abs(d) % 60 ? 1 : 0), 'hours') +
-        k.ui.kv([[a.name, clock(now, a.tz)], [a.name + ' zone', gmt(oa)], [b.name, clock(now, b.tz)], [b.name + ' zone', gmt(ob)]]) +
-        k.ui.chips([`time in ${a.name.toLowerCase()} and ${b.name.toLowerCase()}`, `9am ${a.name.toLowerCase()} in ${b.name.toLowerCase()}`]));
+      await mapA(k, 'TIME DIFFERENCE', [{ lat: a.lat, lon: a.lon, label: `${a.name} · ${clock(now, a.tz)}` }, { lat: b.lat, lon: b.lon, label: `${b.name} · ${clock(now, b.tz)}`, color: '#7fdbff' }], {
+        height: '36vh', lines: a.lat != null && b.lat != null ? [[{ lat: a.lat, lon: a.lon }, { lat: b.lat, lon: b.lon }]] : [],
+        html: k.ui.h(`${a.name} and ${b.name}`, d ? `${a.name} is ${hrs(d)} ${d > 0 ? 'ahead of' : 'behind'} ${b.name}` : 'The same time') +
+          faces(k, [{ date: now, tz: a.tz, name: a.name, sub: gmt(oa) }, { date: now, tz: b.tz, name: b.name, sub: gmt(ob) }]) +
+          k.ui.big((d >= 0 ? '+' : '−') + (Math.abs(d) / 60).toFixed(Math.abs(d) % 60 ? 1 : 0), 'hours'),
+        after: k.ui.kv([[a.name, clock(now, a.tz)], [a.name + ' zone', gmt(oa)], [b.name, clock(now, b.tz)], [b.name + ' zone', gmt(ob)]]) +
+          k.ui.chips([`time in ${a.name.toLowerCase()} and ${b.name.toLowerCase()}`, `9am ${a.name.toLowerCase()} in ${b.name.toLowerCase()}`]) });
       return k.say(d ? `${a.name} is ${hrs(d)} ${d > 0 ? 'ahead of' : 'behind'} ${b.name}. It's ${clock(now, a.tz)} there and ${clock(now, b.tz)} in ${b.name}.` : `${a.name} and ${b.name} keep the same time, ${clock(now, a.tz)} at present.`);
     },
   },
@@ -326,9 +418,12 @@ export const skills = [
       inst = Date.UTC(ymd[0], ymd[1] - 1, ymd[2], h, mi) - offsetMin(a.tz, new Date(inst)) * 60000;
       const at = new Date(inst), dayA = at.toLocaleDateString('en-CA', { timeZone: a.tz }), dayB = at.toLocaleDateString('en-CA', { timeZone: b.tz });
       const rel = dayB > dayA ? 'the next day' : dayB < dayA ? 'the day before' : 'the same day';
-      k.panel('TIME CONVERTER', k.ui.h(`${clock(at, a.tz)} in ${a.name}`, `${dayName(at, a.tz)} · ${gmt(offsetMin(a.tz, at))}`) + k.ui.big(clock(at, b.tz), b.name) +
-        k.ui.kv([['Day in ' + b.name, dayName(at, b.tz)], ['Zone', gmt(offsetMin(b.tz, at))], ['Your time', clock(at, localTz())]]) +
-        k.ui.chips([`time difference between ${a.name.toLowerCase()} and ${b.name.toLowerCase()}`]));
+      await mapA(k, 'TIME CONVERTER', [{ lat: a.lat, lon: a.lon, label: `${a.name} · ${clock(at, a.tz)}` }, { lat: b.lat, lon: b.lon, label: `${b.name} · ${clock(at, b.tz)}`, color: '#7fdbff', size: 1.3 }], {
+        height: '34vh', lines: a.lat != null && b.lat != null ? [[{ lat: a.lat, lon: a.lon }, { lat: b.lat, lon: b.lon }]] : [],
+        html: k.ui.h(`${clock(at, a.tz)} in ${a.name}`, `${dayName(at, a.tz)} · ${gmt(offsetMin(a.tz, at))}`) +
+          faces(k, [{ date: at, tz: a.tz, name: a.name, sub: dayName(at, a.tz), live: false }, { date: at, tz: b.tz, name: b.name, sub: dayName(at, b.tz), live: false }]) + k.ui.big(clock(at, b.tz), b.name),
+        after: k.ui.kv([['Day in ' + b.name, dayName(at, b.tz)], ['Zone', gmt(offsetMin(b.tz, at))], ['Your time', clock(at, localTz())]]) +
+          k.ui.chips([`time difference between ${a.name.toLowerCase()} and ${b.name.toLowerCase()}`]) });
       return k.say(`${clock(at, a.tz)} in ${a.name} is ${clock(at, b.tz)} in ${b.name}, ${rel}.`);
     },
   },
@@ -340,7 +435,7 @@ export const skills = [
     examples: ['days until christmas', 'how many days until 4 july', 'how long until new year', 'how many sleeps till my birthday on 12 march'],
     async run(m, k) {
       const r = needDate(m[1], { future: true }), t = todayU(), n = (r.ms - t) / DAY, what = r.label || fmt(r.ms, { day: 'numeric', month: 'long', ...(r.hasYear ? { year: 'numeric' } : {}) });
-      k.panel('DAYS UNTIL · ' + what, k.ui.h(what, fmt(r.ms)) + k.ui.big(n < 0 ? String(-n) : String(n), n < 0 ? 'days ago' : n === 1 ? 'day to go' : 'days to go') +
+      panelA(k, 'DAYS UNTIL · ' + what, k.ui.h(what, fmt(r.ms)) + bigCount(k, Math.abs(n), n < 0 ? 'days ago' : n === 1 ? 'day to go' : 'days to go') +
         k.ui.kv([['Weeks', k.num(Math.abs(n) / 7, 1)], ['Weekdays', String(Math.abs(n) - Math.round(Math.abs(n) / 7 * 2))], ['Hours', Math.abs(n * 24).toLocaleString('en-GB')]]) + k.ui.chips([`countdown to ${m[1]}`]));
       if (n === 0) return k.say(`That's today, ${k.name()}.`);
       return k.say(n > 0 ? `${up1(plural(n, 'day'))} until ${what}, which falls on a ${k.cap(WDAYS[new Date(r.ms).getUTCDay()])}.` : `That was ${plural(-n, 'day')} ago.`);
@@ -355,7 +450,7 @@ export const skills = [
       if (!a.hasYear && !b.hasYear) { const [y] = parts(todayU()); a.ms = U(y, ...parts(a.ms).slice(1)); b.ms = U(y, ...parts(b.ms).slice(1)); if (b.ms < a.ms) b.ms = U(y + 1, ...parts(b.ms).slice(1)) }
       const n = Math.abs(b.ms - a.ms) / DAY, [lo, hi] = [Math.min(a.ms, b.ms), Math.max(a.ms, b.ms)];
       const [y1, m1, d1] = parts(lo), [y2, m2, d2] = parts(hi); let months = (y2 - y1) * 12 + (m2 - m1); if (d2 < d1) months--;
-      k.panel('DAYS BETWEEN', k.ui.h(`${fmtShort(lo)} → ${fmtShort(hi)}`, m[5] ? 'Since then, to today' : 'Between the two dates') + k.ui.big(n.toLocaleString('en-GB'), 'days') +
+      panelA(k, 'DAYS BETWEEN', k.ui.h(`${fmtShort(lo)} → ${fmtShort(hi)}`, m[5] ? 'Since then, to today' : 'Between the two dates') + bigCount(k, n, 'days') +
         k.ui.kv([['Weeks', k.num(n / 7, 1)], ['Months', String(months)], ['Years', k.num(n / 365.2425, 2)], ['Hours', (n * 24).toLocaleString('en-GB')]]));
       return k.say(m[5] ? `It has been ${plural(n, 'day')} since ${fmt(a.ms)}.` : `There are ${plural(n, 'day')} between those dates, about ${k.num(n / 7, 1)} weeks.`);
     },
@@ -393,7 +488,7 @@ export const skills = [
     async run(m, k) {
       const q = m[1] || m[2], r = q ? needDate(q, { future: true }) : { ms: todayU() }, [w, wy] = isoWeek(r.ms);
       const mon = r.ms - ((new Date(r.ms).getUTCDay() + 6) % 7) * DAY, weeks = isoWeek(U(wy, 11, 28))[0];
-      k.panel('WEEK NUMBER', k.ui.h(q ? fmt(r.ms) : 'This week', `ISO week · ${wy}`) + k.ui.big('W' + w, `of ${weeks}`) + k.ui.kv([['Starts', fmtShort(mon)], ['Ends', fmtShort(mon + 6 * DAY)], ['Weeks left', String(weeks - w)]]));
+      panelA(k, 'WEEK NUMBER', k.ui.h(q ? fmt(r.ms) : 'This week', `ISO week · ${wy}`) + k.ui.big('W' + w, `of ${weeks}`) + k.ui.gauge(w, weeks, `week of ${weeks}`, 'var(--c)') + k.ui.kv([['Starts', fmtShort(mon)], ['Ends', fmtShort(mon + 6 * DAY)], ['Weeks left', String(weeks - w)]]));
       return k.say(q ? `${fmt(r.ms, { day: 'numeric', month: 'long', year: 'numeric' })} is in week ${w}.` : `We are in week ${w} of ${wy}, ${k.name()}.`);
     },
   },
@@ -403,7 +498,7 @@ export const skills = [
     examples: ['what day of the year is it', 'how many days are left in the year', 'day of the year'],
     async run(m, k) {
       const t = todayU(), [y] = parts(t), n = dayOfYear(t), total = isLeap(y) ? 366 : 365, left = total - n, pct = n / total * 100;
-      k.panel('DAY OF THE YEAR', k.ui.h(fmt(t), `${y} · ${total} days`) + k.ui.big('Day ' + n, `of ${total}`) + k.ui.bars([{ label: 'Gone', value: pct, show: k.num(pct, 1) + '%' }, { label: 'Left', value: 100 - pct, show: k.num(100 - pct, 1) + '%' }]) +
+      panelA(k, 'DAY OF THE YEAR', k.ui.h(fmt(t), `${y} · ${total} days`) + k.ui.gauge(n, total, `day of ${total} · ${Math.round(pct)}%`, 'var(--c)') + k.ui.big('Day ' + n, `of ${total}`) + k.ui.bars([{ label: 'Gone', value: pct, show: k.num(pct, 1) + '%' }, { label: 'Left', value: 100 - pct, show: k.num(100 - pct, 1) + '%' }]) +
         k.ui.kv([['Days left', String(left)], ['Weeks left', k.num(left / 7, 1)], ['Week', 'W' + isoWeek(t)[0]]]));
       return k.say(`Today is day ${n} of ${y}, with ${plural(left, 'day')} remaining. The year is ${Math.round(pct)} percent done.`);
     },
@@ -434,7 +529,7 @@ export const skills = [
       const lastBd = U(by + years, bm, bd), mo = (() => { let n = 0; while (U(by + years, bm + n + 1, bd) <= t) n++; return n })();
       let nb = U(ty, bm, bd); if (nb < t) nb = U(ty + 1, bm, bd); const toNext = (nb - t) / DAY, days = (t - r.ms) / DAY;
       const sign = starSign(bm, bd), cz = chinese(by);
-      k.panel('AGE CALCULATOR', k.ui.h(`Born ${fmt(r.ms)}`, `Next birthday ${fmt(nb)}`) + k.ui.big(String(years), 'years old') +
+      panelA(k, 'AGE CALCULATOR', k.ui.h(`Born ${fmt(r.ms)}`, `Next birthday ${fmt(nb)}`) + bigCount(k, years, 'years old') + k.ui.gauge(365 - toNext, 365, `${toNext} days to birthday`, 'var(--warn)') +
         k.ui.kv([['Exactly', `${years}y ${mo}m ${(t - U(by + years, bm + mo, bd)) / DAY}d`], ['Days alive', days.toLocaleString('en-GB')], ['Weeks alive', Math.floor(days / 7).toLocaleString('en-GB')], ['Next birthday', toNext === 0 ? 'Today!' : `in ${plural(toNext, 'day')}`], ['Star sign', sign[1] + ' ' + sign[0]], ['Chinese zodiac', `${cz.element} ${cz.animal}`]]));
       void lastBd;
       return k.say(toNext === 0 ? `Happy birthday. That makes ${years} years exactly.` : `That makes ${years} years old, ${plural(days, 'day')} in all. The next birthday is in ${plural(toNext, 'day')}.`);
@@ -495,9 +590,9 @@ export const skills = [
       const which = m[1] || (m[4] && 'sun' + m[4]), s = await sun(k, m[2] || m[5], m[3] || m[6]);
       k.status('TRACKING THE SUN');
       const len = s.r.day_length, lh = Math.floor(len / 3600), lm = Math.round(len % 3600 / 60);
-      k.panel('SUN · ' + s.p.name, k.ui.h(s.label, `${k.cap(s.when)} · ${s.date} · local time`) +
-        k.ui.kv([['Sunrise', s.c(s.r.sunrise)], ['Sunset', s.c(s.r.sunset)], ['Solar noon', s.c(s.r.solar_noon)], ['Day length', `${lh}h ${lm}m`], ['First light', s.c(s.r.civil_twilight_begin)], ['Last light', s.c(s.r.civil_twilight_end)]]) +
-        k.ui.chips([`golden hour in ${s.p.name.toLowerCase()}`, `time in ${s.p.name.toLowerCase()}`]));
+      await mapA(k, 'SUN · ' + s.p.name, sunPin(s), { height: '30vh', zoom: 8, html: k.ui.h(s.label, `${k.cap(s.when)} · ${s.date} · local time`) + sunArc(k, s) +
+        k.ui.kv([['Sunrise', s.c(s.r.sunrise)], ['Sunset', s.c(s.r.sunset)], ['Solar noon', s.c(s.r.solar_noon)], ['Day length', `${lh}h ${lm}m`], ['First light', s.c(s.r.civil_twilight_begin)], ['Last light', s.c(s.r.civil_twilight_end)]]),
+        after: k.ui.chips([`golden hour in ${s.p.name.toLowerCase()}`, `time in ${s.p.name.toLowerCase()}`]) });
       const where = m[2] || m[5] ? ` in ${s.p.name}` : '';
       if (/rise.*set|set.*rise/.test(which)) return k.say(`${k.cap(s.when)}${where}, the sun rises at ${s.c(s.r.sunrise)} and sets at ${s.c(s.r.sunset)}.`);
       return /rise/.test(which) ? k.say(`Sunrise${where} ${s.when} is at ${s.c(s.r.sunrise)}.`) : k.say(`Sunset${where} ${s.when} is at ${s.c(s.r.sunset)}.`);
@@ -510,9 +605,9 @@ export const skills = [
     async run(m, k) {
       const s = await sun(k, m[2], m[3]), H = 3600e3, rise = s.T(s.r.sunrise), set = s.T(s.r.sunset), c = d => clock(d, s.tz);
       const gm = [rise, new Date(+rise + H)], ge = [new Date(+set - H), set], bm = [s.T(s.r.civil_twilight_begin), rise], be = [set, s.T(s.r.civil_twilight_end)];
-      k.panel('GOLDEN HOUR · ' + s.p.name, k.ui.h(s.label, `${k.cap(s.when)} · local time · approximate`) +
-        k.ui.list([{ title: 'Morning blue hour', sub: 'Soft, cool light before sunrise', meta: `${c(bm[0])}–${c(bm[1])}` }, { title: 'Morning golden hour', sub: 'Warm low sun after sunrise', meta: `${c(gm[0])}–${c(gm[1])}` }, { title: 'Evening golden hour', sub: 'Warm, long shadows before sunset', meta: `${c(ge[0])}–${c(ge[1])}` }, { title: 'Evening blue hour', sub: 'Deep blue twilight after sunset', meta: `${c(be[0])}–${c(be[1])}` }]) +
-        k.ui.chips([`sunrise and sunset in ${s.p.name.toLowerCase()}`]));
+      await mapA(k, 'GOLDEN HOUR · ' + s.p.name, sunPin(s), { height: '26vh', zoom: 8, html: k.ui.h(s.label, `${k.cap(s.when)} · local time · approximate`) + sunArc(k, s) +
+        k.ui.list([{ title: 'Morning blue hour', sub: 'Soft, cool light before sunrise', meta: `${c(bm[0])}–${c(bm[1])}` }, { title: 'Morning golden hour', sub: 'Warm low sun after sunrise', meta: `${c(gm[0])}–${c(gm[1])}` }, { title: 'Evening golden hour', sub: 'Warm, long shadows before sunset', meta: `${c(ge[0])}–${c(ge[1])}` }, { title: 'Evening blue hour', sub: 'Deep blue twilight after sunset', meta: `${c(be[0])}–${c(be[1])}` }]),
+        after: k.ui.chips([`sunrise and sunset in ${s.p.name.toLowerCase()}`]) });
       const where = m[2] ? ` in ${s.p.name}` : '';
       return m[1] === 'blue' ? k.say(`Evening blue hour${where} ${s.when} runs from ${c(be[0])} to ${c(be[1])}.`) : k.say(`Evening golden hour${where} ${s.when} starts around ${c(ge[0])}, with the morning one from ${c(gm[0])}.`);
     },
@@ -523,9 +618,9 @@ export const skills = [
     examples: ['how long is the day in oslo', 'hours of daylight in london', 'how much daylight is there today'],
     async run(m, k) {
       const s = await sun(k, m[1], m[2]), len = s.r.day_length, h = Math.floor(len / 3600), mm = Math.round(len % 3600 / 60);
-      k.panel('DAYLIGHT · ' + s.p.name, k.ui.h(s.label, `${k.cap(s.when)} · ${s.date}`) + k.ui.big(`${h}h ${mm}m`, 'of daylight') +
+      await mapA(k, 'DAYLIGHT · ' + s.p.name, sunPin(s), { height: '26vh', zoom: 7, html: k.ui.h(s.label, `${k.cap(s.when)} · ${s.date}`) + k.ui.gauge(len / 3600, 24, `${h}h ${mm}m daylight`, '#ffd166') + sunArc(k, s) +
         k.ui.bars([{ label: 'Daylight', value: len, show: `${h}h ${mm}m` }, { label: 'Darkness', value: 86400 - len, show: `${Math.floor((86400 - len) / 3600)}h ${Math.round((86400 - len) % 3600 / 60)}m` }]) +
-        k.ui.kv([['Sunrise', s.c(s.r.sunrise)], ['Sunset', s.c(s.r.sunset)]]));
+        k.ui.kv([['Sunrise', s.c(s.r.sunrise)], ['Sunset', s.c(s.r.sunset)]]) });
       return k.say(`${s.p.name} has ${h} hours and ${mm} minutes of daylight ${s.when}, from ${s.c(s.r.sunrise)} to ${s.c(s.r.sunset)}.`);
     },
   },
@@ -621,7 +716,7 @@ export const skills = [
       if (ms == null) throw new Error(`I don't have the date of ${n[0]} for ${y}`);
       const rows = []; for (let yy = y; yy < y + 6; yy++) { const v = n[2](yy); if (v != null) rows.push([String(yy), fmt(v, { weekday: 'long', day: 'numeric', month: 'long' })]) }
       const days = (ms - t) / DAY;
-      k.panel(n[0].toUpperCase(), k.ui.h(n[0], fmt(ms)) + k.ui.big(days === 0 ? 'TODAY' : String(Math.abs(days)), days === 0 ? '' : days > 0 ? 'days away' : 'days ago') + k.ui.table(['Year', 'Date'], rows) + k.ui.chips([`countdown to ${m[1]}`]));
+      panelA(k, n[0].toUpperCase(), k.ui.h(n[0], fmt(ms)) + (days === 0 ? k.ui.big('TODAY') : bigCount(k, Math.abs(days), days > 0 ? 'days away' : 'days ago')) + timeline(k, rows.map((r2, i) => ({ title: `${n[0]} ${r2[0]}`, sub: r2[1], date: n[2](+r2[0]), when: r2[0] }))) + k.ui.chips([`countdown to ${m[1]}`]));
       return k.say(`${k.cap(n[0])} ${ms < t ? 'was' : 'is'} on ${fmt(ms)}${days > 0 ? `, ${plural(days, 'day')} from now` : days === 0 ? ', which is today' : ''}.`);
     },
   },
