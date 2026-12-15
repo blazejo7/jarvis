@@ -1,0 +1,15 @@
+Jarvis
+Copyright 2026 Szymon (blazejo7)
+
+This product includes software adapted from the following Apache-2.0 projects:
+
+- Open Ultron (https://github.com/codeWithNitish01/OpenUltron)
+  Copyright 2026 Nitish. Secret redaction (server/safety.js), the text tool-call
+  parser and the "announced but did not act" nudge (server/providers.js, server/brain.js).
+
+- OpenJarvis (https://github.com/open-jarvis/OpenJarvis)
+  Copyright The OpenJarvis Authors and contributors (Hazy Research and the Scaling
+  Intelligence Lab, Stanford University). Query complexity scoring (server/router.js).
+
+Licensed under the Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0
+These portions were modified: translated from Python to JavaScript and adapted to Jarvis.
