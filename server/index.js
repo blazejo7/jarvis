@@ -19,7 +19,8 @@ import { mountDesktop, desktopInfo } from './desktop.js';
 import { setNotifier, startReminders } from './tools.js';
 import { startTelegram, telegramReady, telegramPaired, sendTelegram } from './telegram.js';
 import { mountAgents, agentTools } from './agents.js';
-import { registerTools } from './tools.js';
+import { registerTools, getTool } from './tools.js';
+import { wireUnslop } from './unslop.js';
 import { mountInitiative, startInitiative } from './initiative.js';
 import { mountMcp } from './mcp/index.js';
 import { mountLab } from './lab.js';
@@ -100,6 +101,7 @@ mountBookings(app, auth);
 mountDevice(app, auth);
 mountAgents(app, auth);
 mountSwarm(app, auth); // agent swarm + AI council: /api/swarm
+wireUnslop({ getTool, registerTools }); // de-AI emails and messages Jarvis writes for you
 mountInitiative(app, auth); // alarms, check-ins, push: /api/live, /api/alarms, /api/initiative, /api/push
 mountMcp(app, auth, registerTools); // plug-in MCP tool servers: /api/mcp
 mountLab(app, auth); // camera vision + diagram/python/plot/translate helpers: /api/lab
