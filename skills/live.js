@@ -22,26 +22,6 @@
     return say(`Top story${topic ? ' on ' + topic : ''}: ${items[0].title}.`);
   }
 
-  /* ---- Earthquakes: live USGS feed plotted on the globe ---- */
-  async function quakes() {
-    J.setStatus('SEISMIC FEED'); J.setMode('think');
-    const d = await getJSON('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson');
-    const q = d.features.map(f => ({ lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], mag: f.properties.mag, place: f.properties.place }));
-    await J.lib('https://cdn.jsdelivr.net/npm/globe.gl@2.34.4/dist/globe.gl.min.js');
-    const box = holo('SEISMIC ACTIVITY · LAST 24H', '<div class="fill"></div>', 'globe').firstChild;
-    const g = Globe()(box).width(box.clientWidth).height(box.clientHeight).backgroundColor('rgba(0,0,0,0)')
-      .globeImageUrl('https://unpkg.com/three-globe@2.41.12/example/img/earth-night.jpg')
-      .atmosphereColor(getComputedStyle(document.documentElement).getPropertyValue('--c').trim() || '#4fd8ff')
-      .ringsData(q).ringColor(() => t => `rgba(255,90,60,${1 - t})`).ringMaxRadius(d => d.mag * 1.6).ringPropagationSpeed(2).ringRepeatPeriod(1200)
-      .pointsData(q).pointColor(() => '#ff6a3d').pointAltitude(d => d.mag / 40).pointRadius(d => d.mag / 9).pointLabel(d => `M${d.mag} · ${d.place}`);
-    g.controls().autoRotate = true; g.controls().autoRotateSpeed = .5;
-    new ResizeObserver(() => g.width(box.clientWidth).height(box.clientHeight)).observe(box);
-    box.parentNode.parentNode._cleanup = () => g.pauseAnimation();
-    const big = q.slice().sort((a, b) => b.mag - a.mag)[0];
-    if (big) setTimeout(() => g.pointOfView({ lat: big.lat, lng: big.lng, altitude: 2 }, 2500), 600);
-    return say(q.length ? `${q.length} earthquakes above 4.5 in the last day. The strongest was magnitude ${big.mag}, ${big.place}.` : 'No significant earthquakes in the last day.');
-  }
-
   /* ---- On this day ---- */
   async function onThisDay() {
     const d = new Date(), mm = String(d.getMonth() + 1).padStart(2, '0'), dd = String(d.getDate()).padStart(2, '0');
@@ -86,8 +66,7 @@
     addTimer(parseDur(m[1], m[2]), `Reminder: ${m[3]}`); return say(`I'll remind you in ${m[1]} ${m[2]}.`);
   });
   J.addIntent(/^(?:on this day|this day in history|what happened (?:on this day|today in history))$/, () => onThisDay());
-  J.addIntent(/^(?:show (?:me )?)?(?:earthquakes?|seismic activity)(?: today| on the globe)?$/, () => quakes());
   J.addIntent(/^(?:what(?:'s| is) the )?(?:latest )?(?:news|headlines)(?: (?:about|on) (.+))?$|^(?:show me )?(?:the )?news$/, m => news(m[1] ? m[1].trim() : null));
-  ['News', 'Show me earthquakes', 'On this day', 'Timer 5 minutes'].reverse().forEach(t => J.addTry(t));
-  Object.assign(J, { news, quakes, onThisDay, addTimer, T });
+  ['News', 'On this day', 'Timer 5 minutes'].reverse().forEach(t => J.addTry(t));
+  Object.assign(J, { news, onThisDay, addTimer, T });
 })();
