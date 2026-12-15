@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { converse, brains } from './brain.js';
 import { facts, forget, recent } from './memory.js';
+import { mountSwarm } from './swarm/index.js';
 import { discover } from './providers.js';
 import { mountIntegrations } from './integrations/routes.js';
 import { mountPhone, phoneReady, callMe, scheduleBriefing, wireNumber } from './phone.js';
@@ -86,6 +87,7 @@ mountDesktop(app, auth);
 mountPhone(app);
 mountIntegrations(app, auth);
 mountAgents(app, auth);
+mountSwarm(app, auth); // agent swarm + AI council: /api/swarm
 
 // Serve the web app itself, so one URL works on every device.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

@@ -54,6 +54,15 @@ The `server/` folder is an always-on server. It keeps API keys off your devices,
 - **Phone (Twilio):** point the number's "A call comes in" webhook to `PUBLIC_URL/voice/incoming`. Only `MY_PHONE_NUMBER` can talk to it. Jarvis fills silence with "one moment" while it thinks. `POST /api/call-me` (with the token) makes it call you, and `DAILY_BRIEFING_TIME=08:00` gives you a morning call.
 - **Deploy:** any Node 20+ host with a persistent disk for `data/` (Railway, Render, Fly or a small VPS). Set the env vars there, never in the repo.
 
+## Agent swarm and AI council
+
+On the server, Jarvis answers instantly and sends bigger jobs to a swarm that works in the background:
+
+- **Swarm** ("deploy the swarm on finding a courier to London"): a boss agent splits the job into sub-tasks, sub-agents run them in parallel across Claude, the free models, ChatGPT, Gemini and Grok, a reviewer from a different AI scores the result and sends it back for fixes, and Claude writes the final report.
+- **Council** ("ask the council whether I should..."): every connected AI answers on its own, then (in debate mode) they review each other's answers blind and vote, and Claude gives the verdict, noting where they disagree.
+- The **Hive** panel (bottom left) shows the agents live. When a job finishes Jarvis says the result, and can phone you if you asked.
+- API: `POST /api/swarm {goal, kind: swarm|council|debate, call}`, `GET /api/swarm`, `GET /api/swarm/:id`, `GET /api/swarm/events` (SSE). Code: `server/swarm/`.
+
 ## Model hierarchy (free first, Claude when it matters)
 
 Every request is routed to the cheapest brain that can handle it well, fastest first:
