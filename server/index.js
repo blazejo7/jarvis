@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { converse, MODEL } from './brain.js';
 import { facts, forget, recent } from './memory.js';
 import { available } from './providers.js';
+import { mountSwarm } from './swarm/index.js';
 import { mountPhone, phoneReady, callMe, scheduleBriefing, wireNumber } from './phone.js';
 import { mountAgents, agentTools } from './agents.js';
 // Register agent tools with the brain when the shared tool registry exists.
@@ -57,6 +58,7 @@ app.post('/api/call-me', auth, async (req, res) => {
 
 mountPhone(app);
 mountAgents(app, auth);
+mountSwarm(app, auth); // agent swarm + AI council: /api/swarm
 
 // Serve the web app itself, so one URL works on every device.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
