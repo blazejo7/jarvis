@@ -8,6 +8,7 @@ import { rideOptions } from './rides.js';
 import { hotelLinks, restaurantLinks, flightLinks } from './links.js';
 import * as duffel from './duffel.js';
 import * as ledger from './ledger.js';
+import { bridgeOnline } from './device.js';
 import { mountCaller, placeCall, callerReady, textMe, E164 } from './caller.js';
 
 const S = { type: 'string' };
@@ -100,7 +101,7 @@ export const BOOKING_TOOLS = [
     input_schema: obj({ business: S, phone: { type: 'string', description: 'E.164, e.g. +442071234567' }, request: { type: 'string', description: 'e.g. "a table for 2 on Friday 19 December at 19:30 under the name Szymon"' }, share_number: { type: 'boolean', description: 'Give them the user\'s mobile as the callback number' } }),
     preview: ({ business, phone, request, share_number }) => ({ summary: `phone ${business} on ${phone} and ask for ${request}${share_number ? ', giving them your mobile number' : ''}` }),
     run: input => placeCall(input),
-    enabled: callerReady,
+    enabled: () => callerReady(),
   },
   {
     name: 'booking_status',
@@ -143,5 +144,6 @@ export function bookingsPrompt() {
   const can = ['taxis (opens Uber, Bolt or Grab with the trip filled in)', 'restaurant and hotel searches'];
   if (duffel.ready()) can.push('booking flights' + (duffel.staysReady() ? ' and hotels' : '') + ' for real with booking_confirm' + (duffel.isTest() ? ' (TEST MODE: say no real money is spent)' : ''));
   if (callerReady()) can.push('phoning businesses to book with call_to_book');
+  if (bridgeOnline()) can.push('actually ordering in Grab, Uber, Bolt and other apps on the spare phone with phone_app_task (prefer this over links when the user wants it booked for them)');
   return `Bookings: ${can.join('; ')}. Always search first and tell the user the price; never say something is booked until a tool says booked.`;
 }

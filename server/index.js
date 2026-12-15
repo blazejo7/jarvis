@@ -9,6 +9,7 @@ import { facts, forget, recent } from './memory.js';
 import { available } from './providers.js';
 import { mountIntegrations } from './integrations/routes.js';
 import { mountBookings } from './bookings/index.js';
+import { mountDevice } from './bookings/device.js';
 import { mountPhone, phoneReady, callMe, scheduleBriefing, wireNumber } from './phone.js';
 import { mountAgents, agentTools } from './agents.js';
 // Register agent tools with the brain when the shared tool registry exists.
@@ -16,7 +17,9 @@ try { const t = await import('./tools.js'); t.registerTools?.(agentTools) } catc
 
 const app = express();
 app.set('trust proxy', true);
-app.use(express.json({ limit: '100kb' }));
+// Phone screenshots from the device bridge are bigger than chat messages.
+const bigJSON = express.json({ limit: '8mb' }), smallJSON = express.json({ limit: '100kb' });
+app.use((req, res, next) => (req.path.startsWith('/api/device/') ? auth(req, res, () => bigJSON(req, res, next)) : smallJSON(req, res, next)));
 app.use(express.urlencoded({ extended: false }));
 
 // Your devices sign in with JARVIS_TOKEN so strangers can't spend your credits.
@@ -60,6 +63,7 @@ app.post('/api/call-me', auth, async (req, res) => {
 mountPhone(app);
 mountIntegrations(app, auth);
 mountBookings(app, auth);
+mountDevice(app, auth);
 mountAgents(app, auth);
 
 // Serve the web app itself, so one URL works on every device.

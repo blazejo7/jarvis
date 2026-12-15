@@ -79,6 +79,7 @@ Just ask: "get me a Grab to Suvarnabhumi", "Uber to Heathrow from here", "table 
 - **Restaurants and hotels (works now):** looks the place up (with its phone number when OpenStreetMap has it) and opens OpenTable, Booking.com, Airbnb or Google with the search filled in.
 - **Jarvis phones to book (needs Twilio):** "call them and book it" makes Jarvis ring the restaurant, salon or garage from its own number, ask for exactly what you said, and text you the outcome. It never agrees to pay, a deposit or card details.
 - **Real bookings (needs a Duffel token):** flights, and hotels once Duffel enables Stays, booked and paid from your Duffel balance. Jarvis only books an offer it found itself, reads back the exact price, waits for your yes, re-checks the live price before paying (stops if it moved), and refuses anything over `BOOKING_MAX_AMOUNT`. A `duffel_test_` token books in test mode with no real money.
+- **Jarvis uses the real apps (spare phone):** with a spare Android phone plugged into a computer running [`phone-bridge`](phone-bridge/README.md), Jarvis opens Grab, Uber or Bolt, fills in the trip, stops on the price, and books after your yes. It texts you the driver details.
 - Bookings and call outcomes: "did the restaurant confirm?" or `/api/bookings`.
 
 ## Roadmap

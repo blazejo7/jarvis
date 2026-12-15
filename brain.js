@@ -80,6 +80,21 @@ function showBooking({ title, subtitle, options = [], quotes = [] }) {
   document.body.append(d);
 }
 
+// Approvals that arrive outside a chat turn (e.g. the spare phone reached the price screen).
+const seenApprovals = new Set();
+setInterval(async () => {
+  if (!getTok() || document.hidden) return;
+  try {
+    const r = await fetch('api/approvals', { headers: { authorization: 'Bearer ' + getTok() } });
+    if (!r.ok) return;
+    for (const p of await r.json()) if (p.tool === 'phone_app_confirm' && !seenApprovals.has(p.id)) {
+      seenApprovals.add(p.id);
+      const say = `Shall I ${p.summary}? Say yes to confirm.`;
+      window.J.queueSpeak(say); showApproval({ id: p.id, say });
+    }
+  } catch {}
+}, 5000);
+
 let client = null;
 function connect() {
   const k = getKey();
