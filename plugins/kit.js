@@ -21,6 +21,7 @@ function style() {
 .pk .kv span{font-size:19px;color:#fff}
 .pk .list{display:flex;flex-direction:column;gap:8px;margin:10px 0}
 .pk .row{display:flex;gap:12px;align-items:center;border-left:2px solid var(--c);padding:6px 10px;background:color-mix(in srgb,var(--c) 6%,transparent);animation:pkIn .45s both;text-decoration:none;color:inherit}
+.pk button.row{width:100%;color:inherit;background:color-mix(in srgb,var(--c) 6%,transparent)}.pk .row .t{text-align:left}
 .pk a.row:hover,.pk button.row:hover{background:color-mix(in srgb,var(--c) 16%,transparent)}
 .pk .row img{width:56px;height:56px;object-fit:cover;flex:none;border:1px solid color-mix(in srgb,var(--c) 40%,transparent)}
 .pk .row .t{flex:1;min-width:0}.pk .row .t b{display:block;color:#fff;font-size:17px}.pk .row .t span{opacity:.75;font-size:14px}

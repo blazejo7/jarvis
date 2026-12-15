@@ -53,7 +53,10 @@ export function search(q) {
   const w = String(q || '').toLowerCase().split(/\W+/).filter(x => x.length > 2);
   const all = [...custom, ...compiled];
   if (!w.length) return all;
-  return all.map(e => { const hay = (e.id + ' ' + (e.name || '') + ' ' + (e.desc || '') + ' ' + (e.cat || e.pack) + ' ' + (e.examples || []).join(' ')).toLowerCase(); return [w.filter(x => hay.includes(x)).length, e] })
+  return all.map(e => {
+    const cat = String(e.cat || e.pack).toLowerCase(), name = String(e.name || '').toLowerCase(), rest = (e.id + ' ' + (e.desc || '') + ' ' + (e.examples || []).join(' ')).toLowerCase();
+    return [w.reduce((n, x) => n + (cat.includes(x) ? 4 : 0) + (name.includes(x) ? 3 : 0) + (rest.includes(x) ? 1 : 0), 0), e];
+  })
     .filter(x => x[0]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
 }
 

@@ -802,6 +802,7 @@ export const skills = [
     examples: ['santander bikes near me', 'boris bikes near waterloo', 'bike docks near the british museum'],
     async run(m, k) {
       const p = await londonPlace(k, m[1]); k.status('CONTACTING TFL');
+      if (!(p.lat > 51.25 && p.lat < 51.75 && p.lon > -0.6 && p.lon < 0.35)) return k.say(`Santander Cycles only runs in London, and ${p.here ? 'you seem to be elsewhere' : p.name + ' is outside it'}. Try: boris bikes near Waterloo.`);
       const d = await k.get(`${TFL}Place?type=BikePoint&lat=${p.lat.toFixed(5)}&lon=${p.lon.toFixed(5)}&radius=600`, { ttl: 60 });
       const prop = (x, key) => +((x.additionalProperties || []).find(a => a.key === key) || {}).value || 0;
       const list = (d.places || []).map(x => ({ name: x.commonName, dist: x.distance, lat: x.lat, lon: x.lon, bikes: prop(x, 'NbBikes'), e: prop(x, 'NbEBikes'), free: prop(x, 'NbEmptyDocks') })).sort((a, b) => a.dist - b.dist).slice(0, 10);
