@@ -157,7 +157,7 @@ const STYLE = `<style>
 .spx-t td{padding:5px;border-bottom:1px solid color-mix(in srgb,var(--c) 15%,transparent);color:#fff;vertical-align:middle}
 .spx-t tr{animation:pkIn .4s both}.spx-t img{width:22px;height:22px;object-fit:contain;vertical-align:middle;margin-right:8px}
 .spx-t td:has(>.bar){width:22%;min-width:70px}.spx-t .bar{height:8px;background:linear-gradient(90deg,var(--c),var(--c2));box-shadow:0 0 8px var(--c);transform-origin:left;animation:pkGrow .9s both;min-width:2px}
-.spx-t tr.top td{background:color-mix(in srgb,#7dffb0 8%,transparent)}.spx-t tr.bot td{background:color-mix(in srgb,#ff6b6b 8%,transparent)}
+.spx-t tr.sptop td{background:color-mix(in srgb,#7dffb0 8%,transparent)}.spx-t tr.spbot td{background:color-mix(in srgb,#ff6b6b 8%,transparent)}
 .spx-rb{display:flex;flex-direction:column;gap:6px;margin:10px 0}
 .spx-rb>*{display:grid;grid-template-columns:24px 26px minmax(90px,30%) 1fr auto;gap:8px;align-items:center;font-size:14px;color:#fff;text-decoration:none;animation:pkIn .4s both}
 .spx-rb img{width:24px;height:24px;object-fit:cover;border-radius:3px}.spx-rb em{font:700 11px Orbitron,sans-serif;color:var(--c);font-style:normal}
@@ -291,7 +291,7 @@ export const skills = [
         if (soccer) {
           const max = Math.max(...es.map(e => +stat(e, 'points') || 0), 1);
           html += tbl(['#', 'Team', 'P', 'W', 'D', 'L', 'GD', 'Pts', ''], es.map((e, i) => [k.esc(stat(e, 'rank') || i + 1), team(e), ...['gamesPlayed', 'wins', 'ties', 'losses', 'pointDifferential'].map(x => k.esc(stat(e, x))), `<b>${k.esc(stat(e, 'points'))}</b>`, barCell(stat(e, 'points'), max)]),
-            es.map((e, i) => groups.length === 1 && n > 10 ? (i < 4 ? 'top' : i >= n - 3 ? 'bot' : '') : ''));
+            es.map((e, i) => groups.length === 1 && n > 10 ? (i < 4 ? 'sptop' : i >= n - 3 ? 'spbot' : '') : ''));
         } else {
           html += tbl(['#', 'Team', 'W', 'L', 'Pct', 'GB', 'Strk', ''], es.map((e, i) => [i + 1, team(e), stat(e, 'wins'), stat(e, 'losses'), stat(e, 'winPercent'), stat(e, 'gamesBehind'), stat(e, 'streak'), barCell(parseFloat(stat(e, 'winPercent')) || 0, 1, /^W/.test(stat(e, 'streak')) ? '#7dffb0' : /^L/.test(stat(e, 'streak')) ? '#ff6b6b' : '')].map(x => typeof x === 'string' && !x.startsWith('<') ? k.esc(x) : String(x))));
         }
@@ -501,7 +501,7 @@ export const skills = [
       const lead = ps[0], la = lead.athlete || {};
       k.panel('GOLF · ' + e.name, STYLE + k.ui.h(e.name, [fmtDate(e.date, false), e.status && e.status.type && e.status.type.detail].filter(Boolean).join(' · ')) +
         `<div style="display:flex;gap:14px;align-items:center;justify-content:center">${img(k, flagOf(la)).replace('<img', '<img style="width:64px;height:42px;object-fit:cover"')}${k.ui.big(String(sc(lead.score)), la.displayName || '')}</div>` +
-        tbl(['Pos', 'Player', 'To par', ''], ps.slice(0, 25).map((p, i) => [k.esc(p.order || i + 1), img(k, flagOf(p.athlete)) + k.esc((p.athlete && p.athlete.displayName) || ''), `<b style="color:${par(p) < 0 ? '#7dffb0' : par(p) > 0 ? '#ff6b6b' : '#fff'}">${k.esc(sc(p.score))}</b>`, barCell(worst - par(p) + 1, worst - best + 1)]), ps.slice(0, 25).map((p, i) => i === 0 ? 'top' : '')));
+        tbl(['Pos', 'Player', 'To par', ''], ps.slice(0, 25).map((p, i) => [k.esc(p.order || i + 1), img(k, flagOf(p.athlete)) + k.esc((p.athlete && p.athlete.displayName) || ''), `<b style="color:${par(p) < 0 ? '#7dffb0' : par(p) > 0 ? '#ff6b6b' : '#fff'}">${k.esc(sc(p.score))}</b>`, barCell(worst - par(p) + 1, worst - best + 1)]), ps.slice(0, 25).map((p, i) => i === 0 ? 'sptop' : '')));
       return k.say(`${ps[0].athlete.displayName} ${e.status && e.status.type && e.status.type.completed ? 'won' : 'leads'} ${e.name} at ${sc(ps[0].score)}.`);
     },
   },
@@ -537,7 +537,7 @@ export const skills = [
       const { e, c } = r, res = (c.competitors || []).slice().sort((a, b) => a.order - b.order), nm = x => x.athlete.displayName;
       k.panel('F1 · ' + e.name, STYLE + k.ui.h(e.name, [e.circuit && e.circuit.fullName, fmtDate(c.date, false)].filter(Boolean).join(' · ')) +
         podium(k, res) +
-        tbl(['Pos', 'Driver', 'Country'], res.map(x => [k.esc(x.order), img(k, flagOf(x.athlete)) + k.esc(nm(x)), k.esc((x.athlete.flag && x.athlete.flag.alt) || '')]), res.map((x, i) => i < 3 ? 'top' : '')) + k.ui.chips(['f1 driver standings', 'f1 qualifying results', 'when is the next f1 race']));
+        tbl(['Pos', 'Driver', 'Country'], res.map(x => [k.esc(x.order), img(k, flagOf(x.athlete)) + k.esc(nm(x)), k.esc((x.athlete.flag && x.athlete.flag.alt) || '')]), res.map((x, i) => i < 3 ? 'sptop' : '')) + k.ui.chips(['f1 driver standings', 'f1 qualifying results', 'when is the next f1 race']));
       return k.say(`${nm(res[0])} won the ${e.name}${res[2] ? `, ahead of ${nm(res[1])} and ${nm(res[2])}` : ''}.`);
     },
   },

@@ -22,6 +22,8 @@ const TZ = () => process.env.TZ || 'Asia/Bangkok';
 const obj = (props, req = Object.keys(props)) => ({ type: 'object', properties: props, required: req, additionalProperties: false });
 const str = { type: 'string' };
 
+import { SKILL_TOOL } from './skills-tool.js';
+
 // Tools the web app draws on screen. On the phone and Telegram they are skipped.
 export const DISPLAY_TOOLS = [
   { name: 'web_lookup', description: 'Search encyclopedic sources and show the results on the display.', input_schema: obj({ query: str }) },
@@ -31,6 +33,7 @@ export const DISPLAY_TOOLS = [
   { name: 'make_slides', description: 'Build a narrated slide briefing (overview/presentation) about a topic.', input_schema: obj({ topic: str }) },
   { name: 'open_browser', description: 'Open a website or search in the in-app browser panel.', input_schema: obj({ target: str }) },
   { name: 'close_display', description: 'Close panels on the display.', input_schema: obj({}) },
+  SKILL_TOOL,
 ].map(t => ({ ...t, strict: true }));
 
 const ESCALATE = { name: 'escalate_to_claude', description: 'Hand this request to Claude, the senior brain. Call it FIRST, before saying anything, when the request needs careful reasoning, analysis, advice, long or polished writing, code, maths, several steps, or when you are not confident. reason = a few words why.', input_schema: obj({ reason: str }), strict: true };

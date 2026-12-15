@@ -517,6 +517,7 @@ const intents=[
  [/(email|calendar|call me|phone|text me|lights|thermostat|home)/,m=>say(`My ${m[1]} systems aren't connected yet, ${userName}. That's planned for a later version.`)],
  [/^(?:look up|lookup|search(?: for)?|google|find(?: me)?|tell me about|who (?:is|was|are)|what (?:is|are|was)|show me|pull up|research)\s+(?:the |a |an )?(.+?)\??$/,m=>lookup(m[1])],
 ];
+const CORE_INTENTS=new Set(intents); // plug-in skills are tried just before these (after any added by skills/*.js)
 async function run(raw,fromClick,depth=0){
  let text=raw.trim();if(!text)return;
  const clean=text.toLowerCase().replace(/^(hey |ok |okay )?jarvis[,.!]?\s*/,'').replace(/[.!]+$/,'').replace(/\bplease\b/g,'').replace(/\s+/g,' ').trim();
@@ -532,7 +533,8 @@ async function run(raw,fromClick,depth=0){
  if(aliases[clean]&&depth<3)return run(aliases[clean],true,depth+1);
  const used=store.get('used',{});used[clean]=(used[clean]||0)+1;store.set('used',used);renderChips();
  try{
-  for(const [re,fn] of intents){const m=clean.match(re);if(m)return await fn(m)}
+  let pk=false;
+  for(const it of intents){if(!pk&&CORE_INTENTS.has(it)){pk=true;const p=window.plugins&&window.plugins.match(clean);if(p)return await window.plugins.exec(p,text)}const m=clean.match(it[0]);if(m)return await it[1](m)}
   if(window.brain&&window.brain.ready()){setStatus('THINKING');mode='think';return await window.brain.ask(text)}
   return await lookup(clean);
  }catch(e){console.error(e);mode='idle';return say(e.message==='nowhere'?`I couldn't find that location, ${userName}.`:`I hit a problem: ${e.message}. Please try again.`)}
@@ -595,6 +597,7 @@ $('#boot').onclick=start;$('#boot').onkeydown=e=>{if(e.key==='Enter'||e.key===' 
 }
 </script>
 <script type="module" src="brain.js"></script>
+<script type="module" src="plugins/router.js"></script>
 <script src="skills/live.js" defer></script>
 <script src="skills/quakes.js" defer></script>
 <script src="skills/agents.js" defer></script>
