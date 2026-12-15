@@ -90,7 +90,7 @@ export const BOOKING_TOOLS = [
       if (q.amount > MAX()) throw new Error(`That is over the ${MAX()} ${q.currency} booking limit, so I did not book it.`);
       const result = q.kind === 'flight' ? await duffel.bookFlight(q) : await duffel.bookStay(q);
       const b = ledger.record({ kind: q.kind, provider: q.provider, status: 'booked', summary: q.summary, ...result, test: duffel.isTest() });
-      return { booked: true, booking_id: b.id, ...result };
+      return { booked: true, booking_id: b.id, ...result, say: `Booked. Reference ${result.reference}, ${result.amount} ${result.currency}${duffel.isTest() ? ', in test mode' : ''}.` };
     },
     enabled: () => duffel.ready(),
   },

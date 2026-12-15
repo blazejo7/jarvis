@@ -62,7 +62,8 @@ test('ride options in London offer Uber first and accept "here" as pickup', asyn
 });
 
 test('unknown places give a clear error', async () => {
-  await assert.rejects(runRegistered('ride_options', { from: 'here', to: 'Nowhere at all', app: '' }, ctx), /couldn't find/);
+  const r = await runRegistered('ride_options', { from: 'here', to: 'Nowhere at all', app: '' }, ctx);
+  assert.match(r.error, /couldn't find/);
 });
 
 test('flight search returns cheapest first as stored quotes, without internal ids', async () => {

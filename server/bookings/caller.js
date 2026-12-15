@@ -104,5 +104,5 @@ export async function placeCall({ business, phone, request, share_number = true 
     timeLimit: 600,
   });
   ledger.update(id, { callSid: call.sid });
-  return { booking_id: id, status: 'calling', note: 'The call is under way. I will text you the outcome, and you can ask me for it.' };
+  return { booking_id: id, status: 'calling', note: 'The call is under way. I will text you the outcome, and you can ask me for it.', say: `Calling ${business} now. I'll let you know how it goes.` };
 }

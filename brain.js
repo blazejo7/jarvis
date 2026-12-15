@@ -21,7 +21,7 @@ const sid = (() => { try { let v = localStorage.getItem('jarvis.sid'); if (!v) {
 async function askServer(text) {
   const J = window.J;
   const filler = J.filler(); J.log('j', filler);
-  const r = await fetch('api/chat', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + getTok() }, body: JSON.stringify({ text, sessionId: sid, name: J.name() }) });
+  const r = await fetch('api/chat', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + getTok() }, body: JSON.stringify({ text, sessionId: sid, name: J.name(), context: J.roomContext() }) });
   if (r.status === 401) return J.say('The server needs your Jarvis token. Add it in settings.');
   if (!r.ok || !r.body) throw new Error('server HTTP ' + r.status);
   const reader = r.body.getReader(), dec = new TextDecoder();
@@ -38,11 +38,20 @@ async function askServer(text) {
       else if (ev.type === 'show' && ev.tool === 'approval') showApproval(ev.input)
       else if (ev.type === 'show' && ev.tool === 'booking_options') showBooking(ev.input)
       else if (ev.type === 'show') { runTool(SERVER_TOOL_MAP[ev.tool] || ev.tool, ev.input) }
+      else if (ev.type === 'tier') showTier(ev)
     }
   }
   if (said.trim()) J.log('j', said.trim());
 }
 const SERVER_TOOL_MAP = {};
+
+// Model hierarchy badge: which brain took this request (free model, Claude, or deep Claude).
+function showTier(t) {
+  const el = $('#s6'); if (!el) return;
+  el.textContent = t.tier === 'free' ? 'FREE · ' + String(t.provider || '').split(' ')[0].toUpperCase() : t.tier === 'deep' ? 'CLAUDE · DEEP' : 'CLAUDE';
+  el.title = `${t.provider} ${t.model || ''}${t.why ? ' (' + t.why + ')' : ''}`;
+  el.style.color = t.tier === 'free' ? 'var(--c2)' : '';
+}
 
 // Approval card for actions with side effects (send email, deploy, change data...).
 // Tapping Approve is the same as saying "yes"; the server runs the action only then.
@@ -53,7 +62,7 @@ function showApproval({ id, say }) {
   d.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;max-width:min(560px,92vw);padding:14px 16px;background:rgba(2,14,24,.92);border:1px solid rgba(79,216,255,.6);border-radius:12px;color:#cfefff;font-size:15px;box-shadow:0 0 30px rgba(79,216,255,.25)';
   const p = document.createElement('div'); p.textContent = say.replace(/ Say yes to confirm\.$/, ''); p.style.marginBottom = '10px';
   const btn = (label, approve) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'margin-right:8px;padding:8px 16px;border-radius:8px;border:1px solid rgba(79,216,255,.6);background:' + (approve ? 'rgba(79,216,255,.25)' : 'transparent') + ';color:inherit;font-size:15px;cursor:pointer';
-    b.onclick = async () => { d.remove(); try { const r = await (await fetch('api/approvals/' + id, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + getTok() }, body: JSON.stringify({ approve }) })).json(); window.J.say(r.done ? 'Done.' : r.cancelled ? 'Cancelled.' : 'That did not work: ' + (r.error || 'unknown error')) } catch { window.J.say('I could not reach the server.') } };
+    b.onclick = async () => { d.remove(); try { const r = await (await fetch('api/approvals/' + id, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + getTok() }, body: JSON.stringify({ approve }) })).json(); window.J.say(r.say || (r.done ? 'Done.' : r.cancelled ? 'Cancelled.' : 'That did not work: ' + (r.error || 'unknown error'))) } catch { window.J.say('I could not reach the server.') } };
     return b };
   d.append(p, btn('Approve', true), btn('Cancel', false));
   document.body.append(d);
@@ -155,6 +164,7 @@ async function ask(text) {
   const filler = J.filler(); // spoken immediately, before the network round-trip
   J.log('j', filler);
   history.push({ role: 'user', content: text });
+  showTier({ tier: 'claude', provider: 'Claude (browser key)', model: VOICE_MODEL });
   for (let step = 0; step < 5; step++) {
     let buf = '', said = '';
     const flush = (all) => {
@@ -192,13 +202,66 @@ window.brain = { ready: () => !!(server && getTok()) || !!client, ask: async t =
 
 // Settings dialog
 const cfg = $('#cfg');
-$('#gear').onclick = () => { $('#cname').value = window.J.name(); $('#ckey').value = getKey(); $('#ctok').value = getTok(); $('#srv').textContent = server ? `Server online: ${server.ais.join(', ')}${server.phone ? ', phone line ready' : ''}.` : 'No Jarvis server here (that is fine: built-in commands and the key below still work).'; cfg.hidden = false; $('#cname').focus() };
+$('#gear').onclick = () => { $('#cname').value = window.J.name(); $('#ckey').value = getKey(); $('#ctok').value = getTok(); $('#srv').textContent = server ? `Server online. Fast brain: ${(server.free || []).map(f => f.provider).join(', ') || 'none (add a free key)'}. Senior brain: ${server.claude ? 'Claude' : 'none'}.${server.phone ? ' Phone line ready.' : ''}${server.telegram ? ' Telegram ' + server.telegram + '.' : ''}${server.desktop ? ' PC connected.' : ''}` : 'No Jarvis server here (that is fine: built-in commands and the key below still work).'; $('#croom').checked = !!window.J.store.get('room', false); cfg.hidden = false; $('#cname').focus() };
 $('#ccancel').onclick = () => cfg.hidden = true;
 $('#cfgf').onsubmit = e => {
   e.preventDefault();
   const n = $('#cname').value.trim(); if (n) window.J.setName(n);
   try { const k = $('#ckey').value.trim(); k ? localStorage.setItem(KEY, k) : localStorage.removeItem(KEY) } catch {}
   try { const k = $('#ctok').value.trim(); k ? localStorage.setItem(TOK, k) : localStorage.removeItem(TOK) } catch {}
+  window.J.store.set('room', $('#croom').checked);
   connect(); cfg.hidden = true;
   window.J.say(server && getTok() ? 'Linked to my server. Memory and the phone line are shared across your devices.' : client ? 'Neural link established. I can think for myself now.' : 'Settings saved. Running on built-in commands.');
 };
+
+// --- Knowledge dump: paste, link, files (PDFs are read here in the browser) or drag and drop anywhere ---
+const dump = $('#dump'), dmsg = t => { $('#dmsg').textContent = t };
+const api = (path, opts = {}) => fetch(path, { ...opts, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + getTok(), ...(opts.headers || {}) } }).then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status); return j });
+const escH = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+async function refreshDump() {
+  if (!(server && getTok())) { $('#dlist').innerHTML = ''; return dmsg('The knowledge dump lives on your Jarvis server. Open Jarvis from your server address and add the token in settings.') }
+  try {
+    const { items } = await api('api/knowledge');
+    $('#dlist').innerHTML = items.length ? items.map(i => `<div><span title="${escH(i.preview)}">${escH(i.title)} <small style="opacity:.6">${i.at.slice(0, 10)}</small></span><button type="button" data-id="${i.id}" aria-label="Delete ${escH(i.title)}">✕</button></div>`).join('') : '<p style="opacity:.6">Nothing filed yet.</p>';
+    $('#dlist').querySelectorAll('button').forEach(b => b.onclick = async () => { await api('api/knowledge/' + b.dataset.id, { method: 'DELETE' }); refreshDump() });
+  } catch (e) { dmsg(e.message) }
+}
+async function fileText(f) {
+  if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) {
+    const pdfjs = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+    const doc = await pdfjs.getDocument({ data: await f.arrayBuffer() }).promise;
+    const pages = [];
+    for (let i = 1; i <= Math.min(doc.numPages, 300); i++) pages.push((await (await doc.getPage(i)).getTextContent()).items.map(x => x.str).join(' '));
+    return pages.join('\n\n');
+  }
+  return f.text();
+}
+async function feedFiles(files) {
+  for (const f of files) {
+    if (f.size > 20e6) { dmsg(`${f.name} is over 20 MB.`); continue }
+    dmsg(`Reading ${f.name}…`);
+    try { const r = await api('api/knowledge', { method: 'POST', body: JSON.stringify({ title: f.name, text: await fileText(f), source: 'file: ' + f.name }) }); dmsg(`Filed ${r.title} (${r.chunks} parts).`); window.J.log('j', `Filed "${r.title}" in my knowledge.`) } catch (e) { dmsg(`${f.name}: ${e.message}`) }
+  }
+  refreshDump();
+}
+function openDump() { dump.hidden = false; dmsg(''); refreshDump(); $('#dtext').focus() }
+$('#dumpb').onclick = openDump;
+$('#dclose').onclick = () => dump.hidden = true;
+$('#dfile').onchange = e => { feedFiles([...e.target.files]); e.target.value = '' };
+$('#dumpf').onsubmit = async e => {
+  e.preventDefault();
+  const text = $('#dtext').value.trim(), url = $('#durl').value.trim();
+  if (!text && !url) return dmsg('Paste something or add a link first.');
+  try {
+    if (url) { dmsg('Reading the page…'); const r = await api('api/knowledge', { method: 'POST', body: JSON.stringify({ url }) }); dmsg(`Filed ${r.title}.`); $('#durl').value = '' }
+    if (text) { const r = await api('api/knowledge', { method: 'POST', body: JSON.stringify({ text }) }); dmsg(`Filed "${r.title}".`); $('#dtext').value = '' }
+    window.J.say('Filed. Ask me about it any time.');
+    refreshDump();
+  } catch (err) { dmsg(err.message) }
+};
+let dragN = 0;
+addEventListener('dragenter', e => { if (e.dataTransfer?.types?.includes('Files')) { dragN++; document.body.classList.add('dragging') } });
+addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; document.body.classList.remove('dragging') } });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); dragN = 0; document.body.classList.remove('dragging'); const f = [...(e.dataTransfer?.files || [])]; if (f.length) { openDump(); feedFiles(f) } });

@@ -129,7 +129,7 @@ export async function step(t, screen) {
     const ap = requestApproval({
       sessionId: t.sessionId, channel: t.channel, tool: 'phone_app_confirm',
       summary: `confirm in ${t.appName}: ${summary} for ${price}`, details: { task: t.id },
-      run: async () => { t.approved = true; t.approvedSummary = `${summary} for ${price}`; t.status = 'running'; return { approved: true, note: 'Jarvis is tapping confirm on the phone now; the result follows.' } },
+      run: async () => { t.approved = true; t.approvedSummary = `${summary} for ${price}`; t.status = 'running'; return { approved: true, note: 'Jarvis is tapping confirm on the phone now; the result follows.', say: `Booking it in ${t.appName} now. I'll text you the details.` } },
     });
     t.approval = { id: ap.id, say: ap.say };
     textMe(`Jarvis: ${ap.say} Reply in Jarvis or tap Approve.`).catch(() => {});

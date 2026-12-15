@@ -2,9 +2,10 @@
 // A small JSON file is enough for one person; swap for a database later.
 import fs from 'node:fs';
 import path from 'node:path';
+import { redact } from './safety.js';
 
 const FILE = process.env.MEMORY_FILE || path.join(process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || './data', 'memory.json');
-const empty = () => ({ facts: [], log: [] });
+const empty = () => ({ facts: [], log: [], kv: {} });
 let mem = empty();
 try { mem = { ...empty(), ...JSON.parse(fs.readFileSync(FILE, 'utf8')) } } catch {}
 
@@ -30,8 +31,15 @@ export function forget(match) {
 }
 export const facts = () => mem.facts.slice();
 export function logEvent(kind, text) {
-  mem.log.push({ at: new Date().toISOString(), kind, text: String(text).slice(0, 500) });
+  mem.log.push({ at: new Date().toISOString(), kind, text: redact(String(text)).slice(0, 500) });
   mem.log = mem.log.slice(-500);
   save();
 }
 export const recent = (n = 20) => mem.log.slice(-n);
+export const DATA_DIR = path.dirname(FILE);
+
+// Small key-value store for router stats, learned escalations, Telegram pairing, reminders.
+export const kv = {
+  get: k => mem.kv[k],
+  set: (k, v) => { mem.kv[k] = v; save() },
+};
