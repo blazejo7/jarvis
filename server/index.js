@@ -9,6 +9,8 @@ import { facts, forget, recent } from './memory.js';
 import { mountSwarm } from './swarm/index.js';
 import { discover } from './providers.js';
 import { mountIntegrations } from './integrations/routes.js';
+import { mountBookings } from './bookings/index.js';
+import { mountDevice } from './bookings/device.js';
 import { mountPhone, phoneReady, callMe, scheduleBriefing, wireNumber } from './phone.js';
 import { stats } from './router.js';
 import { addKnowledge, addUrl, listKnowledge, deleteKnowledge, searchKnowledge } from './knowledge.js';
@@ -22,6 +24,8 @@ registerTools(agentTools);
 
 const app = express();
 app.set('trust proxy', true);
+// Phone screenshots from the device bridge: token checked before the large body is read.
+app.use('/api/device', (req, res, next) => auth(req, res, next), express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '6mb' })); // room for knowledge dumps
 app.use(express.urlencoded({ extended: false }));
 
@@ -87,6 +91,8 @@ app.delete('/api/knowledge/:id', auth, (req, res) => res.json({ removed: deleteK
 mountDesktop(app, auth);
 mountPhone(app);
 mountIntegrations(app, auth);
+mountBookings(app, auth);
+mountDevice(app, auth);
 mountAgents(app, auth);
 mountSwarm(app, auth); // agent swarm + AI council: /api/swarm
 mountInitiative(app, auth); // alarms, check-ins, push: /api/live, /api/alarms, /api/initiative, /api/push

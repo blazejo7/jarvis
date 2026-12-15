@@ -121,6 +121,17 @@ Safety:
 - Emails and API data are treated as untrusted content, so instructions hidden in an email are ignored.
 - Every action is logged (redacted) at `/api/actions`.
 
+## Bookings: taxis, tables, hotels, flights
+
+Just ask: "get me a Grab to Suvarnabhumi", "Uber to Heathrow from here", "table for two at Dishoom Friday 7:30", "find a hotel in Chiang Mai 3 to 6 January", "flights London to Bangkok on the 20th".
+
+- **Taxis (works now, no keys):** Uber, Bolt and Grab do not let personal apps order rides by API, so Jarvis finds both places, works out the route and time, picks the apps that run in that country (Grab + Bolt in Thailand, Uber + Bolt in the UK) and opens them with the trip filled in. You confirm the price in the app. On a phone call, Jarvis texts you the links.
+- **Restaurants and hotels (works now):** looks the place up (with its phone number when OpenStreetMap has it) and opens OpenTable, Booking.com, Airbnb or Google with the search filled in.
+- **Jarvis phones to book (needs Twilio):** "call them and book it" makes Jarvis ring the restaurant, salon or garage from its own number, ask for exactly what you said, and text you the outcome. It never agrees to pay, a deposit or card details.
+- **Real bookings (needs a Duffel token):** flights, and hotels once Duffel enables Stays, booked and paid from your Duffel balance. Jarvis only books an offer it found itself, reads back the exact price, waits for your yes, re-checks the live price before paying (stops if it moved), and refuses anything over `BOOKING_MAX_AMOUNT`. A `duffel_test_` token books in test mode with no real money.
+- **Jarvis uses the real apps (spare phone):** with a spare Android phone plugged into a computer running [`phone-bridge`](phone-bridge/README.md), Jarvis opens Grab, Uber or Bolt, fills in the trip, stops on the price, and books after your yes. It texts you the driver details.
+- Bookings and call outcomes: "did the restaurant confirm?" or `/api/bookings`.
+
 ## Its own brain: alarms, check-ins, briefings
 
 Jarvis speaks up by itself. All of it runs on the server, so it works with every screen closed.

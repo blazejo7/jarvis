@@ -36,6 +36,7 @@ async function askServer(text) {
       let ev; try { ev = JSON.parse(line) } catch { continue }
       if (ev.type === 'say') { J.queueSpeak(ev.text); said += ev.text + ' ' }
       else if (ev.type === 'show' && ev.tool === 'approval') showApproval(ev.input)
+      else if (ev.type === 'show' && ev.tool === 'booking_options') showBooking(ev.input)
       else if (ev.type === 'show') { runTool(SERVER_TOOL_MAP[ev.tool] || ev.tool, ev.input) }
       else if (ev.type === 'tier') showTier(ev)
     }
@@ -66,6 +67,42 @@ function showApproval({ id, say }) {
   d.append(p, btn('Approve', true), btn('Cancel', false));
   document.body.append(d);
 }
+
+// Booking card: ride apps, booking sites, and priced options Jarvis can book (after you approve).
+function showBooking({ title, subtitle, options = [], quotes = [] }) {
+  document.querySelector('#booking')?.remove();
+  const d = document.createElement('div');
+  d.id = 'booking';
+  d.style.cssText = 'position:fixed;right:24px;top:84px;z-index:55;width:min(380px,92vw);max-height:70vh;overflow:auto;padding:16px;background:rgba(2,14,24,.92);border:1px solid rgba(79,216,255,.6);border-radius:14px;color:#cfefff;font-size:15px;box-shadow:0 0 30px rgba(79,216,255,.25);animation:fadein .3s';
+  const h = document.createElement('div'); h.textContent = title || 'Booking'; h.style.cssText = 'font-size:18px;letter-spacing:.06em;text-transform:uppercase;color:#4fd8ff';
+  const sub = document.createElement('div'); sub.textContent = subtitle || ''; sub.style.cssText = 'opacity:.75;margin:4px 0 12px';
+  const x = document.createElement('button'); x.textContent = '×'; x.setAttribute('aria-label', 'Close'); x.style.cssText = 'position:absolute;right:10px;top:6px;background:none;border:0;color:inherit;font-size:22px;cursor:pointer'; x.onclick = () => d.remove();
+  d.append(x, h, sub);
+  const btn = (label, onclick, strong) => { const b = document.createElement('button'); b.textContent = label; b.onclick = onclick; b.style.cssText = 'display:block;width:100%;text-align:left;margin:6px 0;padding:10px 12px;border-radius:10px;border:1px solid rgba(79,216,255,.5);background:' + (strong ? 'rgba(79,216,255,.22)' : 'transparent') + ';color:inherit;font-size:15px;cursor:pointer'; return b };
+  for (const q of quotes) d.append(btn(q.summary, () => { d.remove(); askServer(`Book option ${q.id}: ${q.summary}`) }, true));
+  for (const o of options) d.append(btn('Open ' + o.name, () => {
+    // App links (bolt://, grab://) fall back to the website if the app is not installed.
+    if (/^https?:/.test(o.url)) return window.open(o.url, '_blank', 'noopener');
+    location.href = o.url;
+    if (o.fallback) setTimeout(() => { if (!document.hidden) window.open(o.fallback, '_blank', 'noopener') }, 1500);
+  }));
+  document.body.append(d);
+}
+
+// Approvals that arrive outside a chat turn (e.g. the spare phone reached the price screen).
+const seenApprovals = new Set();
+setInterval(async () => {
+  if (!getTok() || document.hidden) return;
+  try {
+    const r = await fetch('api/approvals', { headers: { authorization: 'Bearer ' + getTok() } });
+    if (!r.ok) return;
+    for (const p of await r.json()) if (p.tool === 'phone_app_confirm' && !seenApprovals.has(p.id)) {
+      seenApprovals.add(p.id);
+      const say = `Shall I ${p.summary}? Say yes to confirm.`;
+      window.J.queueSpeak(say); showApproval({ id: p.id, say });
+    }
+  } catch {}
+}, 5000);
 
 let client = null;
 function connect() {
