@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { converse, MODEL } from './brain.js';
 import { facts, forget, recent } from './memory.js';
 import { available } from './providers.js';
+import { mountIntegrations } from './integrations/routes.js';
 import { mountPhone, phoneReady, callMe, scheduleBriefing, wireNumber } from './phone.js';
 import { mountAgents, agentTools } from './agents.js';
 // Register agent tools with the brain when the shared tool registry exists.
@@ -56,6 +57,7 @@ app.post('/api/call-me', auth, async (req, res) => {
 });
 
 mountPhone(app);
+mountIntegrations(app, auth);
 mountAgents(app, auth);
 
 // Serve the web app itself, so one URL works on every device.
