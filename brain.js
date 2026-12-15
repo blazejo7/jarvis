@@ -119,6 +119,7 @@ const tools = [
   { name: 'show_globe', description: 'Show the spinning 3D globe, optionally locking onto a place. Pass an empty string for the whole globe.', input_schema: { type: 'object', properties: { place: { type: 'string' } }, required: ['place'], additionalProperties: false }, strict: true },
   { name: 'show_weather', description: 'Show current weather and a 6 day forecast for a city.', input_schema: { type: 'object', properties: { place: { type: 'string' } }, required: ['place'], additionalProperties: false }, strict: true },
   { name: 'close_display', description: 'Close whatever is on the holographic display.', input_schema: { type: 'object', properties: {}, additionalProperties: false }, strict: true },
+  { name: 'use_skill', description: 'Run one of Jarvis\'s ~600 plug-in skills, phrased the way the user would say it. Live data: "premier league table", "when is the next f1 race", "recipe for pad thai", "upcoming rocket launches", "air quality in delhi", "time in tokyo and new york", "convert 5 miles to km", "coffee shops near me", "tube status", "tell me a joke", "let\'s play trivia", "translate thank you to thai", "paintings by monet", "play jazz radio". Experts that write or design: "seo for steel gates", "write an email to my accountant about the vat return", "design a logo for steel and sap", "sketch a fox", "design a dashboard for my orders", "improve this prompt: ...", "business plan for ...", "workout plan for ...". If it returns try_these, retry with the closest phrasing. "make a skill for X" creates a new skill.', input_schema: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'], additionalProperties: false }, strict: true },
 ];
 
 async function runTool(name, input) {
@@ -131,6 +132,7 @@ async function runTool(name, input) {
     else if (name === 'close_display') J.closeHolo();
     else if (name === 'make_slides') await J.slides(input.topic);
     else if (name === 'open_browser') await J.openSite(input.target);
+    else if (name === 'use_skill') { if (!window.plugins) return { ok: false, error: 'skills still loading' }; return await window.plugins.tryPhrase(input.command) }
     return { ok: true };
   } catch (e) { return { ok: false, error: String(e.message || e) } }
 }

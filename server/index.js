@@ -25,6 +25,7 @@ import { mountInitiative, startInitiative } from './initiative.js';
 import { mountMcp } from './mcp/index.js';
 import { mountLab } from './lab.js';
 import { mountStt } from './stt.js';
+import { mountExperts } from './experts.js';
 registerTools(agentTools);
 
 const app = express();
@@ -94,6 +95,7 @@ app.post('/api/knowledge', auth, async (req, res) => {
 app.delete('/api/knowledge/:id', auth, (req, res) => res.json({ removed: deleteKnowledge(req.params.id) }));
 
 mountDesktop(app, auth);
+mountExperts(app, auth); // expert AI skills (/api/expert) and skills made by the forge (/api/skills)
 mountPhone(app);
 mountBland(app); // Bland AI voice calls: /bland/ask (brain tool), /bland/done (call summaries)
 mountIntegrations(app, auth);
