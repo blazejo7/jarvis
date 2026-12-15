@@ -63,6 +63,67 @@ On the server, Jarvis answers instantly and sends bigger jobs to a swarm that wo
 - The **Hive** panel (bottom left) shows the agents live. When a job finishes Jarvis says the result, and can phone you if you asked.
 - API: `POST /api/swarm {goal, kind: swarm|council|debate, call}`, `GET /api/swarm`, `GET /api/swarm/:id`, `GET /api/swarm/events` (SSE). Code: `server/swarm/`.
 
+## Model hierarchy (free first, Claude when it matters)
+
+Every request is routed to the cheapest brain that can handle it well, fastest first:
+
+| Tier | Who | Used for |
+|---|---|---|
+| Instant | Built-in commands and learned shortcuts (browser) | Maps, globe, weather panels, anything you've said before: no AI call |
+| Free | Groq, NVIDIA Nemotron, OpenRouter `:free`, local Ollama (in that order, falling over on errors) | Greetings, quick facts, "show me…", weather, notes, reminders, PC commands |
+| Claude | Claude Haiku 5.5 | Real conversation, advice, writing, multi-step asks |
+| Deep | Claude Sonnet 5.5 (`DEEP_MODEL`) | Analysis, code, maths, plans, or when you say "ask Claude" / "think hard" |
+
+The free model can hand any request up to Claude by itself. It learns: every hand-over (and every "that's wrong" after a free answer) is remembered, and similar requests go straight to Claude next time. The **Brain** readout in the HUD shows who answered. `GET /api/brain` shows speed and failure stats per model.
+
+## Safety
+
+- **Secret redaction:** API keys, tokens, passwords, one-time codes and card numbers are hidden before anything reaches a free model, and in every log (ported from OpenUltron).
+- **Approval before side effects:** shutting down or restarting your PC, closing apps and other risky actions are held until you say "yes" (or press approve). The question is written by code, so you approve exactly what will happen.
+- **Action log:** every tool Jarvis runs is logged at `GET /api/actions`.
+
+## Knowledge dump
+
+Press ⇩ in the header (or drag files anywhere onto Jarvis) to paste notes, add links, or drop text, Markdown, CSV and PDF files. You can also say "Jarvis, note this: …", or send notes, links and text files to the Telegram bot. Jarvis searches it all when you ask about it.
+
+## Telegram bot
+
+Create a bot with [@BotFather](https://t.me/BotFather), set `TELEGRAM_BOT_TOKEN` on the server, then send your bot `/start <your JARVIS_TOKEN>` once to pair it. Text and voice notes in (voice needs `GROQ_API_KEY`), replies out. Reminders ("remind me in 20 minutes to…") arrive there, or as a phone call if Telegram isn't set up.
+
+## PC control (desktop agent)
+
+Run this on your computer (Node 20+, nothing to install):
+
+```
+node desktop/jarvis-desktop.mjs https://YOUR-JARVIS-SERVER JARVIS_TOKEN
+```
+
+Then say "open Spotify", "volume 30", "next song", "lock my computer", "open youtube.com" or "shut down my PC" (asks first). The agent connects out to your server, so no ports are opened, and it only knows a fixed list of actions. Add your own apps in `desktop/jarvis-apps.json`.
+
+## Room context
+
+In always-listen mode, tick "Room context" in settings and Jarvis uses the last few minutes of conversation it overheard when you ask "what do you think, Jarvis?". You can say its name anywhere in the sentence. The overheard text stays in the browser and is only sent along with a question.
+
+## Connections: email, calendar, apps, data and work
+
+Open `/connections.html` on your Jarvis server (or Settings > Connections) to connect:
+
+- **Gmail + Google Calendar**, as many Gmail accounts as you like (Google sign-in, one-time Google Cloud setup shown on the page).
+- **Railway** and **Vercel** (apps, deployments, logs, variables), **Supabase/Postgres** (your data), **Shopify** (orders, products, customers), and **any HTTPS API**.
+- **About your work**: private context Jarvis keeps in mind.
+
+Then just ask: "any emails from the accountant this week?", "reply to the courier saying Thursday works", "are my Railway apps healthy?", "how many orders yesterday?", "add chase supplier invoice to my list".
+
+Safety:
+- Secrets are encrypted (AES-256-GCM) in `vault.enc` on the server's data volume, keyed by `JARVIS_VAULT_KEY` (or `JARVIS_TOKEN`). They are never in the repo, never sent to the AI, and never shown again in the UI.
+- Reads run straight away. Anything that sends, deletes, deploys, changes data or spends money becomes a pending action: Jarvis reads back exactly what it will do and runs it only after **you** say yes (or tap Approve). The AI cannot approve its own actions.
+- Database reads run in a read-only transaction; GraphQL mutations and non-GET API calls always need approval; API calls cannot leave the connected site.
+- Emails and API data are treated as untrusted content, so instructions hidden in an email are ignored.
+- Every action is logged (redacted) at `/api/actions`.
+
+## Credits
+
+Ideas and some code adapted from [OpenUltron](https://github.com/codeWithNitish01/OpenUltron) and [OpenJarvis](https://github.com/open-jarvis/OpenJarvis) (Apache-2.0, see NOTICE), and ideas (no code) from [isair/jarvis](https://github.com/isair/jarvis).
 ## Roadmap
 
 1. **Mark I (this):** HUD, voice, chat, panels, free data skills, learning shortcuts, optional Claude brain.
