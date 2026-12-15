@@ -26,11 +26,10 @@
   function showBriefing(job) {
     const b = job.result;
     const slides = [...b.slides];
-    const wb = J.holo('AGENT BRIEFING · ' + b.title.toUpperCase(), `<div class="slides" tabindex="0">${slides.map((s, i) => `<section class="slide"><h3>${esc(s.heading)}</h3><ul>${s.bullets.map((x, k) => `<li style="animation-delay:${.15 + k * .2}s">${esc(x)}</li>`).join('')}</ul><div class="n">${i + 1} / ${slides.length + 1}</div></section>`).join('')}<section class="slide"><h3>Sources</h3><ul>${b.sources.slice(0, 10).map(s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener" style="color:var(--c2)">${esc(s.title)}</a></li>`).join('')}</ul><div class="n">${slides.length + 1} / ${slides.length + 1}</div></section></div>`, 'slides');
-    const sc = wb.firstChild; let cur = 0;
-    const go = i => { cur = Math.max(0, Math.min(slides.length, i)); sc.scrollTo({ left: sc.clientWidth * cur, behavior: 'smooth' }) };
-    sc.onclick = () => go(cur + 1);
-    sc.onkeydown = e => { if (e.key === 'ArrowRight') go(cur + 1); if (e.key === 'ArrowLeft') go(cur - 1) };
+    const host = u => { try { return new URL(u).hostname.replace(/^www\./, '') } catch { return '' } };
+    const deck = slides.map(s => ({ h: s.heading, b: s.bullets }));
+    if (b.sources?.length) deck.push({ h: 'Sources', b: b.sources.slice(0, 8).map(s => `${s.title}${host(s.url) ? ' (' + host(s.url) + ')' : ''}`) });
+    window.JarvisUI.slides(b.title, deck, { kicker: 'Agent briefing', onChange: (i, d) => { if (i > 0 && d.h !== 'Sources') J.queueSpeak(d.h + '. ' + (d.b[0] || '')) } });
     J.sfx.open();
     J.queueSpeak(`Your briefing on ${b.title} is ready. ${b.spoken_summary}`);
     J.log('j', `Briefing ready: ${b.title}. ${b.spoken_summary}`);

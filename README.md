@@ -25,7 +25,7 @@ A voice-and-chat personal assistant with an animated holographic HUD. It runs in
 | "Close the map" / "Close" | Closes one panel type or everything |
 | "Call me Tony" | Changes how it addresses you |
 
-Panels tile automatically (up to 4) and the core orb docks into the corner while they're open. Tick "Always listen" and just say "Jarvis, ...". Space bar = talk, Esc = close.
+Panels tile automatically (up to 6), tidy themselves away when idle, and the core orb docks into the corner while they're open (see Interface below). Tick "Always listen" and just say "Jarvis, ...". Space bar = talk, Esc = close.
 
 ## Mark III: agents and live skills
 
@@ -49,6 +49,31 @@ New skills live in `skills/` and register their own phrases with `J.addIntent`, 
 - **Skill forge:** "make a skill for writing wedding speeches" designs a new expert skill and keeps it on every device.
 - **Speed:** only a small catalogue of triggers loads at start; each pack loads the first time you use it. The Claude brain reaches every skill through one `use_skill` tool.
 - **Adding skills:** see `plugins/README.md`, then run `node plugins/build.mjs`.
+
+## Interface (ui/)
+
+The look and the panel system live in `ui/`, separate from the skills, so other work can plug in without touching them.
+
+- `ui/orb.js`: the breathing WebGL orb (plasma core, voice spectrum ring, orbiting rings). It reacts to the mic, pulses on every spoken word, and can follow any `<audio>` element (`JarvisUI.orb.attachAudio(el)`, e.g. server voices). Falls back to 2D without WebGL and lowers its resolution on slow phones. Nine colour schemes: say "synthwave mode", "change colours", or tap the half-circle button.
+- `ui/wm.js`: the panel window manager. Panels beam out of the orb and tile; the orb docks to a corner (drag it to any corner) and keeps talking with captions. Browser and slides open big with the rest in a side column. Drag a title bar onto another panel to swap them, drag the divider to resize, switch to free floating windows with FREE, or tap ⤢ for full screen. On phones panels become a swipeable stack.
+- Panels tidy themselves away after 8 minutes untouched (browser and slides 24), with a 30 second fade warning. Pin one (⊙ or "pin that") to keep it. Say "close that", "clear the screen", "auto close after 5 minutes" or "keep panels open".
+- `ui/panels.js` and `ui/weather.js`: rich panel types: live `map` (pulsing rings sized by value, floating labels, optional fly-through tour), `globe`, `stats` (count-up numbers and sparklines), animated `weather` (rain, snow, storms with lightning, clouds and fog blown by the real wind, sun or starry night), plus `slides`, `cards`, `table`, `tasks` (live agent board), `text`, `image`, `browser`.
+
+### Opening panels from anywhere
+
+```js
+// in the page
+const h = JarvisUI.show({ type: 'map', title: 'EARTHQUAKES · 24H', tour: 3,
+  points: [{ lat: 35.6, lon: 139.7, label: 'M5.8 Tokyo', value: 5.8, info: 'Depth 30 km' }] });
+h.update({ points: [...] });           // live update in place (same id = same panel)
+JarvisUI.slides('Apollo', [{ h: 'Title', b: ['point', 'point'], img: 'https://...' }]);
+JarvisUI.show({ type: 'tasks', id: 'swarm', title: 'AGENTS', items: [{ label: 'Research', status: 'running' }] });
+JarvisUI.close('map'); JarvisUI.on('open', h => ...);
+// from a module that shouldn't import anything
+dispatchEvent(new CustomEvent('jarvis:open-panel', { detail: { type: 'text', title: 'NOTE', text: 'Hi' } }));
+```
+
+From the server, stream `{"type":"panel","panel":{...same spec...}}` on `/api/chat`, or give the brain a `show_panel` tool whose input is a spec. `show()` refuses raw HTML, so AI or server content can't inject markup. New types: `JarvisUI.registerPanel('name', (body, data, handle) => {...})`.
 
 ## Optional brain (Claude)
 
