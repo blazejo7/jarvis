@@ -160,3 +160,23 @@ Ideas and some code adapted from [OpenUltron](https://github.com/codeWithNitish0
 3. **Agent hierarchy and multi-AI:** a fast voice agent up front that answers instantly, handing heavier work to specialist sub-agents (research, browsing, bookings, coding) in the background. A router can send tasks to Claude, ChatGPT, Gemini or Grok and compare answers. Skills become plugins, so hundreds of free APIs can be added.
 4. **Phone:** its own number (e.g. Twilio, about $1/month plus per-minute) so it can call you with updates and you can call it.
 5. **Life integrations:** email and calendar (Gmail/Google Calendar), business tools, smart home (Home Assistant), and actions like booking a taxi, each with a confirm step before anything that costs money.
+
+## Plug-in tool servers (MCP)
+
+Jarvis is an MCP client, so any [Model Context Protocol](https://modelcontextprotocol.io) server plugs straight into its brain. The brain sees two small tools (`mcp_find_tools`, `mcp_call`), so prompts stay fast however many servers are connected. Anything not marked read-only is held for your approval first, and every result is treated as untrusted data.
+
+Presets switch on by themselves when their Railway Variables exist:
+
+| Server | Variables | Gives Jarvis |
+|---|---|---|
+| DeepWiki | none (on by default; `MCP_DEFAULTS=0` turns it off) | Docs and answers about any GitHub repo |
+| GitHub | `GITHUB_PAT` | Repos, issues, PRs |
+| Stripe | `STRIPE_API_KEY` (restricted key) | Payments, customers, invoices |
+| Xero | `XERO_CLIENT_ID`, `XERO_CLIENT_SECRET` (Xero custom connection) | Accounting: invoices, contacts, P&L |
+| Notion | `NOTION_TOKEN` | Pages and databases |
+| Exa / Tavily / Firecrawl / Brave | `EXA_API_KEY` / `TAVILY_API_KEY` / `FIRECRAWL_API_KEY` / `BRAVE_API_KEY` | Better web search and scraping |
+| Google Maps | `GOOGLE_MAPS_API_KEY` | Places, routes |
+| Home Assistant | `HA_URL`, `HA_TOKEN` | Lights, heating, sensors |
+| Playwright | `MCP_PLAYWRIGHT=1` (needs Chromium in the image) | A headless browser |
+
+Any other server: `MCP_SERVERS='[{"id":"name","url":"https://…/mcp","headers":{"Authorization":"Bearer …"}}]'`, or `POST /api/mcp/servers` with the token. `GET /api/mcp` shows what's connected.
