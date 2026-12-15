@@ -7,6 +7,12 @@ import { k } from './kit.js';
 const RESERVED = /^(research|news|headlines|timer|set a timer|remind me|reminder|close|clear|mute|unmute|next|previous|back|hi|hello|hey|thanks|call me|when i say|if i say|forget)\b/;
 
 const compiled = CATALOG.map(e => ({ ...e, rx: new RegExp(e.re, e.flags || '') }));
+// Names, descriptions and examples load on demand (skills panel, search, the brain's hints).
+let META = null;
+export async function meta() {
+  if (!META) { META = (await import('./catalog-meta.js')).default; for (const e of compiled) Object.assign(e, META[e.id]) }
+  return META;
+}
 let custom = [];
 const packs = {};
 const loadPack = p => packs[p] || (packs[p] = import(`./packs/${p}.js`).then(m => m.skills || m.default));
@@ -38,16 +44,16 @@ export async function exec({ e, m }, text) {
 export async function tryPhrase(phrase) {
   const clean = String(phrase || '').toLowerCase().replace(/[.!?]+$/, '').replace(/\s+/g, ' ').trim();
   const r = match(clean);
-  if (!r) return { ok: false, error: 'no skill matched', closest: search(clean).slice(0, 6).map(e => e.examples[0]) };
+  if (!r) { await meta(); return { ok: false, error: 'no skill matched that phrase', try_these: search(clean).slice(0, 8).map(e => e.examples[0]) } }
   await exec(r, phrase);
-  return { ok: true, skill: r.e.name };
+  return { ok: true, skill: r.e.id };
 }
 
 export function search(q) {
   const w = String(q || '').toLowerCase().split(/\W+/).filter(x => x.length > 2);
   const all = [...custom, ...compiled];
   if (!w.length) return all;
-  return all.map(e => { const hay = (e.name + ' ' + e.desc + ' ' + e.cat + ' ' + e.examples.join(' ')).toLowerCase(); return [w.filter(x => hay.includes(x)).length, e] })
+  return all.map(e => { const hay = (e.id + ' ' + (e.name || '') + ' ' + (e.desc || '') + ' ' + (e.cat || e.pack) + ' ' + (e.examples || []).join(' ')).toLowerCase(); return [w.filter(x => hay.includes(x)).length, e] })
     .filter(x => x[0]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
 }
 
@@ -58,7 +64,7 @@ export function addCustom(def) {
 export const count = () => compiled.length + custom.length;
 export const all = () => [...custom, ...compiled];
 
-window.plugins = { match, exec, tryPhrase, search, addCustom, count, all, reload: loadCustom };
+window.plugins = { match, exec, tryPhrase, search, addCustom, count, all, meta, reload: loadCustom };
 // Sync skills made on other devices (server mode).
 (async () => {
   try {

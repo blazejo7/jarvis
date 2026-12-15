@@ -7,7 +7,7 @@ export const skills = [
     re: /^(?:what can you do|what (?:skills|abilities) do you have|(?:list|show)(?: me)?(?: all)?(?: your| the)? (?:skills|abilities|plugins)|skills?(?: list| catalogue| catalog)?|(?:do you have )?(?:a )?skills? (?:for|about) (.+))$/,
     examples: ['what can you do', 'show me your skills', 'skills for seo', 'list all skills'],
     async run(m, k) {
-      const P = window.plugins, q = m[1] || '';
+      const P = window.plugins, q = m[1] || ''; await P.meta();
       const list = q ? P.search(q) : P.all();
       const cats = {}; for (const e of P.all()) cats[e.cat] = (cats[e.cat] || 0) + 1;
       const wb = k.panel(q ? 'SKILLS · ' + q : `SKILLS · ${P.count()} LOADED`, `
@@ -54,7 +54,7 @@ export const skills = [
     re: /^(?:surprise me|random skill|show me something (?:cool|interesting|random)|i'?m bored)$/,
     examples: ['surprise me', "i'm bored"],
     async run(m, k) {
-      const pool = window.plugins.all().filter(e => !e.expert && !e.custom && e.cat !== 'core');
+      await window.plugins.meta(); const pool = window.plugins.all().filter(e => !e.expert && !e.custom && e.cat !== 'core');
       const e = k.pick(pool); return k.run(e.examples[0]);
     },
   },

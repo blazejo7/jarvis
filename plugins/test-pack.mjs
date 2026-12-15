@@ -24,6 +24,7 @@ const k = {
   status() {}, run(p) { log.push(`RUN ${p}`) }, name: () => 'sir',
   async geocode(q) { const g = await k.get('https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name=' + encodeURIComponent(q)); const r = g.results?.[0]; if (!r) throw new Error('nowhere'); return { lat: r.latitude, lon: r.longitude, name: r.name, country: r.country, cc: r.country_code, tz: r.timezone } },
   async here() { return { lat: 51.5072, lon: -0.1276, name: 'London', cc: 'GB', tz: 'Europe/London' } },
+  async mapPoints(t, pts, o = {}) { log.push(`MAPPOINTS ${t} (${(pts || []).length} points)`); if ((pts || []).some(p => !isFinite(+p.lat) || !isFinite(+p.lon))) log.push('WARN mapPoints got a point without lat/lon'); return real.mapPoints.call(this, t, pts, o) },
   map(p) { log.push('MAP ' + p) }, globe(a, b, l) { log.push('GLOBE ' + l) }, lib: async () => {},
 };
 const file = process.argv[2], only = process.argv[3];

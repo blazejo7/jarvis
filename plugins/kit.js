@@ -47,6 +47,15 @@ function style() {
 .pk .qr{display:block;margin:12px auto;background:#fff;padding:10px;max-width:min(320px,80%)}
 .pk p{margin:6px 0}
 .pk .note{opacity:.6;font-size:13px;margin-top:12px}
+.pk .pkmap{width:100%;min-height:260px;border:1px solid color-mix(in srgb,var(--c) 40%,transparent);margin-top:8px;background:#02070d}
+.pkpin{position:relative;width:100%;height:100%}.pkpin i{position:absolute;inset:30%;border-radius:50%;background:var(--pc,#ffb347);box-shadow:0 0 14px var(--pc,#ffb347),0 0 4px #fff}
+.pkpin b{position:absolute;inset:0;border-radius:50%;border:2px solid var(--pc,#ffb347);opacity:0;animation:pkPulse 2.4s ease-out infinite}.pkpin b+b{animation-delay:.8s}.pkpin b+b+b{animation-delay:1.6s}
+.leaflet-tooltip.pklabel{background:rgba(2,12,20,.85);border:1px solid var(--c);color:#fff;font:600 12px Rajdhani,sans-serif;letter-spacing:.04em;box-shadow:0 0 10px color-mix(in srgb,var(--c) 50%,transparent);padding:2px 7px}
+.leaflet-tooltip.pklabel:before{display:none}.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:rgba(2,12,20,.92)!important;color:#dff!important;border:1px solid var(--c)}
+.pkroute{stroke-dasharray:8 10;animation:pkDash 1.2s linear infinite}
+.pk .gauge{display:block;margin:6px auto;width:min(220px,60%)}.pk .gauge circle.v{transition:stroke-dashoffset 1.4s cubic-bezier(.2,.8,.2,1);filter:drop-shadow(0 0 6px currentColor)}
+@keyframes pkPulse{0%{transform:scale(.3);opacity:.9}100%{transform:scale(1.6);opacity:0}}
+@keyframes pkDash{to{stroke-dashoffset:-36}}
 @keyframes pkIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes pkGrow{from{transform:scaleX(0)}}
 @keyframes pkDraw{from{stroke-dashoffset:3000}}`;
@@ -74,6 +83,9 @@ const ui = {
     const pts = vals.map((v, i) => [(i / (vals.length - 1) * w).toFixed(1), (h - 6 - (v - mn) / r * (h - 12)).toFixed(1)]);
     const l = 'M' + pts.map(p => p.join(',')).join('L');
     return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><path class="a" d="${l}L${w},${h}L0,${h}Z"/><path class="l" d="${l}"/></svg>${labels ? `<div style="display:flex;justify-content:space-between;font-size:12px;opacity:.7"><span>${esc(labels[0])}</span><span>${esc(labels[1])}</span></div>` : ''}` },
+  // Animated ring gauge: value out of max, colour by level (or pass a CSS colour).
+  gauge: (value, max, label, color) => { const v = Math.max(0, Math.min(1, (+value || 0) / (max || 100))), r = 52, c = 2 * Math.PI * r, col = color || (v < .34 ? '#7dffb0' : v < .67 ? '#ffd166' : '#ff6b6b');
+    return `<svg class="gauge" viewBox="0 0 140 140" style="color:${col}"><circle cx="70" cy="70" r="${r}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="12"/><circle class="v" cx="70" cy="70" r="${r}" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" transform="rotate(-90 70 70)" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${c.toFixed(1)}" data-to="${(c * (1 - v)).toFixed(1)}"/><text x="70" y="72" text-anchor="middle" fill="#fff" font-family="Orbitron,sans-serif" font-size="26" font-weight="700">${esc(num(value, 0))}</text><text x="70" y="94" text-anchor="middle" fill="currentColor" font-family="Rajdhani,sans-serif" font-size="12">${esc(label || '')}</text></svg>` },
   chips: phrases => `<div class="chips">${phrases.map(p => `<button type="button" data-run="${esc(p)}">${esc(p)}</button>`).join('')}</div>`,
   links: pairs => `<div class="links">${pairs.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} ↗</a>`).join('')}</div>`,
   qr: (data, size = 300) => `<img class="qr" alt="QR code" src="https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(data)}">`,
@@ -102,6 +114,7 @@ export const k = {
     style();
     const wb = J().holo(String(title).toUpperCase(), `<div class="pk">${html}</div>`, kind);
     wb.addEventListener('click', e => { const b = e.target.closest('[data-run]'); if (b) J().run(b.dataset.run, true) });
+    requestAnimationFrame(() => setTimeout(() => wb.querySelectorAll('circle[data-to]').forEach(c => c.style.strokeDashoffset = c.dataset.to), 60));
     return wb;
   },
   say: (t, o) => J().say(t, o),
@@ -117,6 +130,35 @@ export const k = {
   store: {
     get(key, def) { try { return JSON.parse(localStorage.getItem('jarvis.pk.' + key)) ?? def } catch { return def } },
     set(key, v) { try { localStorage.setItem('jarvis.pk.' + key, JSON.stringify(v)) } catch {} },
+  },
+  // A live map panel with pulsing markers and floating labels.
+  // points: [{lat, lon, label, info (html allowed: build it with k.esc), color, size (0.5-3)}]
+  // o: {html (above map), after (below map), height, zoom, sat, lines: [[{lat,lon},{lat,lon}],...] animated routes, kind}
+  async mapPoints(title, points, o = {}) {
+    const pts = (points || []).filter(p => isFinite(+p.lat) && isFinite(+p.lon));
+    const wb = this.panel(title, (o.html || '') + `<div class="pkmap" style="height:${o.height || '56vh'}"></div>` + (o.after || ''), o.kind || 'map');
+    if (typeof window === 'undefined' || !window.document) return wb;
+    await this.lib('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css');
+    const el = wb.querySelector('.pkmap'), L = window.L;
+    const map = L.map(el, { zoomControl: false, attributionControl: true, worldCopyJump: true });
+    const esri = n => `https://server.arcgisonline.com/ArcGIS/rest/services/${n}/MapServer/tile/{z}/{y}/{x}`;
+    if (o.sat) { L.tileLayer(esri('World_Imagery'), { maxZoom: 19, attribution: 'Esri, Maxar' }).addTo(map) }
+    else { L.tileLayer(esri('Canvas/World_Dark_Gray_Base'), { maxZoom: 16, attribution: 'Esri' }).addTo(map); L.tileLayer(esri('Canvas/World_Dark_Gray_Reference'), { maxZoom: 16 }).addTo(map) }
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+    const theme = getComputedStyle(document.documentElement).getPropertyValue('--warn').trim() || '#ffb347';
+    const markers = pts.map((p, i) => {
+      const s = Math.round(26 * Math.max(.5, Math.min(3, p.size || 1)));
+      const icon = L.divIcon({ className: '', html: `<div class="pkpin" style="--pc:${p.color || theme};animation:pkIn .5s ${(i * .04).toFixed(2)}s both"><b></b><b></b><b></b><i></i></div>`, iconSize: [s, s], iconAnchor: [s / 2, s / 2] });
+      const m = L.marker([+p.lat, +p.lon], { icon }).addTo(map);
+      if (p.label) m.bindTooltip(esc(p.label), { permanent: pts.length <= (o.labels ?? 12), direction: 'top', offset: [0, -s / 2], className: 'pklabel' });
+      if (p.info) m.bindPopup(p.info);
+      return m;
+    });
+    for (const line of o.lines || []) L.polyline(line.map(q => [+q.lat, +q.lon]), { color: theme, weight: 3, opacity: .9, className: 'pkroute' }).addTo(map);
+    const fit = () => { map.invalidateSize(); if (pts.length > 1) map.fitBounds(L.latLngBounds(pts.map(p => [+p.lat, +p.lon])).pad(.25), { maxZoom: o.zoom || 14, animate: true }); else if (pts.length) map.flyTo([+pts[0].lat, +pts[0].lon], o.zoom || 11, { duration: 2 }); else map.setView([20, 0], 2) };
+    map.setView([20, 0], 2); setTimeout(fit, 450);
+    new ResizeObserver(() => map.invalidateSize()).observe(el);
+    wb._map = map; wb._markers = markers; return wb;
   },
   // Place name -> {lat, lon, name, country, cc, tz}. Open-Meteo geocoder (fast, CORS-friendly).
   async geocode(q) {

@@ -49,8 +49,12 @@ export default skills;
 | `k.ui.chips(phrases)` `k.ui.links([[label, url]])` `k.ui.qr(text)` | follow-up buttons, links, QR code |
 | `k.geocode(place)` | `{lat, lon, name, country, cc, tz}` |
 | `k.here()` | the user's location (browser, else IP) |
+| `await k.mapPoints(title, [{lat, lon, label, info, color, size}], {html, after, lines, sat, zoom, height})` | **live map panel with pulsing markers and floating labels**, optional animated route lines. Use it whenever results have locations |
+| `k.ui.gauge(value, max, label, colour?)` | animated ring gauge (green/amber/red by level) |
 | `k.map(place, satellite?)` `k.globe(lat, lng, label)` | Jarvis's map and globe |
 | `k.run(phrase)` `k.pick(arr)` `k.cap(s)` `k.strip(html)` `k.num(n, dp)` `k.esc(s)` `k.store.get/set` | helpers |
+
+Quality bar: every result should be a rich, animated visual panel wherever it fits: maps with pulsing markers and labels for anything with a location, gauges for levels and scores, charts for series, real images. Not just text.
 
 Rules: free and **keyless** APIs only (or public demo keys), and the API **must send CORS headers**
 (`access-control-allow-origin`), because it is called from the browser. Throw an `Error` with a readable
