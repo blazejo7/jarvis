@@ -26,6 +26,7 @@ import { mountMcp } from './mcp/index.js';
 import { mountLab } from './lab.js';
 import { mountStt } from './stt.js';
 import { mountExperts } from './experts.js';
+import { mountBusiness } from './business.js';
 registerTools(agentTools);
 
 const app = express();
@@ -108,6 +109,7 @@ mountInitiative(app, auth); // alarms, check-ins, push: /api/live, /api/alarms, 
 mountMcp(app, auth, registerTools); // plug-in MCP tool servers: /api/mcp
 mountLab(app, auth); // camera vision + diagram/python/plot/translate helpers: /api/lab
 mountStt(app, auth); // Whisper speech-to-text for the web app: /api/stt
+mountBusiness(app, auth); // live business dashboard: /api/business + brain tool business_dashboard
 
 // Serve the web app itself, so one URL works on every device.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
