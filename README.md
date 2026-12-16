@@ -75,6 +75,12 @@ dispatchEvent(new CustomEvent('jarvis:open-panel', { detail: { type: 'text', tit
 
 From the server, stream `{"type":"panel","panel":{...same spec...}}` on `/api/chat`, or give the brain a `show_panel` tool whose input is a spec. `show()` refuses raw HTML, so AI or server content can't inject markup. New types: `JarvisUI.registerPanel('name', (body, data, handle) => {...})`.
 
+## Gate designer (Steel and Sap)
+
+Say "Jarvis, design a pair of 3.6 by 1.8 metre driveway gates with spear tops in anthracite". Jarvis builds the gate as a 3D hologram (posts rise, frame and bars drop into place, swing arcs on the floor), labels the parts and prices it: steel by weight, timber, hinges or sliding kit, automation, markup, fabrication hours, powder coat by area, installation and VAT.
+
+Everything is by voice: "make it sliding", "arched top with ball tops", "in white", "horizontal cedar slats", "with automation", "make it 4 metres", "open the gates", "show it for real" (powder-coat finish), "hologram view", "rotate it", "zoom in". Rates are estimates until you set your own: "set labour rate to 45", "steel price 1.75 a kilo", "powder coat 28 per square metre", "markup 30 percent" (saved on the device). Files: `skills/gate.js` (3D view, three.js from a CDN) and `skills/gate/model.js` (parsing, parts, weight and quote; tested in `server/test/gate.test.js`). The brain tool `design_gate` lets Claude and the server brain open it too.
+
 ## Optional brain (Claude)
 
 Open the gear icon and paste a Claude API key. Jarvis then holds real conversations and decides by itself which panels to open. Speed: it speaks a filler line instantly, uses the fast Claude Haiku 5.5 model, and speaks each sentence as it streams in. Whatever the brain did for a phrase is saved as a shortcut and replayed instantly (no AI call) next time. The key stays in that browser only; for anything beyond personal use it must move to a server (phase 2).
