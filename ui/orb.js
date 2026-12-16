@@ -8,6 +8,7 @@
   /* ---------------- themes ----------------
      c = primary, c2 = highlight, a = accent (listening, warnings), bg = [centre, edge] */
   const THEMES = {
+    redglass:    { label: 'Deep crimson', c: [214, 18, 46],  c2: [255, 150, 160], a: [255, 226, 200], bg: ['#160105', '#000000'] },
     arc:         { label: 'Arc reactor', c: [79, 216, 255],  c2: [190, 248, 255], a: [255, 179, 71],  bg: ['#06243a', '#010409'] },
     crimson:     { label: 'Mark III',    c: [255, 58, 72],   c2: [255, 196, 120], a: [255, 214, 90],  bg: ['#3a0610', '#0a0103'] },
     gold:        { label: 'Gold titan',  c: [255, 190, 50],  c2: [255, 240, 180], a: [80, 220, 255],  bg: ['#2e2006', '#070401'] },
@@ -18,7 +19,7 @@
     ice:         { label: 'Ice',         c: [160, 225, 255], c2: [255, 255, 255], a: [120, 160, 255], bg: ['#16283a', '#03070c'] },
     stealth:     { label: 'Stealth',     c: [200, 210, 220], c2: [255, 255, 255], a: [255, 80, 80],   bg: ['#1a1d21', '#030304'] },
   };
-  const ALIASES = { blue: 'arc', red: 'crimson', yellow: 'gold', green: 'emerald', purple: 'ultraviolet', violet: 'ultraviolet', pink: 'synthwave', neon: 'synthwave', orange: 'solar', white: 'ice', silver: 'stealth', grey: 'stealth', gray: 'stealth', black: 'stealth', mark: 'crimson' };
+  const ALIASES = { blue: 'arc', red: 'crimson', yellow: 'gold', green: 'emerald', purple: 'ultraviolet', violet: 'ultraviolet', pink: 'synthwave', neon: 'synthwave', orange: 'solar', white: 'ice', silver: 'stealth', grey: 'stealth', gray: 'stealth', black: 'stealth', mark: 'crimson', glass: 'redglass', 'red glass': 'redglass' };
   let current = store.get('theme', 'arc'); if (!THEMES[current]) current = 'arc';
   const hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
   // smooth colour transition for the orb
@@ -53,7 +54,7 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let canvas, gl, prog, U = {}, fallback = null;
   let mode = 'idle', energy = 0, pulse = 0, level = 0, docked = false;
-  let modeFn = null, levelFn = null, mediaSpeaking = false;
+  let modeFn = null, levelFn = null, mediaSpeaking = false, lastMode = '';
   const spec = new Float32Array(16), specTarget = new Float32Array(16);
   let analyser = null, freq = null;
   let scale = 1, frames = 0, acc = 0, last = performance.now(), t0 = last;
@@ -156,6 +157,7 @@ void main(){
     const t = reduced ? (now - t0) / 4000 : (now - t0) / 1000;
     if (modeFn) mode = modeFn() || 'idle';
     if (mediaSpeaking) mode = 'speak';
+    if (mode !== lastMode) { lastMode = mode; document.documentElement.dataset.mode = mode }
     let mic = levelFn ? +levelFn() || 0 : 0;
     // live audio analyser (mic stream or an <audio> element)
     if (analyser) {

@@ -25,7 +25,7 @@ A voice-and-chat personal assistant with an animated holographic HUD. It runs in
 | "Close the map" / "Close" | Closes one panel type or everything |
 | "Call me Tony" | Changes how it addresses you |
 
-Panels tile automatically (up to 6), tidy themselves away when idle, and the core orb docks into the corner while they're open (see Interface below). Tick "Always listen" and just say "Jarvis, ...". Space bar = talk, Esc = close.
+Panels tile automatically (up to 6), tidy themselves away when idle, and the core orb docks into the corner while they're open (see Interface below). The wake word is on by default on computers (tap WAKE WORD to toggle): just say "Jarvis, ...". Space bar = talk, Esc = close.
 
 ## Mark III: agents and live skills
 

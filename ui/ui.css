@@ -252,3 +252,8 @@ body.resizing iframe{pointer-events:none}
 @media(max-width:600px){header h1{font-size:15px;letter-spacing:.06em}#clock{max-width:36vw;font-size:12px}}
 /* keep the phone alarm chip clear of the panel dock */
 @media(max-width:700px){body.has-panels #alarmChip{bottom:136px}}
+/* settings + knowledge dump dialogs: stack cleanly and scroll on phones */
+#cfgf,#dumpf{display:block;max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain}
+#cfgf h2,#dumpf h2{margin-bottom:10px}
+#cfgf>div:last-child,#dumpf>div:last-child{position:sticky;bottom:-12px;padding:10px 0 2px;background:inherit}
+#cfg,#dump{padding:16px;z-index:46}
