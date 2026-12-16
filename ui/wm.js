@@ -31,7 +31,7 @@
   const MAX = 6, GAP = 10;
   // panels tidy themselves away after this long without being touched (pin one to keep it)
   let ttlMin = store.get('panelTTL', 8);
-  const KIND_TTL = { browser: 3, slides: 3, python: 3, diagram: 3, plot: 3, tasks: 0, timers: 0, alarms: 0, music: 0, recording: 0 }; // multipliers; 0 = never
+  const KIND_TTL = { browser: 3, slides: 3, python: 3, diagram: 3, plot: 3, tasks: 0, timers: 0, alarms: 0, music: 0, recording: 0, home: 2 }; // multipliers; 0 = never
   const WARN = 30000;
   const panels = []; // in layout order
   let nid = 0, zTop = 10, focusId = null, activeId = null;
@@ -109,7 +109,7 @@
   };
 
   /* ---------- panel lifecycle ---------- */
-  const ICON = { browser: '◎', map: '⌖', globe: '◍', slides: '▤', search: '⌕', wx: '☁', tasks: '≣', cards: '▦', image: '▣', stats: '◔', mkt: '◔', fx: '¤', def: '¶' };
+  const ICON = { browser: '◎', map: '⌖', globe: '◍', slides: '▤', search: '⌕', wx: '☁', tasks: '≣', cards: '▦', image: '▣', stats: '◔', mkt: '◔', fx: '¤', def: '¶', home: '⌂' };
   function make(spec) {
     const p = { last: Date.now(), pinned: !!spec.pinned, id: spec.id || 'p' + (++nid), kind: spec.kind || spec.type || 'panel', title: spec.title || (spec.type || 'PANEL').toUpperCase(), big: spec.size === 'focus', max: spec.size === 'max', min: false, cleanup: [], free: null, spec };
     const el = document.createElement('div'); el.className = 'win enter'; el.dataset.kind = p.kind; el.id = 'win-' + p.id;
