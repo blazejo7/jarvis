@@ -153,7 +153,8 @@
     try {
       const r = await api(`alarms/${a.id}/ack`, { method: 'POST', body: { action, minutes: 9 } });
       if (action === 'snooze') return say('Snoozing for 9 minutes.');
-      if (r.say) say(r.say); else say(`Good ${new Date().getHours() < 12 ? 'morning' : 'day'}, ${J.name()}.`);
+      if (r.brief) window.dispatchEvent(new CustomEvent('jarvis:brief', { detail: { brief: r.brief } })); // skills/brief.js
+      else if (r.say) say(r.say); else say(`Good ${new Date().getHours() < 12 ? 'morning' : 'day'}, ${J.name()}.`);
     } catch { say('Alarm stopped.') }
   }
   J.addIntent(/^(?:stop(?: the)? alarm|turn off(?: the)? alarm|i'?m up|i'?m awake|alarm off)$/, () => ringing ? ack('stop') : say('No alarm is ringing.'));
@@ -318,6 +319,7 @@
     else if (e.type === 'alarms') { alarms = e.alarms.filter(a => !a.ringing); chip() }
     else if (e.type === 'alarm') { ring(e); if (e.stage) ax.querySelector('.s').textContent = 'Escalating: messaging and calling your phone' }
     else if (e.type === 'alarm-off') { if (ringing && ringing.id === e.id) hush(); refresh() }
+    else if (e.type === 'brief') window.dispatchEvent(new CustomEvent('jarvis:brief', { detail: { brief: e.brief } })); // skills/brief.js
     else if (e.type === 'initiative') showInitiative(e);
     else if (e.type === 'learned') dispatchEvent(new CustomEvent('jarvis:learned', { detail: e })); // skills/memory.js
   }

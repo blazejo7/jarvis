@@ -28,6 +28,8 @@ import { mountMcp } from './mcp/index.js';
 import { mountLab } from './lab.js';
 import { mountStt } from './stt.js';
 import { mountExperts } from './experts.js';
+import { mountBrief, buildBrief } from './brief.js';
+import { mountBusiness } from './business.js';
 registerTools(agentTools);
 registerTools(peopleTools); // long-term memory of people, suppliers, customers and preferences
 
@@ -113,6 +115,8 @@ mountLab(app, auth); // camera vision + diagram/python/plot/translate helpers: /
 mountStt(app, auth); // Whisper speech-to-text for the web app: /api/stt
 mountPeople(app, auth); // long-term memory hologram data: /api/people
 onLearned(items => broadcast({ type: 'learned', items })); // memory spark on open screens
+mountBrief(app, auth); // morning brief data for the animated panel: /api/brief (+ brain tool morning_brief)
+mountBusiness(app, auth); // live business dashboard: /api/business + brain tool business_dashboard
 
 // Serve the web app itself, so one URL works on every device.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -125,7 +129,7 @@ if (process.env.NODE_ENV !== 'test') {
     discover().then(free => console.log(`Jarvis online on :${port} | claude:${!!process.env.ANTHROPIC_API_KEY} free:${JSON.stringify(free)} phone:${phoneReady()} telegram:${telegramReady()}`));
     if (!TOKEN) console.warn('JARVIS_TOKEN is not set: the web app cannot use the server brain until it is.');
   });
-  scheduleBriefing();
+  scheduleBriefing(() => buildBrief({ fresh: true }).then(b => b.say));
   wireNumber();
   wireBlandNumber();
   startTelegram();

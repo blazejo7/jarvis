@@ -33,6 +33,7 @@ export const DISPLAY_TOOLS = [
   { name: 'show_weather', description: 'Show weather and forecast for a city on the display.', input_schema: obj({ place: str }) },
   { name: 'make_slides', description: 'Build a narrated slide briefing (overview/presentation) about a topic.', input_schema: obj({ topic: str }) },
   { name: 'open_browser', description: 'Open a website or search in the in-app browser panel.', input_schema: obj({ target: str }) },
+  { name: 'design_gate', description: 'Steel and Sap gate designer: show a gate in 3D with a priced quote. Use to design, visualise, quote or price a gate, or change the one on screen. description = the gate in the user\'s words (size, pair/single/sliding, bars/slats/boards, top, finials, colour, automation).', input_schema: obj({ description: str }) },
   { name: 'close_display', description: 'Close panels on the display.', input_schema: obj({}) },
   SKILL_TOOL,
 ].map(t => ({ ...t, strict: true }));

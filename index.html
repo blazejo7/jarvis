@@ -107,6 +107,7 @@ body.dragging::after{content:'DROP TO FEED JARVIS';position:fixed;inset:0;displa
 <link rel="stylesheet" href="ui/ui.css">
 <link rel="stylesheet" href="ui/glass.css">
 <link rel="stylesheet" href="ui/styles.css">
+<link rel="stylesheet" href="ui/craft.css">
 <script>try{if((JSON.parse(localStorage.getItem('jarvis.style'))??'glass')==='glass')document.documentElement.classList.add('glass')}catch{document.documentElement.classList.add('glass')}</script>
 </head>
 <body>
@@ -195,6 +196,7 @@ body.dragging::after{content:'DROP TO FEED JARVIS';position:fixed;inset:0;displa
 <script src="ui/wm.js"></script>
 <script src="ui/panels.js"></script>
 <script src="ui/weather.js"></script>
+<script src="ui/craft.js"></script>
 <script>
 {
 const UI=window.JarvisUI;
@@ -547,12 +549,15 @@ $('#boot').onclick=start;$('#boot').onkeydown=e=>{if(e.key==='Enter'||e.key===' 
 <script type="module" src="plugins/router.js"></script>
 <script src="skills/live.js" defer></script>
 <script src="skills/quakes.js" defer></script>
+<script src="skills/business.js" defer></script>
 <script src="skills/agents.js" defer></script>
 <script src="skills/initiative.js" defer></script>
+<script src="skills/brief.js" defer></script>
 <script src="skills/vision.js" defer></script>
 <script src="skills/lab.js" defer></script>
 <script src="skills/voice.js" defer></script>
 <script src="skills/memory.js" defer></script>
+<script src="skills/gate.js" defer></script>
 <script type="module" src="swarm-client.js"></script>
 </body>
 </html>
