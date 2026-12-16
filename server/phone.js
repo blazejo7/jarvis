@@ -79,7 +79,7 @@ export async function callMe(message) {
 }
 
 // Optional daily briefing call, e.g. DAILY_BRIEFING_TIME=08:00 (in TZ).
-export function scheduleBriefing() {
+export function scheduleBriefing(getBrief) {
   const at = env('DAILY_BRIEFING_TIME');
   if (!at || !canCallMe()) return;
   let lastDay = '';
@@ -88,7 +88,7 @@ export function scheduleBriefing() {
     const [day, hm] = now.split(', ');
     if (hm !== at || day === lastDay) return;
     lastDay = day;
-    try { await callMe(await compose('Give me a cheerful 30 second morning briefing: the date, a motivating line, and anything you remember I care about.')) }
+    try { await callMe((getBrief && await getBrief().catch(() => '')) || await compose('Give me a cheerful 30 second morning briefing: the date, a motivating line, and anything you remember I care about.')) }
     catch (e) { console.error('briefing failed', e.message) }
   }, 20000);
 }

@@ -37,6 +37,7 @@ async function askServer(text) {
       if (ev.type === 'say') { J.queueSpeak(ev.text); said += ev.text + ' ' }
       else if (ev.type === 'show' && ev.tool === 'approval') showApproval(ev.input)
       else if (ev.type === 'show' && ev.tool === 'booking_options') showBooking(ev.input)
+      else if (ev.type === 'show' && ev.tool === 'morning_brief') window.dispatchEvent(new CustomEvent('jarvis:brief', { detail: { brief: ev.input } })) // skills/brief.js plays and reads it
       else if (ev.type === 'show') { runTool(SERVER_TOOL_MAP[ev.tool] || ev.tool, ev.input) }
       else if (ev.type === 'tier') showTier(ev)
       else if (ev.type === 'panel') { window.JarvisUI?.show(ev.panel || ev) } // rich panels: map, globe, slides, cards, table, tasks, stats...
