@@ -162,6 +162,7 @@ async function runTool(name, input) {
     else if (name === 'open_browser') await J.openSite(input.target);
     else if (name === 'use_skill') { if (!window.plugins) return { ok: false, error: 'skills still loading' }; return await window.plugins.tryPhrase(input.command) }
     else if (name === 'show_panel' && window.JarvisUI) window.JarvisUI.show(input);
+    else if (name === 'show_home' && J.home) await J.home.show(input);
     else if (name === 'show_memory') window.JarvisMemory?.show(input.focus || '');
     return { ok: true };
   } catch (e) { return { ok: false, error: String(e.message || e) } }

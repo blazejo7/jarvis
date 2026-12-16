@@ -28,6 +28,7 @@ import { mountMcp } from './mcp/index.js';
 import { mountLab } from './lab.js';
 import { mountStt } from './stt.js';
 import { mountExperts } from './experts.js';
+import { mountHome } from './home.js';
 import { mountBrief, buildBrief } from './brief.js';
 import { mountBusiness } from './business.js';
 registerTools(agentTools);
@@ -113,6 +114,7 @@ mountInitiative(app, auth); // alarms, check-ins, push: /api/live, /api/alarms, 
 mountMcp(app, auth, registerTools); // plug-in MCP tool servers: /api/mcp
 mountLab(app, auth); // camera vision + diagram/python/plot/translate helpers: /api/lab
 mountStt(app, auth); // Whisper speech-to-text for the web app: /api/stt
+mountHome(app, auth); // smart home: Home Assistant (HA_URL + HA_TOKEN) or the demo house: /api/home
 mountPeople(app, auth); // long-term memory hologram data: /api/people
 onLearned(items => broadcast({ type: 'learned', items })); // memory spark on open screens
 mountBrief(app, auth); // morning brief data for the animated panel: /api/brief (+ brain tool morning_brief)
