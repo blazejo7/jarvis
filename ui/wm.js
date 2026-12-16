@@ -36,6 +36,10 @@
   const panels = []; // in layout order
   let nid = 0, zTop = 10, focusId = null, activeId = null;
   let mode = store.get('layout', 'tile');
+  // presentation style: 'tile' (glass windows), 'holo' (borderless holograms around the orb),
+  // 'stage' (orb aside, one big glass sheet), 'orbit' (small cards circling the orb)
+  let PS = store.get('panelStyle', 'tile'); document.documentElement.dataset.ps = PS;
+  let orbRect = null, orbitT = 0, orbitRaf = 0;
   let split = store.get('split', .66);
   let corner = store.get('orbCorner', 'br');
   let stage, dock, gutter, orbwrap, caption, sound = { open() {}, close() {} };
@@ -117,7 +121,7 @@
       setTitle(t) { p.title = t; el.querySelector('.ttl').textContent = t; renderDock() },
       update(data) { touch(p); if (typeof data === 'string') { p.body.innerHTML = data; return h } Object.assign(p.spec, data); if (h.setPoints && data.points) { h.setPoints(data.points); return h } p.cleanup.splice(0).forEach(f => { try { f() } catch {} }); Promise.resolve((R[p.spec.type] || R.text)(p.body, p.spec, h)).catch(e => console.error(e)); return h },
       pin(v = true) { p.pinned = v; pinB().classList.toggle('on', v); touch(p); return h }, touch: () => touch(p),
-      close: () => close(p.id), focus: () => focus(p.id), maximize: v => { p.max = v ?? !p.max; layout() }, minimize: () => { p.min = true; if (activeId === p.id) activeId = null; layout() },
+      close: () => close(p.id), focus: () => focus(p.id), maximize: v => { p.max = v ?? !p.max; layout() }, minimize: () => { if (PS === 'orbit' && !p.el.classList.contains('card')) { UI.orbitForward = false; layout(); return h } p.min = true; if (activeId === p.id) activeId = null; layout() },
     };
     el.querySelector('[data-a=x]').onclick = () => close(p.id);
     pinB().classList.toggle('on', p.pinned);
@@ -128,6 +132,7 @@
     el.querySelector('[data-a=focus]').onclick = () => { if (focusId === p.id && p.big) { p.big = false; focusId = null } else { panels.forEach(o => o.big = false); p.big = true; focus(p.id) } layout() };
     el.querySelector('.top').ondblclick = e => { if (!e.target.closest('button')) { p.max = !p.max; layout() } };
     el.addEventListener('pointerdown', () => raise(p), true);
+    el.addEventListener('click', e => { if (el.classList.contains('card')) { e.preventDefault(); e.stopPropagation(); UI.orbitForward = true; activeId = p.id; layout() } }, true);
     dragify(p); resizify(p);
     el.addEventListener('animationend', e => { if (e.animationName === 'win-in') el.classList.remove('enter') });
     return p;
@@ -138,6 +143,7 @@
     if (!spec.type) spec.type = spec.html != null ? 'html' : 'text';
     const ex = spec.id && panels.find(p => p.id === spec.id && !p.closing);
     if (ex) { if (spec.title) ex.handle.setTitle(spec.title); ex.min = false; ex.handle.update(spec); focus(ex.id); return ex.handle }
+    if (PS === 'stage') vis().filter(o => !o.pinned && o.id !== spec.id).forEach(o => close(o.id, true));
     const live = vis(); if (live.length >= MAX) close(live.find(p => p.min)?.id || live[0].id, true);
     const p = make(spec); panels.push(p);
     const o = orbCenter(); stage.append(p.el);
@@ -145,7 +151,7 @@
     try { Promise.resolve((R[spec.type] || R.text)(p.body, spec, p.handle)).catch(fail) } catch (e) { fail(e) }
     sound.open();
     if (p.big || p.max) focusId = p.id;
-    activeId = p.id; layout(true);
+    activeId = p.id; UI.orbitForward = true; layout(true);
     // beam out of the orb
     const r = p.rect; if (r && o) { p.el.style.setProperty('--ox', (o.x - (r.x + r.w / 2)) + 'px'); p.el.style.setProperty('--oy', (o.y - (r.y + r.h / 2)) + 'px') }
     emit('open', p.handle);
@@ -215,15 +221,17 @@
   }
   let lastGut = null;
   function layout(fresh) {
-    const live = vis(), shown = live.filter(p => !p.min), A = area(), dockH = live.length ? (mobile() ? 46 : 42) : 0;
+    const live = vis(), shown = live.filter(p => !p.min), A = area(), dockH = live.length && PS === 'tile' ? (mobile() ? 46 : 42) : 0;
     const W = A.w, H = A.h - dockH;
     document.body.classList.toggle('has-panels', live.length > 0);
     document.body.classList.toggle('panel-max', shown.some(p => p.max) || (mobile() && shown.length > 0));
     stage.style.cssText = `left:${A.x}px;top:${A.y}px;width:${A.w}px;height:${A.h}px`;
     stage.dataset.mode = mobile() ? 'stack' : mode;
     let rects = new Map(), gut = null;
-    const maxed = shown.find(p => p.max);
-    if (mobile()) {
+    const maxed = shown.find(p => p.max); orbRect = null;
+    if (PS !== 'tile' && shown.length && !maxed) {
+      const r = styled(PS, shown, W, H, mobile()); rects = r.rects; orbRect = r.orb;
+    } else if (mobile()) {
       const act = shown.find(p => p.id === activeId) || shown[shown.length - 1]; if (act) activeId = act.id;
       shown.forEach(p => rects.set(p, { x: 0, y: 0, w: W, h: H, hidden: p !== act }));
     } else if (maxed) {
@@ -243,13 +251,65 @@
       p.el.classList.toggle('bg', !!r.hidden); p.el.classList.remove('mini');
       p.el.classList.toggle('free', mode === 'free' && !mobile() && !maxed);
       p.el.classList.toggle('isfocus', p.id === focusId && p.big && !mobile());
+      p.el.classList.toggle('fwd', !!r.fwd); p.el.classList.toggle('card', !!r.card);
       if (fresh) requestAnimationFrame(() => { s.transition = '' });
     }
     live.filter(p => p.min).forEach(p => p.el.classList.add('mini', 'bg'));
     gutter.hidden = gut == null || mobile() || !!maxed || mode === 'free';
     if (!gutter.hidden) gutter.style.cssText = `left:${gut + GAP / 2 - 6}px;height:${H}px`;
     renderDock(); placeOrb(); emit('layout', UI.list());
+    cancelAnimationFrame(orbitRaf); if (PS === 'orbit' && orbRect) orbitLoop();
   }
+  /* ---------- presentation styles ---------- */
+  function styled(ps, shown, W, H, mob) {
+    const rects = new Map(), act = shown.find(p => p.id === activeId) || shown[shown.length - 1];
+    if (ps === 'stage') {
+      // the orb steps aside; one big borderless sheet holds the latest answer
+      const os = mob ? 84 : Math.min(240, W * .17), orb = mob ? { x: 4, y: 0, s: os } : { x: 10, y: (H - os) / 2, s: os };
+      const sx = mob ? 0 : os + 40, sy = mob ? os * .72 : 0;
+      shown.forEach(p => rects.set(p, { x: sx, y: sy, w: W - sx, h: H - sy, hidden: p !== act }));
+      return { rects, orb };
+    }
+    if (ps === 'holo') {
+      // borderless holograms floating either side of the orb
+      if (mob) { const os = 150, orb = { x: (W - os) / 2, y: 0, s: os }; shown.forEach(p => rects.set(p, { x: 0, y: os * .8, w: W, h: H - os * .8, hidden: p !== act })); return { rects, orb } }
+      const os = Math.min(H * .62, W * .3), orb = { x: (W - os) / 2, y: (H - os) / 2, s: os };
+      const sideW = (W - os) / 2 + os * .08, list = shown.slice(-4);
+      const L = list.filter((_, i) => i % 2 === 1), R = list.filter((_, i) => i % 2 === 0);
+      if (list.length === 1) { rects.set(list[0], { x: W * .42, y: 0, w: W * .58, h: H }); orb.x = W * .2 - os / 2; return { rects, orb } }
+      [[L, 0], [R, W - sideW]].forEach(([col, x]) => col.forEach((p, i) => { const h = H / col.length; rects.set(p, { x, y: i * h, w: sideW, h: h - 6 }) }));
+      shown.filter(p => !list.includes(p)).forEach(p => rects.set(p, { x: 0, y: 0, w: 10, h: 10, hidden: true }));
+      return { rects, orb };
+    }
+    // orbit: small glass cards circle the orb; the active one comes forward
+    const os = mob ? Math.min(W * .5, 190) : Math.min(H * .46, W * .3), orb = { x: (W - os) / 2, y: (H - os) / 2 - (mob ? H * .12 : 0), s: os };
+    const fw = mob ? W : Math.min(W * .62, 900), fh = mob ? H * .62 : H * .86;
+    shown.forEach(p => {
+      if (p === act && UI.orbitForward !== false) rects.set(p, { x: (W - fw) / 2, y: mob ? H - fh : (H - fh) / 2, w: fw, h: fh, fwd: true });
+      else rects.set(p, { ...cardPos(p, shown, W, H, os, mob, orbitT), card: true });
+    });
+    return { rects, orb };
+  }
+  function cardPos(p, shown, W, H, os, mob, t) {
+    const cards = shown.filter(x => x !== (shown.find(q => q.id === activeId) || shown[shown.length - 1]) || UI.orbitForward === false);
+    const i = Math.max(0, cards.indexOf(p)), n = Math.max(1, cards.length);
+    const cw = mob ? 128 : 230, ch = mob ? 92 : 160, rx = mob ? W * .36 : Math.min(W * .4, os * 1.35), ry = mob ? H * .2 : H * .36;
+    const a = -Math.PI / 2 + i / n * Math.PI * 2 + t;
+    const cy = mob ? H * .38 : H / 2;
+    return { x: W / 2 + Math.cos(a) * rx - cw / 2, y: cy + Math.sin(a) * ry - ch / 2, w: cw, h: ch };
+  }
+  function orbitLoop() {
+    let last = performance.now();
+    const step = now => {
+      orbitT += (now - last) / 1000 * .06; last = now;
+      const shown = vis().filter(p => !p.min), A = area(), W = A.w, H = A.h, mob = mobile();
+      const os = mob ? Math.min(W * .5, 190) : Math.min(H * .46, W * .3);
+      for (const p of shown) if (p.el.classList.contains('card') && !p.el.classList.contains('drag')) { const r = cardPos(p, shown, W, H, os, mob, orbitT); p.rect = r; p.el.style.left = r.x + 'px'; p.el.style.top = r.y + 'px' }
+      orbitRaf = requestAnimationFrame(step);
+    };
+    orbitRaf = requestAnimationFrame(step);
+  }
+  UI.panelStyle = s => { if (s && ['tile', 'holo', 'stage', 'orbit'].includes(s)) { PS = s; store.set('panelStyle', s); document.documentElement.dataset.ps = s; layout(); setTimeout(() => dispatchEvent(new Event('resize')), 600) } return PS };
   UI.layout = m => { if (m && m !== mode && (m === 'tile' || m === 'free')) { mode = m; store.set('layout', m); layout() } return mode };
   UI.relayout = () => layout();
 
@@ -321,10 +381,13 @@
   function orbCenter() { const r = orbwrap?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2 - (stage?.getBoundingClientRect().left || 0), y: r.top + r.height / 2 - (stage?.getBoundingClientRect().top || 0) } : null }
   function placeOrb() {
     if (!orbwrap) return;
-    const docked = vis().length > 0, c = $('#center');
+    const docked = vis().length > 0 && !orbRect, c = $('#center');
     orbwrap.classList.toggle('docked', docked); UI.orb?.docked(docked);
+    orbwrap.classList.toggle('styled', !!orbRect);
     orbwrap.dataset.corner = corner;
-    if (docked) {
+    if (orbRect) {
+      const A = area(); Object.assign(orbwrap.style, { left: A.x + orbRect.x + 'px', top: A.y + orbRect.y + 'px', width: orbRect.s + 'px', height: orbRect.s + 'px' });
+    } else if (docked) {
       const s = mobile() ? 78 : 124, A = area(), m = 14;
       const x = corner[1] === 'l' ? A.x + m : A.x + A.w - s - m, y = corner[0] === 't' ? A.y + m + 30 : A.y + A.h - s - m - (mobile() ? 46 : 42);
       Object.assign(orbwrap.style, { left: x + 'px', top: y + 'px', width: s + 'px', height: s + 'px' });

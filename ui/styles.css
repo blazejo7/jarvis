@@ -1,0 +1,50 @@
+/* Panel presentation styles, switched with JarvisUI.panelStyle('holo'|'stage'|'orbit'|'tile') or by voice. */
+#orbwrap.styled{z-index:19}
+html[data-ps=holo] #stage,html[data-ps=orbit] #stage,html[data-ps=stage] #stage{z-index:22}
+html[data-ps=holo] #dock,html[data-ps=stage] #dock,html[data-ps=orbit] #dock{display:none}
+
+/* ---- 1. holograms: no boxes, content glows and fades into black ---- */
+html[data-ps=holo] .win{background:none!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border-radius:0;clip-path:none;
+  -webkit-mask-image:radial-gradient(ellipse 58% 60% at 50% 50%,#000 50%,transparent 99%);mask-image:radial-gradient(ellipse 58% 60% at 50% 50%,#000 50%,transparent 99%)}
+html[data-ps=holo] .win::before,html[data-ps=holo] .win::after,html[data-ps=holo] .win .cb{display:none}
+html[data-ps=holo] .win .top{border:0;background:none;justify-content:center;padding-top:14px;color:rgba(var(--c2-rgb),.9);text-shadow:0 0 12px rgba(var(--c-rgb),.9)}
+html[data-ps=holo] .win .top .ttl{flex:none}
+html[data-ps=holo] .win .ctl{position:absolute;right:12px;top:8px;opacity:0;transition:opacity .3s}
+html[data-ps=holo] .win:hover .ctl{opacity:1}
+html[data-ps=holo] .wb{filter:drop-shadow(0 0 10px rgba(var(--c-rgb),.35))}
+html[data-ps=holo] .wb *{border-color:rgba(var(--c-rgb),.35)!important}
+html[data-ps=holo] .ui-cards article,html[data-ps=holo] .ui-tasks li,html[data-ps=holo] .ui-stats>div,html[data-ps=holo] .wx-days>div,html[data-ps=holo] .wx-chips span,html[data-ps=holo] .wx-curve{background:rgba(var(--c-rgb),.05)!important;backdrop-filter:none!important}
+html[data-ps=holo] .wx-t,html[data-ps=holo] .ui-stats b{color:rgba(var(--c2-rgb),1);text-shadow:0 0 22px rgba(var(--c-rgb),1)}
+html[data-ps=holo] .leaflet-tile-pane{filter:grayscale(1) brightness(.55) sepia(1) hue-rotate(-45deg) saturate(4.5) contrast(1.2)!important}
+html[data-ps=holo] .leaflet-container{background:transparent!important}
+html[data-ps=holo] .leaflet-control-container{opacity:.35}
+html[data-ps=holo] .wx-sky{opacity:.75;-webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent)}
+html[data-ps=holo] .win.enter{animation:holo-in 1s var(--ease) both}
+@keyframes holo-in{0%{opacity:0;filter:blur(18px) brightness(3);transform:scale(.9)}100%{opacity:1;filter:none;transform:none}}
+html[data-ps=holo] .win::after{content:"";display:block;position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px);opacity:.5;animation:none}
+
+/* ---- 2. centre stage: one big borderless glass sheet ---- */
+html[data-ps=stage] .win{border:0!important;border-radius:30px!important;background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.02))!important;backdrop-filter:blur(34px) saturate(1.5)!important;box-shadow:0 40px 120px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.1)!important}
+html[data-ps=stage] .win .top{border:0!important;padding:18px 18px 0 30px;font-size:13px}
+html[data-ps=stage] .win .ctl [data-a=focus],html[data-ps=stage] .win .ctl [data-a=min]{display:none}
+html[data-ps=stage] .win.enter{animation:sheet-in .7s var(--ease) both}
+@keyframes sheet-in{from{opacity:0;transform:translateX(60px) scale(.97);filter:blur(10px)}}
+html[data-ps=stage] .win.out{animation:sheet-out .4s forwards}
+@keyframes sheet-out{to{opacity:0;transform:translateX(-40px) scale(.97);filter:blur(10px)}}
+html[data-ps=stage] #orbwrap.styled .cap{display:none}
+
+/* ---- 3. orbiting cards ---- */
+html[data-ps=orbit] .win{border-radius:20px!important}
+html[data-ps=orbit] .win.card{cursor:pointer;transition:width .5s var(--ease),height .5s var(--ease),opacity .4s,box-shadow .3s!important;opacity:.88}
+html[data-ps=orbit] .win.card:hover{opacity:1;box-shadow:0 0 30px rgba(var(--c-rgb),.45),0 20px 50px rgba(0,0,0,.5)!important}
+html[data-ps=orbit] .win.card .wb{zoom:.42;pointer-events:none}
+html[data-ps=orbit] .win.card .ctl{display:none}
+html[data-ps=orbit] .win.card .top{padding:6px 12px;font-size:10px}
+html[data-ps=orbit] .win.fwd{z-index:500!important;box-shadow:0 40px 120px rgba(0,0,0,.7),0 0 60px rgba(var(--c-rgb),.18)!important}
+html[data-ps=orbit] .win.fwd .ctl [data-a=focus]{display:none}
+html[data-ps=orbit] body.has-panels #orbwrap{filter:brightness(.8)}
+@media(max-width:759px){html[data-ps=orbit] .win.card .wb{zoom:.26}html[data-ps=orbit] .win.card .top{font-size:9px;letter-spacing:.1em;padding:4px 8px}}
+@media(max-width:759px){html[data-ps=holo] .win{-webkit-mask-image:linear-gradient(transparent,#000 6%,#000 88%,transparent);mask-image:linear-gradient(transparent,#000 6%,#000 88%,transparent)}html[data-ps=holo] .win .top{justify-content:flex-start}html[data-ps=holo] .win .ctl{opacity:.6}}
+/* crimson themes: tint every map red instead of the old cyan */
+html[data-theme=redglass] .leaflet-tile-pane,html[data-theme=crimson] .leaflet-tile-pane{filter:grayscale(1) brightness(.6) sepia(1) hue-rotate(-45deg) saturate(3.6) contrast(1.15)!important}
+html[data-theme=redglass] .sat .leaflet-tile-pane,html[data-theme=crimson] .sat .leaflet-tile-pane{filter:none!important}

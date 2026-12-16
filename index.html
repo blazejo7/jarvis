@@ -106,6 +106,7 @@ body.dragging::after{content:'DROP TO FEED JARVIS';position:fixed;inset:0;displa
 </style>
 <link rel="stylesheet" href="ui/ui.css">
 <link rel="stylesheet" href="ui/glass.css">
+<link rel="stylesheet" href="ui/styles.css">
 <script>try{if((JSON.parse(localStorage.getItem('jarvis.style'))??'glass')==='glass')document.documentElement.classList.add('glass')}catch{document.documentElement.classList.add('glass')}</script>
 </head>
 <body>
@@ -434,6 +435,7 @@ const intents=[
  [/(?:colou?r|theme|scheme|mode)(?: to)? ([a-z]+)$|^([a-z]+) (?:mode|theme|scheme)$/,m=>{const n=UI.theme.resolve(m[1]||m[2]);if(!n)return say(`I don't have a ${m[1]||m[2]} scheme. Try ${Object.keys(THEMES).join(', ')}.`);applyTheme(n);sfx.open();return say(`${THEMES[n].label} scheme engaged.`)}],
  [/^(?:change|switch|next) (?:the )?(?:colou?rs?|theme|scheme)$/,()=>{const n=UI.theme.next();theme=n;renderThemes();sfx.open();return say(`${THEMES[n].label} scheme engaged.`)}],
  [/^(?:show|open) (?:the )?(?:colou?rs?|themes|schemes)$/,()=>{$('#themes').hidden=false;renderThemes();return say('Pick a scheme.')}],
+ [/^(holo|hologram|holograms|stage|centre stage|center stage|orbit|orbiting|cards|window|windows|tile|tiles) (?:panels|style|mode|view)$/,m=>{const k={hologram:'holo',holograms:'holo','centre stage':'stage','center stage':'stage',orbiting:'orbit',cards:'orbit',window:'tile',windows:'tile',tiles:'tile'}[m[1]]||m[1];UI.panelStyle(k);return say({holo:'Holographic display.',stage:'Centre stage.',orbit:'Orbiting cards.',tile:'Glass windows.'}[k])}],
  [/^(?:classic|old|hud|boxed) (?:interface|look|mode|style)$/,()=>{setStyle('hud');return say('Classic interface.')}],
  [/^(?:glass|new|clean|minimal) (?:interface|look|mode|style)$/,()=>{setStyle('glass');return say('Glass interface.')}],
  [/^(?:free|floating) (?:windows|panels|mode)$/,()=>{UI.layout('free');return say('Free floating panels.')}],
