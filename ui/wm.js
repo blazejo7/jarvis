@@ -48,7 +48,7 @@
 
   /* ---------- renderers ---------- */
   const R = {};
-  UI.registerPanel = (type, fn) => { R[type] = fn };
+  UI.registerPanel = (type, fn, opts = {}) => { R[type] = fn; if (opts.safe) SAFE.add(type) }; // safe: renders data only (escaped), so server/AI specs may open it
   const SAFE = new Set(['text', 'cards', 'image', 'browser', 'slides', 'table', 'tasks', 'list', 'map', 'globe', 'stats', 'weather']);
 
   R.html = (b, d) => { b.innerHTML = d.html || '' };
@@ -148,7 +148,11 @@
     const p = make(spec); panels.push(p);
     const o = orbCenter(); stage.append(p.el);
     const fail = e => { console.error(e); p.body.innerHTML = `<div class="pad">Panel failed: ${esc(e.message)}</div>` };
-    try { Promise.resolve((R[spec.type] || R.text)(p.body, spec, p.handle)).catch(fail) } catch (e) { fail(e) }
+    // skeleton handoff: if the renderer is still loading after a frame, shimmer until it is ready, then reveal
+    let ready = false;
+    const handoff = () => { ready = true; if (!p.body.classList.contains('skel')) return; p.body.classList.remove('skel'); p.body.classList.add('reveal'); setTimeout(() => p.body.classList.remove('reveal'), 700) };
+    try { Promise.resolve((R[spec.type] || R.text)(p.body, spec, p.handle)).catch(fail).finally(handoff) } catch (e) { fail(e); ready = true }
+    requestAnimationFrame(() => { if (!ready) p.body.classList.add('skel') });
     sound.open();
     if (p.big || p.max) focusId = p.id;
     activeId = p.id; UI.orbitForward = true; layout(true);
