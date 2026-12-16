@@ -82,3 +82,13 @@ html.glass #orbwrap .cap{-webkit-backdrop-filter:none;backdrop-filter:none}
 html.glass #orbwrap.docked .cap{-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
 #cfgf input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--c)}
 @media(max-width:600px){html.glass header h1{letter-spacing:.22em;font-size:13px}html.glass #clock{font-size:12px;letter-spacing:.08em;max-width:34vw}html.glass header>div:last-child{gap:8px!important}}
+
+/* ---- voice only: no type box, no mic button. "/" opens a type box as a fallback ---- */
+html.glass footer{position:fixed;left:50%;bottom:22px;transform:translate(-50%,30px);width:min(640px,92vw);opacity:0!important;pointer-events:none;transition:opacity .3s,transform .3s;z-index:40}
+html.glass body.typing footer{opacity:1!important;transform:translate(-50%,0);pointer-events:auto}
+html.glass footer #mic,html.glass footer .tog{display:none!important}
+html.glass #app{grid-template-rows:auto minmax(0,1fr)!important}
+html.glass #orbwrap:not(.docked):not(.styled) .cap{bottom:9%}
+html.glass #orbwrap.styled .cap{display:block;opacity:0}
+html.glass #orbwrap.styled .cap.on{opacity:1}
+html.glass[data-ps=holo] #orbwrap.styled .cap{right:calc(100% + 8px);left:auto;bottom:50%;top:auto;transform:translateY(50%);text-align:right;max-width:min(520px,60vw);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:none;border:0;font-size:16px;color:rgba(255,255,255,.85);text-shadow:0 0 14px rgba(var(--c-rgb),.7)}

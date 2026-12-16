@@ -38,7 +38,7 @@
   let mode = store.get('layout', 'tile');
   // presentation style: 'tile' (glass windows), 'holo' (borderless holograms around the orb),
   // 'stage' (orb aside, one big glass sheet), 'orbit' (small cards circling the orb)
-  let PS = store.get('panelStyle', 'tile'); document.documentElement.dataset.ps = PS;
+  let PS = store.get('panelStyle', 'holo'); document.documentElement.dataset.ps = PS;
   let orbRect = null, orbitT = 0, orbitRaf = 0;
   let split = store.get('split', .66);
   let corner = store.get('orbCorner', 'br');
@@ -271,13 +271,16 @@
       return { rects, orb };
     }
     if (ps === 'holo') {
-      // borderless holograms floating either side of the orb
-      if (mob) { const os = 150, orb = { x: (W - os) / 2, y: 0, s: os }; shown.forEach(p => rects.set(p, { x: 0, y: os * .8, w: W, h: H - os * .8, hidden: p !== act })); return { rects, orb } }
-      const os = Math.min(H * .62, W * .3), orb = { x: (W - os) / 2, y: (H - os) / 2, s: os };
-      const sideW = (W - os) / 2 + os * .08, list = shown.slice(-4);
-      const L = list.filter((_, i) => i % 2 === 1), R = list.filter((_, i) => i % 2 === 0);
-      if (list.length === 1) { rects.set(list[0], { x: W * .42, y: 0, w: W * .58, h: H }); orb.x = W * .2 - os / 2; return { rects, orb } }
-      [[L, 0], [R, W - sideW]].forEach(([col, x]) => col.forEach((p, i) => { const h = H / col.length; rects.set(p, { x, y: i * h, w: sideW, h: h - 6 }) }));
+      // borderless holograms fill the screen; the orb shrinks into the bottom-right corner
+      const os = mob ? 74 : 112, orb = { x: W - os - (mob ? 4 : 10), y: H - os - (mob ? 4 : 6), s: os };
+      if (mob) { shown.forEach(p => rects.set(p, { x: 0, y: 0, w: W, h: H - os - 10, hidden: p !== act })); return { rects, orb } }
+      const list = shown.slice(-4), n = list.length, g = 16;
+      let rs;
+      if (n === 1) { const w = Math.min(W * .74, 1180); rs = [{ x: (W - w) / 2, y: 0, w, h: H - 20 }] }
+      else if (n === 2) rs = [{ x: 0, y: 0, w: (W - g) / 2, h: H - 20 }, { x: (W + g) / 2, y: 0, w: (W - g) / 2, h: H - 20 }];
+      else if (n === 3) rs = [{ x: 0, y: 0, w: W * .5 - g / 2, h: H - 20 }, { x: W * .5 + g / 2, y: 0, w: W * .5 - g / 2, h: (H - 20 - g) / 2 }, { x: W * .5 + g / 2, y: (H - 20 + g) / 2, w: W * .5 - g / 2, h: (H - 20 - g) / 2 }];
+      else { const w = (W - g) / 2, h = (H - 20 - g) / 2; rs = [0, 1, 2, 3].map(i => ({ x: (i % 2) * (w + g), y: (i >> 1) * (h + g), w, h })) }
+      list.forEach((p, i) => rects.set(p, rs[i]));
       shown.filter(p => !list.includes(p)).forEach(p => rects.set(p, { x: 0, y: 0, w: 10, h: 10, hidden: true }));
       return { rects, orb };
     }

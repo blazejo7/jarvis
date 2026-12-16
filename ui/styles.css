@@ -1,5 +1,6 @@
 /* Panel presentation styles, switched with JarvisUI.panelStyle('holo'|'stage'|'orbit'|'tile') or by voice. */
 #orbwrap.styled{z-index:19}
+html[data-ps=holo] #orbwrap.styled{z-index:30}
 html[data-ps=holo] #stage,html[data-ps=orbit] #stage,html[data-ps=stage] #stage{z-index:22}
 html[data-ps=holo] #dock,html[data-ps=stage] #dock,html[data-ps=orbit] #dock{display:none}
 

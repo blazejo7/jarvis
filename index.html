@@ -486,7 +486,8 @@ async function run(raw,fromClick,depth=0){
   return await lookup(clean);
  }catch(e){console.error(e);mode='idle';return say(e.message==='nowhere'?`I couldn't find that location, ${userName}.`:`I hit a problem: ${e.message}. Please try again.`)}
 }
-$('#f').onsubmit=e=>{e.preventDefault();const v=$('#q').value;$('#q').value='';run(v)};
+$('#q').addEventListener('blur',()=>setTimeout(()=>document.body.classList.remove('typing'),150));
+$('#f').onsubmit=e=>{e.preventDefault();$('#q').blur();const v=$('#q').value;$('#q').value='';run(v)};
 
 /* ---------- voice in ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -521,7 +522,7 @@ function pauseRec(){if(wake&&recOn){paused=true;try{rec.abort()}catch{}}}
 function resumeRec(){if(wake&&paused){paused=false;mkRec();try{rec.start()}catch{}}}
 $('#mic').onclick=listenOnce;cv.onclick=listenOnce;
 $('#wake').onchange=e=>{wake=e.target.checked;store.set('wake',wake);if(!SR){wake=false;e.target.checked=false;return say('Voice input is not supported in this browser.')}if(recOn)rec.abort();if(wake){startVU();mkRec();try{rec.start()}catch{};say('Always-on listening engaged. Just say Jarvis.')}else{setStatus('STANDBY');say('Always-on listening disengaged.')}};
-document.addEventListener('keydown',e=>{const typing=/INPUT|TEXTAREA/.test(document.activeElement?.tagName)||document.activeElement?.isContentEditable;if(e.code==='Space'&&!typing&&!$('#boot')&&!document.activeElement?.closest('.deck')){e.preventDefault();listenOnce()}if(e.key==='Escape'){if(!$('#themes').hidden)$('#themes').hidden=true;else closeHolo()}});
+document.addEventListener('keydown',e=>{if(e.key==='/'&&document.activeElement!==$('#q')&&!$('#boot')){e.preventDefault();document.body.classList.add('typing');$('#q').focus()}const typing=/INPUT|TEXTAREA/.test(document.activeElement?.tagName)||document.activeElement?.isContentEditable;if(e.code==='Space'&&!typing&&!$('#boot')&&!document.activeElement?.closest('.deck')){e.preventDefault();listenOnce()}if(e.key==='Escape'){if(!$('#themes').hidden)$('#themes').hidden=true;else closeHolo()}});
 
 /* ---------- suggestion chips ---------- */
 function renderChips(){const used=store.get('used',{});const top=Object.entries(used).filter(([k,v])=>v>1).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k])=>k);
@@ -536,8 +537,8 @@ let bi=0;const bl=$('#bootlog');(function type(){if(bi<lines.length){bl.textCont
 let booted=false;
 function start(){if(booted)return;booted=true;sfx.open();const b=$('#boot');b.style.transition='opacity .8s';b.style.opacity=0;setTimeout(()=>b.remove(),800);
  // unlock speech on iOS with an immediate utterance
- setTimeout(()=>say(`${greet()}, ${userName}. Jarvis online. Tap the core or the microphone to talk, or type below.`),400);
- if(store.get('wake',!/Mobi|Android|iPhone/.test(navigator.userAgent))&&SR){wake=true;$('#wake').checked=true;mkRec();try{rec.start()}catch{}}}
+ setTimeout(()=>say(document.documentElement.classList.contains('glass')?(SR?`${greet()}, ${userName}. Just say Jarvis when you need me.`:`${greet()}, ${userName}. This browser can't hear the wake word. Press slash to type to me.`):`${greet()}, ${userName}. Jarvis online. Tap the core or the microphone to talk, or type below.`),400);
+ if((document.documentElement.classList.contains('glass')||store.get('wake',!/Mobi|Android|iPhone/.test(navigator.userAgent)))&&SR){wake=true;$('#wake').checked=true;mkRec();try{rec.start()}catch{}}}
 window.J={ui:UI,roomContext,store,holo,lib,getJSON,esc,sfx,run,addIntent:(re,fn)=>intents.unshift([re,fn]),addTry:t=>{tries.unshift(t);renderChips()},browse,openSite,slides,define,crypto,fx,iss,lookup,showMap,showGlobe,weather,closeHolo,say,setStatus,log,setMode:m=>mode=m,name:()=>userName,queueSpeak,filler,setName:n=>{userName=n;store.set('name',n)}};
 $('#boot').onclick=start;$('#boot').onkeydown=e=>{if(e.key==='Enter'||e.key===' ')start()};
 }
