@@ -1,15 +1,15 @@
 /* Jarvis craft layer: ten small, high-craft interactions, wired to the controls Jarvis really has.
    1  Toggle squash      settings switches (room context, wake word): the thumb stretches as it travels
-   2  Hold to confirm    approval card: hold Approve to send an email, book or pay (release = cancel)
+   2  (dropped)          Jarvis is voice first: approvals are answered by saying yes or no, nothing to hold
    3  Magnetic buttons   header, panel and dialog buttons lean toward the cursor (mouse only)
    4  Tap pill glide     colour-scheme picker and panel dock: one pill glides to what you point at
    5  Skeleton handoff   a shimmer ghost appears while Jarvis fetches, then morphs into the real panel
-   6  Button to progress Approve turns into the progress bar, then a tick (or a cross)
+   6  Button to progress a tapped YES becomes the progress bar, then a tick (or a cross)
    7  Origin-aware menu  schemes, settings and knowledge dump grow out of the button you pressed
    8  Search expand      the "/" type box grows out of a glowing dot (CSS only, ui/craft.css)
    9  Velocity tilt      dragged panels tilt with the speed of your hand and settle on a spring
    10 Liquid heart       the pin ("keep this panel") is a heart that fills with liquid
-   Public: window.JarvisCraft = { hold(btn, onConfirm, {ms}), progress(btn, promise), glide(container, item, active) } */
+   Public: window.JarvisCraft = { progress(btn, promise), glide(container, item, active) } */
 (() => {
   const C = window.JarvisCraft = window.JarvisCraft || {};
   const $ = s => document.querySelector(s);
@@ -33,27 +33,6 @@
     });
   }
 
-  /* ---------- 2. hold to confirm ---------- */
-  C.hold = (btn, onConfirm, { ms = 1200, hint = 'hold to confirm' } = {}) => {
-    btn.classList.add('hold'); btn.style.setProperty('--hold', ms + 'ms');
-    if (hint && !btn.querySelector('small')) { const s = document.createElement('small'); s.textContent = hint; btn.append(s) }
-    let t = 0, n = 0, on = false;
-    const start = e => {
-      if (on || btn.classList.contains('busy') || (e.button != null && e.button > 0)) return;
-      on = true; btn.classList.add('holding'); buzz(10);
-      n = setTimeout(() => btn.classList.add('near'), ms * .75);
-      t = setTimeout(() => { on = false; btn.classList.remove('holding', 'near'); btn.classList.add('fired'); buzz([18, 40, 30]); setTimeout(() => btn.classList.remove('fired'), 600); onConfirm() }, ms);
-    };
-    const stop = () => { if (!on) return; on = false; clearTimeout(t); clearTimeout(n); btn.classList.remove('holding', 'near') };
-    btn.addEventListener('pointerdown', e => { e.preventDefault(); try { btn.setPointerCapture(e.pointerId) } catch {} start(e) });
-    btn.addEventListener('pointerup', stop); btn.addEventListener('pointercancel', stop); btn.addEventListener('lostpointercapture', stop);
-    btn.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); start(e) } else if (e.repeat) e.preventDefault() });
-    btn.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ') stop() });
-    btn.addEventListener('contextmenu', e => e.preventDefault());
-    btn.addEventListener('click', e => e.preventDefault());
-    return btn;
-  };
-
   /* ---------- 6. button to progress ---------- */
   C.progress = (btn, work) => {
     const r = btn.getBoundingClientRect();
@@ -72,7 +51,7 @@
     if (!mouse.matches || still()) return;
     const now = new Set();
     document.querySelectorAll(MAG).forEach(b => {
-      if (b.classList.contains('holding') || b.classList.contains('toprog')) return;
+      if (b.classList.contains('toprog')) return;
       const r = b.getBoundingClientRect(); if (!r.width) return;
       const [tx, ty] = ((b.style.translate || '0px 0px') + ' 0px').split(' ').map(v => parseFloat(v) || 0);
       const cx = r.x - tx + r.width / 2, cy = r.y - ty + r.height / 2, dx = mx - cx, dy = my - cy, reach = Math.max(r.width, r.height) / 2 + 34;

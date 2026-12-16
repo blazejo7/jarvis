@@ -57,29 +57,38 @@ function showTier(t) {
 // Approval card for actions with side effects (send email, deploy, change data...).
 // Tapping Approve is the same as saying "yes"; the server runs the action only then.
 function showApproval({ id, say }) {
+  // Voice first: Jarvis reads this out and you answer "yes" or "no" out loud (the server hears it).
+  // The card is just a hologram read-back; YES / NO can be tapped as a fallback, nothing needs holding.
   document.querySelector('#approval')?.remove();
   const d = document.createElement('div');
-  d.id = 'approval'; d.className = 'jcard'; d.setAttribute('role', 'alertdialog');
-  const p = document.createElement('div'); p.textContent = say.replace(/ Say yes to confirm\.$/, '');
+  d.id = 'approval'; d.className = 'jcard'; d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-live', 'polite');
+  const p = document.createElement('p'); p.textContent = say.replace(/ Say yes to confirm\.$/, '').replace(/\?*$/, '?');
   const row = document.createElement('div'); row.className = 'row';
-  const bye = () => { d.classList.add('bye'); setTimeout(() => d.remove(), 420) };
+  let poll = 0;
+  const bye = () => { clearInterval(poll); d.classList.add('bye'); setTimeout(() => d.remove(), 520) };
   const send = async approve => {
     const r = await (await fetch('api/approvals/' + id, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + getTok() }, body: JSON.stringify({ approve }) })).json();
     window.J.say(r.say || (r.done ? 'Done.' : r.cancelled ? 'Cancelled.' : 'That did not work: ' + (r.error || 'unknown error')));
-    return !!(r.done || r.cancelled || r.ok) || !r.error;
+    return !r.error;
   };
-  const yes = document.createElement('button'); yes.type = 'button'; yes.className = 'yes'; yes.textContent = 'Approve';
-  const no = document.createElement('button'); no.type = 'button'; no.textContent = 'Cancel';
+  const yes = document.createElement('button'); yes.type = 'button'; yes.className = 'yes'; yes.textContent = 'YES';
+  const or = document.createElement('span'); or.textContent = 'say';
+  const no = document.createElement('button'); no.type = 'button'; no.textContent = 'NO';
+  const or2 = document.createElement('span'); or2.textContent = 'or';
+  row.append(or, yes, or2, no);
   no.onclick = () => { bye(); send(false).catch(() => window.J.say('I could not reach the server.')) };
-  const go = () => {
-    no.disabled = true;
+  yes.onclick = () => {
+    clearInterval(poll); no.remove(); or.remove(); or2.remove();
     const work = send(true).catch(() => { window.J.say('I could not reach the server.'); return false });
     const C = window.JarvisCraft;
     (C ? C.progress(yes, work) : work).finally(() => setTimeout(bye, 900));
   };
-  // Hold to confirm: emails, bookings and payments need a deliberate 1.2 s press, release to back out.
-  if (window.JarvisCraft) window.JarvisCraft.hold(yes, go, { hint: 'hold to approve' }); else yes.onclick = go;
-  row.append(yes, no); d.append(p, row);
+  // answered by voice: the approval leaves the server's pending list, so the card dissolves by itself
+  poll = setInterval(async () => {
+    if (!d.isConnected) return clearInterval(poll);
+    try { const r = await fetch('api/approvals', { headers: { authorization: 'Bearer ' + getTok() } }); if (r.ok && !(await r.json()).some(x => x.id === id)) bye() } catch {}
+  }, 1500);
+  d.append(p, row);
   document.body.append(d);
 }
 
