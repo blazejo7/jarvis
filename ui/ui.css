@@ -250,3 +250,5 @@ body.resizing iframe{pointer-events:none}
 @keyframes life{to{width:0}}
 .win .ctl [data-a=pin].on{background:rgba(var(--a-rgb),.3);border-color:var(--warn);color:var(--warn)}
 @media(max-width:600px){header h1{font-size:15px;letter-spacing:.06em}#clock{max-width:36vw;font-size:12px}}
+/* keep the phone alarm chip clear of the panel dock */
+@media(max-width:700px){body.has-panels #alarmChip{bottom:136px}}
