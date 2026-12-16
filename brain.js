@@ -59,13 +59,27 @@ function showTier(t) {
 function showApproval({ id, say }) {
   document.querySelector('#approval')?.remove();
   const d = document.createElement('div');
-  d.id = 'approval';
-  d.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;max-width:min(560px,92vw);padding:14px 16px;background:rgba(2,14,24,.92);border:1px solid rgba(79,216,255,.6);border-radius:12px;color:#cfefff;font-size:15px;box-shadow:0 0 30px rgba(79,216,255,.25)';
-  const p = document.createElement('div'); p.textContent = say.replace(/ Say yes to confirm\.$/, ''); p.style.marginBottom = '10px';
-  const btn = (label, approve) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'margin-right:8px;padding:8px 16px;border-radius:8px;border:1px solid rgba(79,216,255,.6);background:' + (approve ? 'rgba(79,216,255,.25)' : 'transparent') + ';color:inherit;font-size:15px;cursor:pointer';
-    b.onclick = async () => { d.remove(); try { const r = await (await fetch('api/approvals/' + id, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + getTok() }, body: JSON.stringify({ approve }) })).json(); window.J.say(r.say || (r.done ? 'Done.' : r.cancelled ? 'Cancelled.' : 'That did not work: ' + (r.error || 'unknown error'))) } catch { window.J.say('I could not reach the server.') } };
-    return b };
-  d.append(p, btn('Approve', true), btn('Cancel', false));
+  d.id = 'approval'; d.className = 'jcard'; d.setAttribute('role', 'alertdialog');
+  const p = document.createElement('div'); p.textContent = say.replace(/ Say yes to confirm\.$/, '');
+  const row = document.createElement('div'); row.className = 'row';
+  const bye = () => { d.classList.add('bye'); setTimeout(() => d.remove(), 420) };
+  const send = async approve => {
+    const r = await (await fetch('api/approvals/' + id, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + getTok() }, body: JSON.stringify({ approve }) })).json();
+    window.J.say(r.say || (r.done ? 'Done.' : r.cancelled ? 'Cancelled.' : 'That did not work: ' + (r.error || 'unknown error')));
+    return !!(r.done || r.cancelled || r.ok) || !r.error;
+  };
+  const yes = document.createElement('button'); yes.type = 'button'; yes.className = 'yes'; yes.textContent = 'Approve';
+  const no = document.createElement('button'); no.type = 'button'; no.textContent = 'Cancel';
+  no.onclick = () => { bye(); send(false).catch(() => window.J.say('I could not reach the server.')) };
+  const go = () => {
+    no.disabled = true;
+    const work = send(true).catch(() => { window.J.say('I could not reach the server.'); return false });
+    const C = window.JarvisCraft;
+    (C ? C.progress(yes, work) : work).finally(() => setTimeout(bye, 900));
+  };
+  // Hold to confirm: emails, bookings and payments need a deliberate 1.2 s press, release to back out.
+  if (window.JarvisCraft) window.JarvisCraft.hold(yes, go, { hint: 'hold to approve' }); else yes.onclick = go;
+  row.append(yes, no); d.append(p, row);
   document.body.append(d);
 }
 
