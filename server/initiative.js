@@ -5,6 +5,7 @@
 import * as webpush from 'web-push';
 import { kv, facts, recent, logEvent } from './memory.js';
 import { askTier, compose } from './brain.js';
+import { digest as peopleDigest } from './people.js';
 import { registerTools, setNotifier, getWeather } from './tools.js';
 import { sendTelegram } from './telegram.js';
 import { canCallMe as phoneReady, callMe } from './phone.js';
@@ -50,7 +51,7 @@ export function nextFire(a, from = Date.now()) {
 /* ---------- live channel to open Jarvis screens ---------- */
 const clients = new Set();
 export const liveScreens = () => clients.size;
-function broadcast(evt) { const line = `data: ${JSON.stringify(evt)}\n\n`; for (const res of clients) { try { res.write(line) } catch {} } }
+export function broadcast(evt) { const line = `data: ${JSON.stringify(evt)}\n\n`; for (const res of clients) { try { res.write(line) } catch {} } }
 
 /* ---------- phone push notifications (Web Push, free, no account) ---------- */
 function vapid() {
@@ -203,6 +204,7 @@ ${force ? 'The user asked you to check in now, so act: true.' : `Unprompted mess
 Already sent today: ${st.sent.filter(x => x.day === today()).map(x => '"' + x.text + '"').join(' ') || 'none'}
 Scheduled: ${upcoming()}
 Known facts about the user: ${facts().slice(-40).join('; ') || 'almost nothing yet'}
+People and things in their life (bring one up if something is owed, promised or due): ${peopleDigest(10) || 'none yet'}
 Things you would like to learn (ask about ones not in the facts): ${CURIOUS.join('; ')}
 Recent activity (oldest first):
 ${recent(18).map(e => `${e.at.slice(11, 16)} ${e.kind}: ${e.text.slice(0, 160)}`).join('\n')}`;

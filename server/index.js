@@ -21,7 +21,9 @@ import { startTelegram, telegramReady, telegramPaired, sendTelegram } from './te
 import { mountAgents, agentTools } from './agents.js';
 import { registerTools, getTool } from './tools.js';
 import { wireUnslop } from './unslop.js';
-import { mountInitiative, startInitiative } from './initiative.js';
+import { mountInitiative, startInitiative, broadcast } from './initiative.js';
+import { mountPeople, peopleTools } from './people-routes.js';
+import { onLearned } from './people.js';
 import { mountMcp } from './mcp/index.js';
 import { mountLab } from './lab.js';
 import { mountStt } from './stt.js';
@@ -29,6 +31,7 @@ import { mountExperts } from './experts.js';
 import { mountBrief, buildBrief } from './brief.js';
 import { mountBusiness } from './business.js';
 registerTools(agentTools);
+registerTools(peopleTools); // long-term memory of people, suppliers, customers and preferences
 
 const app = express();
 app.set('trust proxy', true);
@@ -110,6 +113,8 @@ mountInitiative(app, auth); // alarms, check-ins, push: /api/live, /api/alarms, 
 mountMcp(app, auth, registerTools); // plug-in MCP tool servers: /api/mcp
 mountLab(app, auth); // camera vision + diagram/python/plot/translate helpers: /api/lab
 mountStt(app, auth); // Whisper speech-to-text for the web app: /api/stt
+mountPeople(app, auth); // long-term memory hologram data: /api/people
+onLearned(items => broadcast({ type: 'learned', items })); // memory spark on open screens
 mountBrief(app, auth); // morning brief data for the animated panel: /api/brief (+ brain tool morning_brief)
 mountBusiness(app, auth); // live business dashboard: /api/business + brain tool business_dashboard
 
