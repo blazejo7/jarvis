@@ -125,9 +125,13 @@ Press ⇩ in the header (or drag files anywhere onto Jarvis) to paste notes, add
 
 Create a bot with [@BotFather](https://t.me/BotFather), set `TELEGRAM_BOT_TOKEN` on the server, then send your bot `/start <your JARVIS_TOKEN>` once to pair it. Text and voice notes in (voice needs `GROQ_API_KEY`), replies out. Reminders ("remind me in 20 minutes to…") arrive there, or as a phone call if Telegram isn't set up.
 
+## Desktop app (Mac and Windows)
+
+An always-on Jarvis that lives in your menu bar / system tray. Download it from [Releases](https://github.com/blazejo7/jarvis/releases/latest) (`.dmg` for Mac, `.exe` for Windows), paste your `JARVIS_TOKEN` once, and from then on just say **"Jarvis"**: the window comes to the front and answers. It starts with your computer, keeps listening while hidden, and has PC control built in. Say "Jarvis, hide" to send it away, "Jarvis, stay on top" to pin it. `Ctrl/Cmd+Shift+J` is a backup hotkey. Details in [desktop/app/README.md](desktop/app/README.md).
+
 ## PC control (desktop agent)
 
-Run this on your computer (Node 20+, nothing to install):
+The desktop app already includes this. Without the app, run this on your computer (Node 20+, nothing to install):
 
 ```
 node desktop/jarvis-desktop.mjs https://YOUR-JARVIS-SERVER JARVIS_TOKEN

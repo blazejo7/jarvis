@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Jarvis</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src *; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #b9a6a9; display: grid; place-items: center; font: 300 14px -apple-system, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; letter-spacing: .04em; -webkit-font-smoothing: antialiased }
+  .o { width: 120px; height: 120px; border-radius: 50%; margin: 0 auto 28px; background: radial-gradient(circle, rgba(214, 48, 72, .55), rgba(214, 48, 72, .05) 60%, transparent 70%); animation: b 3.2s ease-in-out infinite }
+  @keyframes b { 50% { transform: scale(.86); opacity: .55 } }
+  p { text-align: center; margin: 0 }
+</style></head>
+<body><div><div class="o"></div><p>Reaching the Jarvis server…</p></div>
+<script>
+  // Retry quietly until the server answers, then go back to it.
+  const u = new URLSearchParams(location.search).get('u');
+  setInterval(() => fetch(u + '/api/health', { mode: 'no-cors', cache: 'no-store' }).then(() => location.replace(u)).catch(() => {}), 5000);
+</script>
+</body></html>

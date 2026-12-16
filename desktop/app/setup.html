@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' jarvis-app:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Jarvis settings</title>
+<style>
+  :root { --c: 214, 48, 72; color-scheme: dark }
+  * { box-sizing: border-box }
+  html, body { margin: 0; height: 100%; background: radial-gradient(120% 80% at 50% 0%, rgba(var(--c), .10), transparent 60%), #050203; color: #e9dfe0;
+    font: 300 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; letter-spacing: .01em }
+  body { overflow: hidden }
+  main { padding: 46px 34px 28px; -webkit-app-region: drag }
+  main * { -webkit-app-region: no-drag }
+  h1 { margin: 0 0 2px; font-weight: 200; font-size: 26px; letter-spacing: .32em; text-transform: uppercase; color: rgb(var(--c)); text-shadow: 0 0 18px rgba(var(--c), .45) }
+  p.sub { margin: 0 0 26px; color: #9a8a8c; font-size: 12.5px }
+  label { display: block; margin: 0 0 16px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #a79698 }
+  input[type=text], input[type=password], input[type=url] { display: block; width: 100%; margin-top: 6px; padding: 9px 0; background: transparent; border: 0; border-bottom: 1px solid rgba(var(--c), .28);
+    color: #f3ecec; font: inherit; font-size: 14px; letter-spacing: .02em; text-transform: none; outline: none; transition: border-color .2s }
+  input:focus { border-bottom-color: rgba(var(--c), .9) }
+  .row { display: flex; align-items: center; justify-content: space-between; padding: 11px 0; border-top: 1px solid rgba(255, 255, 255, .05); font-size: 13px; letter-spacing: .01em; text-transform: none; color: #ddd2d3 }
+  .row small { display: block; color: #8c7d7f; font-size: 11.5px }
+  .sw { appearance: none; width: 34px; height: 18px; border-radius: 9px; border: 1px solid rgba(var(--c), .45); position: relative; cursor: pointer; flex: none; margin-left: 14px; transition: background .2s }
+  .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #8c7d7f; transition: all .2s }
+  .sw:checked { background: rgba(var(--c), .25) } .sw:checked::after { left: 18px; background: rgb(var(--c)); box-shadow: 0 0 8px rgba(var(--c), .8) }
+  button { margin-top: 22px; width: 100%; padding: 11px; background: transparent; border: 1px solid rgba(var(--c), .6); color: #f3ecec; font: inherit; font-size: 12px; letter-spacing: .3em; text-transform: uppercase; cursor: pointer; transition: all .2s }
+  button:hover { background: rgba(var(--c), .14); box-shadow: 0 0 22px rgba(var(--c), .25) }
+  #msg { min-height: 20px; margin-top: 12px; font-size: 12.5px; color: rgb(var(--c)) }
+  .foot { margin-top: 8px; font-size: 11px; color: #6f6264 }
+</style>
+</head>
+<body>
+<main>
+  <h1>Jarvis</h1>
+  <p class="sub">One-time setup. After this, just say “Jarvis”.</p>
+  <form id="f">
+    <label>Server<input id="serverUrl" type="url" spellcheck="false" required></label>
+    <label>Server token<input id="token" type="password" spellcheck="false" placeholder="JARVIS_TOKEN from Railway Variables"></label>
+    <label>Hotkey (optional)<input id="hotkey" type="text" spellcheck="false" placeholder="CommandOrControl+Shift+J"></label>
+    <div class="row"><span>Listen for “Jarvis”<small>Wake word runs offline on this computer</small></span><input class="sw" type="checkbox" id="wakeWord"></div>
+    <div class="row"><span>Start with my computer<small>Opens quietly in the background</small></span><input class="sw" type="checkbox" id="launchAtLogin"></div>
+    <div class="row"><span>Let Jarvis control this computer<small>Apps, volume, music, lock. Shutdown asks first</small></span><input class="sw" type="checkbox" id="pcControl"></div>
+    <button type="submit">Save</button>
+    <div id="msg"></div>
+  </form>
+  <div class="foot" id="foot"></div>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  setup.get().then(c => {
+    if (!c) return;
+    $('serverUrl').value = c.serverUrl; $('hotkey').value = c.hotkey || '';
+    if (c.hasToken) $('token').placeholder = 'Saved. Paste a new one to change it';
+    for (const k of ['wakeWord', 'launchAtLogin', 'pcControl']) $(k).checked = !!c[k];
+    $('foot').textContent = 'Version ' + c.version;
+    if (!c.hasToken) $('token').focus();
+  });
+  $('f').onsubmit = async e => {
+    e.preventDefault(); $('msg').textContent = 'Checking…';
+    const r = await setup.save({ serverUrl: $('serverUrl').value, token: $('token').value, hotkey: $('hotkey').value, wakeWord: $('wakeWord').checked, launchAtLogin: $('launchAtLogin').checked, pcControl: $('pcControl').checked });
+    $('msg').textContent = r && r.ok ? 'Saved.' : (r && r.error) || 'Could not save.';
+  };
+</script>
+</body>
+</html>
