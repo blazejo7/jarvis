@@ -205,7 +205,9 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('jarvis.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('jarvis.'+k,JSON.stringify(v))}catch{}}};
 let userName=store.get('name','sir');
 /* interface style: 'glass' (default: empty screen, frosted panels) or 'hud' (classic boxes) */
-if(store.get('style',null)==null){store.set('style','glass');UI.theme.set('redglass')}
+if(store.get('style',null)==null)store.set('style','glass');
+/* navy + scarlet became the default on 2026-12-16: switch every device over once, crimson stays one voice command away */
+if(!store.get('navyDefault',false)){store.set('navyDefault',true);UI.theme.set('navy')}
 function setStyle(v){store.set('style',v);document.documentElement.classList.toggle('glass',v==='glass');setTimeout(()=>UI.relayout&&UI.relayout(),50)}
 
 /* ---------- sound fx (synthesised, no files) ---------- */

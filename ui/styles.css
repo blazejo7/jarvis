@@ -49,3 +49,12 @@ html[data-ps=orbit] body.has-panels #orbwrap{filter:brightness(.8)}
 /* crimson themes: tint every map red instead of the old cyan */
 html[data-theme=redglass] .leaflet-tile-pane,html[data-theme=crimson] .leaflet-tile-pane{filter:grayscale(1) brightness(.6) sepia(1) hue-rotate(-45deg) saturate(3.6) contrast(1.15)!important}
 html[data-theme=redglass] .sat .leaflet-tile-pane,html[data-theme=crimson] .sat .leaflet-tile-pane{filter:none!important}
+/* navy + scarlet (default): maps and glass surfaces lean Egyptian Blue instead of red-black */
+html[data-theme=navy] .leaflet-tile-pane,html[data-theme=navy][data-ps=holo] .leaflet-tile-pane{filter:grayscale(1) brightness(.62) sepia(1) hue-rotate(168deg) saturate(2.4) contrast(1.12)!important}
+html[data-theme=navy] .sat .leaflet-tile-pane{filter:none!important}
+html.glass[data-theme=navy] #themes,html.glass[data-theme=navy] #cfg .panel,html.glass[data-theme=navy] #dump .panel{background:rgba(3,22,42,.72)}
+html.glass[data-theme=navy] #orbwrap .cap{background:rgba(3,22,42,.55)}
+html[data-theme=navy] .mk{--mc:#EB2F33}
+/* scarlet as the accent, used sparingly like the reference palette: wordmark, panel icons, listening */
+html[data-theme=navy] header h1{color:#EB2F33!important;text-shadow:0 0 14px rgba(235,47,51,.55)!important}
+html[data-theme=navy] .win .top .ic{color:#EB2F33}
