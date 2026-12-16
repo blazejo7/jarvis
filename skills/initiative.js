@@ -319,6 +319,7 @@
     else if (e.type === 'alarm') { ring(e); if (e.stage) ax.querySelector('.s').textContent = 'Escalating: messaging and calling your phone' }
     else if (e.type === 'alarm-off') { if (ringing && ringing.id === e.id) hush(); refresh() }
     else if (e.type === 'initiative') showInitiative(e);
+    else if (e.type === 'learned') dispatchEvent(new CustomEvent('jarvis:learned', { detail: e })); // skills/memory.js
   }
   async function listen() {
     let wait = 2000;

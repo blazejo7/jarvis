@@ -39,6 +39,7 @@ async function askServer(text) {
       else if (ev.type === 'show' && ev.tool === 'booking_options') showBooking(ev.input)
       else if (ev.type === 'show') { runTool(SERVER_TOOL_MAP[ev.tool] || ev.tool, ev.input) }
       else if (ev.type === 'tier') showTier(ev)
+      else if (ev.type === 'recall') dispatchEvent(new CustomEvent('jarvis:recall', { detail: ev })) // long-term memory spark
       else if (ev.type === 'panel') { window.JarvisUI?.show(ev.panel || ev) } // rich panels: map, globe, slides, cards, table, tasks, stats...
     }
   }
@@ -135,6 +136,7 @@ async function runTool(name, input) {
     else if (name === 'open_browser') await J.openSite(input.target);
     else if (name === 'use_skill') { if (!window.plugins) return { ok: false, error: 'skills still loading' }; return await window.plugins.tryPhrase(input.command) }
     else if (name === 'show_panel' && window.JarvisUI) window.JarvisUI.show(input);
+    else if (name === 'show_memory') window.JarvisMemory?.show(input.focus || '');
     return { ok: true };
   } catch (e) { return { ok: false, error: String(e.message || e) } }
 }
