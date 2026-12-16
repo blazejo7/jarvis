@@ -1,0 +1,333 @@
+// Morning brief, on screen: one hologram that assembles itself section by section while Jarvis reads it.
+// Weather (live sky icon, temperature curve, rain bars), inbox (unread ring, urgent mail pulsing),
+// today (timeline with a moving "now" line, events, alarms, reminders, tasks), Steel and Sap orders
+// (count-up, 7-day bars, waiting-to-ship badge) and news. Data from the server's /api/brief
+// (server/brief.js); without a server it still shows the weather and your day.
+// Triggers: "good morning", "brief me", "morning brief", "what does my day look like", the brain's
+// morning_brief tool, the wake-up alarm being stopped, and the server's own morning check-in.
+(() => {
+  const J = window.J, UI = window.JarvisUI; if (!J || !UI) return;
+  const esc = UI.esc;
+  const tok = () => { try { return localStorage.getItem('jarvis.serverToken') || '' } catch { return '' } };
+  const pad = n => String(n).padStart(2, '0');
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const CUR = { GBP: '£', USD: '$', EUR: '€', THB: '฿', PLN: 'zł ' };
+
+  /* ---------------- styles ---------------- */
+  const css = document.createElement('style');
+  css.textContent = `
+.bf{position:absolute;inset:0;overflow:auto;padding:14px 22px 26px;color:#f3e6e8;--bf-font:var(--ui-font,-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI Variable Display','Segoe UI',Inter,Roboto,'Helvetica Neue',sans-serif);font-family:var(--bf-font);font-weight:300;-webkit-font-smoothing:antialiased;scrollbar-width:none;--g:rgba(var(--c-rgb,255,60,80),1);--g2:rgba(var(--c2-rgb,255,170,180),1);--gl:rgba(var(--c-rgb,255,60,80),.35)}
+.bf::-webkit-scrollbar{display:none}
+.bf-hd{display:flex;align-items:center;gap:22px;margin:4px 0 16px;flex-wrap:wrap}
+.bf-clock{font:200 clamp(46px,7vw,84px)/1 var(--bf-font);letter-spacing:.04em;color:var(--g2);text-shadow:0 0 26px var(--g),0 0 60px var(--gl)}
+.bf-clock i{font-style:normal;animation:bfblink 1s steps(1) infinite}
+@keyframes bfblink{50%{opacity:.15}}
+.bf-hi b{display:block;font:300 clamp(16px,1.8vw,22px) var(--bf-font);letter-spacing:.2em;white-space:nowrap;overflow:hidden;width:0;animation:bftype 1.4s steps(30,end) .2s forwards}
+@keyframes bftype{to{width:100%}}
+.bf-hi span{display:block;font:500 13px var(--bf-font);letter-spacing:.3em;opacity:.65;margin-top:6px}
+.bf-steps{margin-left:auto;display:flex;gap:7px}
+.bf-steps i{width:22px;height:1px;background:var(--gl);transition:background .4s,box-shadow .4s}
+.bf-steps i.on{background:var(--g);box-shadow:0 0 10px var(--g)}
+.bf-grid{display:grid;grid-template-columns:1.05fr 1fr 1fr;grid-template-areas:"w d d" "i o n";gap:20px 28px}
+.bf-sec{position:relative;min-width:0;padding:12px 4px 6px;opacity:0;transform:translateY(18px) scale(.97);filter:blur(10px);transition:opacity .8s,transform .8s cubic-bezier(.2,.8,.2,1),filter .8s}
+.bf-sec.in{opacity:1;transform:none;filter:none}
+.bf.reading .bf-sec.in{opacity:.5}
+.bf.reading .bf-sec.live{opacity:1;transform:scale(1.015)}
+.bf-sec::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,transparent,var(--g),transparent);opacity:.5}
+.bf-sec.live::after{content:"";position:absolute;left:0;right:0;top:0;height:40%;background:linear-gradient(180deg,rgba(var(--c-rgb,255,60,80),.13),transparent);pointer-events:none;animation:bfscan 2.2s ease-in-out infinite}
+@keyframes bfscan{0%{transform:translateY(0);opacity:0}20%{opacity:1}100%{transform:translateY(180%);opacity:0}}
+.bf-sec h4{margin:0 0 10px;font:500 12px var(--bf-font);letter-spacing:.32em;color:var(--g2);display:flex;align-items:center;gap:8px}
+.bf-sec h4::before{content:"";width:7px;height:7px;background:var(--g);box-shadow:0 0 8px var(--g);transform:rotate(45deg)}
+.bf-sec.live h4::before{animation:bfpulse 1s ease-in-out infinite}
+@keyframes bfpulse{50%{transform:rotate(45deg) scale(1.7);opacity:.5}}
+.bf-sec[data-s=weather]{grid-area:w}.bf-sec[data-s=day]{grid-area:d}.bf-sec[data-s=inbox]{grid-area:i}.bf-sec[data-s=orders]{grid-area:o}.bf-sec[data-s=news]{grid-area:n}
+.bf-big{font:200 clamp(38px,4.6vw,58px)/1 var(--bf-font);color:#fff;text-shadow:0 0 22px var(--g)}
+.bf-big small{font-size:.38em;opacity:.7;margin-left:4px}
+.bf-sub{font-size:15px;opacity:.82;text-transform:capitalize}
+.bf-wx{display:flex;align-items:center;gap:14px}
+.bf-wx .wi{width:78px;height:78px;flex:none;filter:drop-shadow(0 0 10px var(--g))}
+.bf-hl{display:flex;gap:14px;font:500 12px var(--bf-font);letter-spacing:.08em;margin-top:6px;opacity:.85;flex-wrap:wrap}
+.bf-curve{width:100%;height:96px;margin-top:10px;overflow:visible}
+.bf-curve .ln{fill:none;stroke:var(--g2);stroke-width:1.2;filter:drop-shadow(0 0 5px var(--g));stroke-dasharray:1200;stroke-dashoffset:1200;animation:bfdraw 2.4s .5s ease-out forwards}
+.bf-curve .ar{fill:url(#bfgrad);opacity:0;animation:bffade 1.4s 1.6s forwards}
+.bf-curve .rn{fill:rgba(120,180,255,.55);transform-origin:bottom;transform-box:fill-box;transform:scaleY(0);animation:bfgrow .7s cubic-bezier(.2,.8,.2,1) forwards}
+.bf-curve text{fill:#f3e6e8;font:500 9px var(--bf-font);opacity:.7}
+.bf-curve .tv{fill:#fff;opacity:0;animation:bffade .5s forwards}
+@keyframes bfdraw{to{stroke-dashoffset:0}}@keyframes bffade{to{opacity:1}}@keyframes bfgrow{to{transform:scaleY(1)}}
+.bf-rainmark{fill:rgba(120,180,255,.9);animation:bfpulse2 1.4s ease-in-out infinite}
+@keyframes bfpulse2{50%{opacity:.3}}
+.bf-ring{display:flex;align-items:center;gap:16px}
+.bf-ring svg{width:96px;height:96px;flex:none;overflow:visible}
+.bf-ring .tr{fill:none;stroke:var(--gl);stroke-width:1}
+.bf-ring .ar2{fill:none;stroke:var(--g);stroke-width:1.6;stroke-linecap:round;filter:drop-shadow(0 0 6px var(--g));transition:stroke-dashoffset 2s cubic-bezier(.2,.8,.2,1);transform:rotate(-90deg);transform-origin:50% 50%}
+.bf-ring .num{font:200 26px var(--bf-font);fill:#fff;text-anchor:middle;dominant-baseline:central}
+.bf-ring .lb{font:500 7px var(--bf-font);fill:#f3e6e8;opacity:.7;text-anchor:middle;letter-spacing:.2em}
+.bf-accts{display:flex;flex-direction:column;gap:5px;font-size:13px;min-width:0;flex:1}
+.bf-accts div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.bf-accts span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85}
+.bf-accts u{grid-column:1/-1;height:2px;background:var(--gl);text-decoration:none;position:relative;overflow:hidden}
+.bf-accts u::after{content:"";position:absolute;inset:0;width:var(--w);background:var(--g);box-shadow:0 0 6px var(--g);transform-origin:left;transform:scaleX(0);animation:bfbar 1.4s .4s cubic-bezier(.2,.8,.2,1) forwards}
+@keyframes bfbar{to{transform:scaleX(1)}}
+.bf-rows{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+.bf-rows li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:9px;align-items:baseline;padding:5px 0;border-bottom:.5px solid rgba(var(--c-rgb,255,60,80),.12);font-size:14px;opacity:0;transform:translateX(-14px);animation:bfslide .6s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:calc(.25s + var(--i) * .12s)}
+@keyframes bfslide{to{opacity:1;transform:none}}
+.bf-rows li b{font-weight:500;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:12em}
+.bf-rows li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.82}
+.bf-rows li em{font:500 10px var(--bf-font);font-style:normal;opacity:.6;white-space:nowrap}
+.bf-rows li.urgent b::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#ff3045;box-shadow:0 0 8px #ff3045;margin-right:6px;vertical-align:1px;animation:bfpulse2 1s infinite}
+.bf-rows li.over span{color:#ff8a95}
+.bf-rows li[data-url]{cursor:pointer}.bf-rows li[data-url]:hover span{opacity:1;color:#fff}
+.bf-tag{font:500 9px var(--bf-font);letter-spacing:.18em;color:var(--g2);white-space:nowrap;opacity:.8}
+.bf-tl{position:relative;height:92px;margin:6px 4px 4px}
+.bf-tl .axis{position:absolute;left:0;right:0;top:56px;height:1px;background:linear-gradient(90deg,transparent,var(--g) 6%,var(--g) 94%,transparent);opacity:.6}
+.bf-tl .tick{position:absolute;top:60px;font:500 9px var(--bf-font);opacity:.55;transform:translateX(-50%)}
+.bf-tl .tick::before{content:"";position:absolute;left:50%;top:-7px;width:1px;height:5px;background:var(--g)}
+.bf-tl .ev{position:absolute;top:47px;height:5px;min-width:8px;background:linear-gradient(90deg,rgba(var(--c-rgb,255,60,80),.85),rgba(var(--c-rgb,255,60,80),.35));box-shadow:0 0 12px var(--g);border-radius:2px;transform-origin:left;transform:scaleX(0);animation:bfgrowx .9s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:calc(.4s + var(--i) * .15s)}
+@keyframes bfgrowx{to{transform:scaleX(1)}}
+.bf-tl .lbl{position:absolute;bottom:58px;transform:translateX(-4px);font-size:12px;white-space:nowrap;max-width:30%;overflow:hidden;text-overflow:ellipsis;opacity:0;animation:bffade .6s forwards;animation-delay:calc(.8s + var(--i) * .15s)}
+.bf-tl .lbl b{font:500 10px var(--bf-font);color:var(--g2);margin-right:5px}
+.bf-tl .dia{position:absolute;top:42px;width:10px;height:10px;margin-left:-5px;background:#ffd0d5;box-shadow:0 0 10px #fff;transform:rotate(45deg) scale(0);animation:bfpop .5s forwards;animation-delay:calc(.6s + var(--i) * .15s)}
+@keyframes bfpop{to{transform:rotate(45deg) scale(1)}}
+.bf-tl .now{position:absolute;top:22px;bottom:18px;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 12px #fff,0 0 24px var(--g);transition:left 1s}
+.bf-tl .now::before{content:"NOW";position:absolute;top:-14px;left:50%;transform:translateX(-50%);font:500 9px var(--bf-font);letter-spacing:.2em;color:#fff}
+.bf-tl .now::after{content:"";position:absolute;left:-5px;top:30px;width:12px;height:12px;border-radius:50%;border:1px solid #fff;animation:bfring 1.8s ease-out infinite}
+@keyframes bfring{from{transform:scale(.4);opacity:1}to{transform:scale(3);opacity:0}}
+.bf-cols{display:grid;grid-template-columns:1fr 1fr;gap:4px 24px}
+.bf-ord{display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap}
+.bf-ord .rev{font:500 18px var(--bf-font);color:var(--g2)}
+.bf-ship{display:inline-block;margin-top:6px;font:500 10px var(--bf-font);letter-spacing:.18em;color:#ffb3ba;animation:bfpulse2 1.6s infinite}
+.bf-ship::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#ff3045;box-shadow:0 0 8px #ff3045;margin-right:7px;vertical-align:1px}
+.bf-bars{display:flex;align-items:flex-end;gap:6px;height:74px;margin-top:10px}
+.bf-bars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font:500 9px var(--bf-font)}
+.bf-bars i{display:block;width:100%;height:var(--h);min-height:2px;background:linear-gradient(0deg,rgba(var(--c-rgb,255,60,80),.25),var(--g));box-shadow:0 0 10px var(--gl);transform-origin:bottom;transform:scaleY(0);animation:bfgrow .9s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:calc(.3s + var(--i) * .08s)}
+.bf-bars div.today i{background:linear-gradient(0deg,rgba(255,255,255,.3),#fff);box-shadow:0 0 14px var(--g)}
+.bf-bars b{font-weight:700;margin-bottom:3px;color:#fff;opacity:0;animation:bffade .4s forwards;animation-delay:calc(1s + var(--i) * .08s)}
+.bf-bars span{opacity:.55;margin-top:4px}
+.bf-off{display:flex;align-items:center;gap:14px;opacity:.55;font-size:14px}
+.bf-off svg{width:58px;height:58px;flex:none}
+.bf-off circle{fill:none;stroke:var(--g);stroke-width:2;stroke-dasharray:4 6;animation:bfspin 14s linear infinite;transform-origin:50% 50%}
+@keyframes bfspin{to{transform:rotate(360deg)}}
+.bf-focus{margin:18px auto 0;max-width:900px;text-align:center;font:300 clamp(15px,1.7vw,20px) var(--bf-font);letter-spacing:.04em;padding:10px 18px;color:#fff;opacity:0;transform:translateY(10px);transition:opacity .8s,transform .8s}
+.bf-focus.in{opacity:1;transform:none}
+.bf-focus b{font:500 11px var(--bf-font);letter-spacing:.3em;color:var(--g2);display:block;margin-bottom:4px}
+.bf-focus.live{text-shadow:0 0 16px var(--g)}
+html[data-ps=holo] .win[data-kind=brief]{-webkit-mask-image:radial-gradient(ellipse 80% 78% at 50% 50%,#000 72%,transparent 100%);mask-image:radial-gradient(ellipse 80% 78% at 50% 50%,#000 72%,transparent 100%)}
+.bf-hd{justify-content:center}.bf-steps{position:absolute;right:22px;top:18px}
+@media(max-width:900px){html[data-ps=holo] .win[data-kind=brief]{-webkit-mask-image:linear-gradient(transparent,#000 4%,#000 94%,transparent);mask-image:linear-gradient(transparent,#000 4%,#000 94%,transparent)}.bf-hd{justify-content:flex-start}.bf-grid{grid-template-columns:1fr;grid-template-areas:"w" "d" "i" "o" "n"}.bf{padding:10px 14px 30px}.bf-steps{display:none}.bf-cols{grid-template-columns:1fr}.bf-tl .lbl{display:none}.bf-tl{height:74px;margin-top:-10px}}
+`;
+  document.head.append(css);
+
+  /* ---------------- helpers ---------------- */
+  function countUp(el, to, ms = 1400, fmt = n => String(n)) {
+    if (!el) return; const t0 = performance.now(), from = 0;
+    const step = t => { const k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(Math.round(from + (to - from) * e)); if (k < 1 && el.isConnected) requestAnimationFrame(step) };
+    requestAnimationFrame(step);
+  }
+  const off = (what, hint) => `<div class="bf-off"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="24"/></svg><div><b>${esc(what)}</b><br>${esc(hint || '')}</div></div>`;
+  const money = (n, c) => (CUR[c] || (c ? c + ' ' : '£')) + Number(n || 0).toLocaleString('en-GB');
+  const short = s => String(s || '').split(/ [–—-] /)[0];
+
+  /* ---------------- sections ---------------- */
+  function weatherHTML(w) {
+    if (!w || w.error) return `<h4>WEATHER</h4>${off('Weather unavailable', w?.error || '')}`;
+    const H = w.hourly || [], n = H.length, W = 300, Hh = 70;
+    const tMin = Math.min(...H.map(h => h.temp)) - 1, tMax = Math.max(...H.map(h => h.temp)) + 1;
+    const x = i => n > 1 ? i * W / (n - 1) : 0, y = t => 8 + (Hh - 16) * (1 - (t - tMin) / Math.max(1, tMax - tMin));
+    const line = H.map((h, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(h.temp).toFixed(1)}`).join(' ');
+    const rain = H.map((h, i) => h.pop > 5 ? `<rect class="rn" x="${(x(i) - 5).toFixed(1)}" y="${(Hh + 22 - h.pop * .2).toFixed(1)}" width="10" height="${(h.pop * .2).toFixed(1)}" style="animation-delay:${(.8 + i * .05).toFixed(2)}s"/>` : '').join('');
+    const lbl = H.map((h, i) => i % 3 === 0 ? `<text x="${x(i).toFixed(1)}" y="${Hh + 34}" text-anchor="middle">${esc(h.t)}</text><text class="tv" x="${x(i).toFixed(1)}" y="${(y(h.temp) - 6).toFixed(1)}" text-anchor="middle" style="animation-delay:${(1 + i * .08).toFixed(2)}s">${h.temp}°</text>` : '').join('');
+    const ri = w.rainFrom ? H.findIndex(h => h.t === w.rainFrom) : -1;
+    return `<h4>WEATHER · ${esc(String(w.place).toUpperCase())}</h4>
+      <div class="bf-wx">${UI.weatherIcon ? UI.weatherIcon(w.code, w.isDay) : ''}<div><div class="bf-big"><span data-count="${w.temp}">0</span>°<small>C</small></div><div class="bf-sub">${esc(w.desc)} · feels ${w.feels}°</div></div></div>
+      <div class="bf-hl"><span>▲ ${w.hi}°</span><span>▼ ${w.lo}°</span><span>☂ ${w.rain}%</span><span>≋ ${w.wind} KM/H</span><span>☀ ${esc(w.sunrise || '')}–${esc(w.sunset || '')}</span></div>
+      <svg class="bf-curve" viewBox="0 0 ${W} ${Hh + 38}" preserveAspectRatio="none"><defs><linearGradient id="bfgrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="rgba(var(--c-rgb,255,60,80),.35)"/><stop offset="1" stop-color="rgba(var(--c-rgb,255,60,80),0)"/></linearGradient></defs>
+        <path class="ar" d="${line} L${W},${Hh} L0,${Hh} Z"/><path class="ln" d="${line}"/>${rain}${lbl}
+        ${ri >= 0 ? `<circle class="bf-rainmark" cx="${x(ri).toFixed(1)}" cy="${y(H[ri].temp).toFixed(1)}" r="4"/><text x="${x(ri).toFixed(1)}" y="${(y(H[ri].temp) + 16).toFixed(1)}" text-anchor="middle" style="fill:#9cc8ff">RAIN</text>` : ''}
+      </svg>`;
+  }
+
+  function inboxHTML(i) {
+    if (!i || !i.connected) return `<h4>INBOX</h4>${off('Gmail not linked', i?.hint || 'Connect the server to see your inboxes.')}`;
+    const C = 2 * Math.PI * 40, max = Math.max(1, ...i.accounts.map(a => a.unread || 0));
+    const frac = Math.min(1, (i.unread || 0) / 40);
+    return `<h4>INBOX</h4>
+      <div class="bf-ring"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="40"/><circle class="ar2" cx="50" cy="50" r="40" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${C.toFixed(1)}" data-off="${(C * (1 - Math.max(.04, frac))).toFixed(1)}"/><text class="num" x="50" y="46" data-count="${i.unread || 0}">0</text><text class="lb" x="50" y="66">UNREAD</text></svg>
+        <div class="bf-accts">${i.accounts.map(a => `<div><span>${esc(a.label)}${a.error ? ' ⚠' : ''}</span><b>${a.unread || 0}</b><u style="--w:${Math.round(100 * (a.unread || 0) / max)}%"></u></div>`).join('')}${i.urgent ? `<div><span style="color:#ff8a95">${i.urgent} look${i.urgent === 1 ? 's' : ''} urgent</span></div>` : ''}</div></div>
+      <ul class="bf-rows">${i.top.map((m, k) => `<li class="${m.urgent ? 'urgent' : ''}" style="--i:${k}"><b>${esc(m.from)}</b><span>${esc(m.subject)}</span><em>${esc(i.accounts.length > 1 ? String(m.account).split('@')[0].slice(0, 10) : '')}</em></li>`).join('') || '<li style="--i:0"><b>Inbox zero</b><span>nothing unread</span><em></em></li>'}</ul>`;
+  }
+
+  function dayHTML(d, at) {
+    if (!d) return `<h4>TODAY</h4>${off('No schedule', '')}`;
+    const timed = d.items.filter(x => !x.allDay);
+    const hourOf = ms => { const t = new Date(ms); return t.getHours() + t.getMinutes() / 60 };
+    let h0 = 6, h1 = 23; for (const x of timed) { h0 = Math.min(h0, Math.floor(hourOf(x.start))); h1 = Math.max(h1, Math.ceil(hourOf(x.end || x.start))) }
+    h1 = Math.min(24, h1);
+    const pos = ms => Math.max(0, Math.min(100, (hourOf(ms) - h0) / (h1 - h0) * 100));
+    const ticks = []; for (let h = h0; h <= h1; h += (h1 - h0 > 12 ? 3 : 2)) ticks.push(`<div class="tick" style="left:${((h - h0) / (h1 - h0) * 100).toFixed(2)}%">${pad(h % 24)}</div>`);
+    const marks = timed.map((x, k) => x.kind === 'event'
+      ? `<div class="ev" style="--i:${k};left:${pos(x.start).toFixed(2)}%;width:${Math.max(1, pos(x.end || x.start + 36e5) - pos(x.start)).toFixed(2)}%"></div><div class="lbl" style="--i:${k};left:${pos(x.start).toFixed(2)}%;${k % 2 ? 'bottom:72px' : ''}"><b>${esc(x.time)}</b>${esc(x.title)}</div>`
+      : `<div class="dia" style="--i:${k};left:${pos(x.start).toFixed(2)}%"></div><div class="lbl" style="--i:${k};left:${pos(x.start).toFixed(2)}%;${k % 2 ? 'bottom:72px' : ''}"><b>${esc(x.time)}</b>${x.kind === 'alarm' ? '⏰ ' : '◆ '}${esc(x.title)}</div>`).join('');
+    const list = d.items.map((x, k) => `<li style="--i:${k}"><b>${esc(x.time)}</b><span>${esc(x.title)}${x.location ? ' · ' + esc(x.location) : ''}</span><em>${x.kind.toUpperCase()}</em></li>`).join('');
+    const tasks = d.tasks.map((t, k) => `<li class="${t.overdue ? 'over' : ''}" style="--i:${k + d.items.length}"><b>${t.overdue ? 'OVERDUE' : 'DUE'}</b><span>${esc(t.title)}</span><em>${esc(t.area || '')}</em></li>`).join('');
+    return `<h4>TODAY${d.calendar ? '' : ' · CALENDAR NOT LINKED'}</h4>
+      <div class="bf-tl" data-h0="${h0}" data-h1="${h1}"><div class="axis"></div>${ticks.join('')}${marks}<div class="now" style="left:${pos(at || Date.now()).toFixed(2)}%"></div></div>
+      <div class="bf-cols"><ul class="bf-rows">${list || '<li style="--i:0"><b>CLEAR</b><span>Nothing scheduled</span><em></em></li>'}</ul><ul class="bf-rows">${tasks || '<li style="--i:1"><b>TASKS</b><span>Nothing due</span><em></em></li>'}</ul></div>`;
+  }
+
+  function ordersHTML(o) {
+    if (!o || !o.connected) return `<h4>STEEL AND SAP · ORDERS</h4>${off('Shop not linked', o?.hint || 'Connect the server to see orders.')}`;
+    return o.stores.map(s => {
+      if (s.error) return `<h4>${esc(String(s.label).toUpperCase())} · ORDERS</h4>${off('Shop unreachable', s.error)}`;
+      const mx = Math.max(1, ...s.days.map(d => d.n));
+      const dn = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+      return `<h4>${esc(String(s.label).toUpperCase())} · ORDERS</h4>
+        <div class="bf-ord"><div><div class="bf-big"><span data-count="${s.new}">0</span><small>NEW · 24H</small></div><div class="rev" data-count="${s.revenue}" data-money="${esc(s.currency)}">${money(0, s.currency)}</div></div>${s.unfulfilled ? `<div class="bf-ship">${s.unfulfilled} TO SHIP</div>` : ''}</div>
+        <div class="bf-bars">${s.days.map((d, k) => `<div class="${k === s.days.length - 1 ? 'today' : ''}"><b style="--i:${k}">${d.n}</b><i style="--i:${k};--h:${Math.round(100 * d.n / mx)}%"></i><span>${dn[new Date(d.day + 'T12:00').getDay()]}</span></div>`).join('')}</div>
+        <ul class="bf-rows">${s.recent.slice(0, 3).map((r, k) => `<li style="--i:${k}"><b>${esc(r.name)}</b><span>${esc(r.item)}${r.status ? ' · ' + esc(r.status) : ''}</span><em>${money(r.total, s.currency)}</em></li>`).join('')}</ul>`;
+    }).join('');
+  }
+
+  function newsHTML(n) {
+    if (!n || !n.length) return `<h4>NEWS</h4>${off('No headlines', 'News needs the Jarvis server.')}`;
+    return `<h4>NEWS</h4><ul class="bf-rows">${n.slice(0, 7).map((x, k) => `<li style="--i:${k}" data-url="${esc(UI.safeUrl(x.url))}"><span class="bf-tag">${esc(String(x.section).toUpperCase())}</span><span>${esc(short(x.title))}</span><em>${esc(String(x.source || '').slice(0, 14))}</em></li>`).join('')}</ul>`;
+  }
+
+  /* ---------------- the panel ---------------- */
+  const ORDER = ['weather', 'inbox', 'day', 'orders', 'news'];
+  UI.registerPanel('brief', (b, d, h) => {
+    const B = d.brief || {};
+    const time = new Date();
+    b.innerHTML = `<div class="bf">
+      <header class="bf-hd"><div class="bf-clock">${pad(time.getHours())}<i>:</i>${pad(time.getMinutes())}</div>
+        <div class="bf-hi"><b>${esc(`${B.greeting || 'Good morning'}, ${J.name()}`.toUpperCase())}</b><span>${esc(String(B.date || time.toDateString()).toUpperCase())}${B.weather?.place ? ' · ' + esc(String(B.weather.place).toUpperCase()) : ''}</span></div>
+        <div class="bf-steps">${ORDER.map(s => `<i data-st="${s}"></i>`).join('')}</div></header>
+      <div class="bf-grid">
+        <section class="bf-sec" data-s="weather">${weatherHTML(B.weather)}</section>
+        <section class="bf-sec" data-s="day">${dayHTML(B.day, B.at)}</section>
+        <section class="bf-sec" data-s="inbox">${inboxHTML(B.inbox)}</section>
+        <section class="bf-sec" data-s="orders">${ordersHTML(B.orders)}</section>
+        <section class="bf-sec" data-s="news">${newsHTML(B.news)}</section>
+      </div>
+      ${B.focus ? `<div class="bf-focus" data-s="focus"><b>PRIORITY</b>${esc(B.focus.replace(/^priority today:\s*/i, ''))}</div>` : ''}
+    </div>`;
+    const root = b.querySelector('.bf');
+    root.querySelectorAll('li[data-url]').forEach(li => li.onclick = () => { const u = li.dataset.url; if (u) window.open(u, '_blank', 'noopener') });
+    // assemble: sections materialise one after another
+    root.querySelectorAll('.bf-sec').forEach((s, k) => setTimeout(() => reveal(s), 250 + k * 260));
+    // clock + "now" line keep moving while the brief is open
+    const tl = root.querySelector('.bf-tl');
+    const iv = setInterval(() => {
+      if (!root.isConnected) return clearInterval(iv);
+      const t = new Date(); root.querySelector('.bf-clock').innerHTML = `${pad(t.getHours())}<i>:</i>${pad(t.getMinutes())}`;
+      if (tl) { const h0 = +tl.dataset.h0, h1 = +tl.dataset.h1, x = (t.getHours() + t.getMinutes() / 60 - h0) / (h1 - h0) * 100; tl.querySelector('.now').style.left = Math.max(0, Math.min(100, x)) + '%' }
+    }, 20000);
+    h.cleanup.push(() => clearInterval(iv));
+    h.brief = { root, highlight: s => highlight(root, s), done: () => root.classList.remove('reading') };
+  });
+  function reveal(s) {
+    if (s.classList.contains('in')) return;
+    s.classList.add('in');
+    s.querySelectorAll('[data-count]').forEach(el => { const m = el.dataset.money; countUp(el, +el.dataset.count, 1500, m != null ? n => money(n, m) : String) });
+    s.querySelectorAll('.ar2[data-off]').forEach(c => requestAnimationFrame(() => c.style.strokeDashoffset = c.dataset.off));
+  }
+  function highlight(root, s) {
+    root.classList.add('reading');
+    root.querySelectorAll('.live').forEach(e => e.classList.remove('live'));
+    if (!s) return;
+    const el = s === 'focus' ? root.querySelector('.bf-focus') : root.querySelector(`.bf-sec[data-s="${s}"]`);
+    if (el) { el.classList.add('in', 'live'); if (el.classList.contains('bf-sec')) reveal(el); if (innerWidth < 900 || el.offsetTop > root.clientHeight) el.scrollIntoView({ behavior: 'smooth', block: 'center' }) }
+    root.querySelectorAll('.bf-steps i').forEach(i => i.classList.toggle('on', ORDER.indexOf(i.dataset.st) <= ORDER.indexOf(s) || s === 'focus'));
+  }
+
+  /* ---------------- playback ---------------- */
+  // Everything is voice-driven: while the brief plays you can say "next", "go back", "repeat that",
+  // "stop", "read my emails", "tell me more about the second story". Nothing needs a tap.
+  let run = 0, lastId = '', cur = null; // cur = { h, B, steps, pos, run }
+  async function play(B, { speak = true } = {}) {
+    if (!B) return;
+    if (B.id && B.id === lastId && Date.now() - (B.at || 0) < 60e3 && document.querySelector('.win[data-kind="brief"]')) return; // already on screen
+    lastId = B.id || '';
+    const me = ++run;
+    const h = UI.open({ type: 'brief', id: 'brief', kind: 'brief', title: 'MORNING BRIEF', size: 'max', brief: B });
+    h?.pin?.(true); // stays up while it plays, no touching needed
+    if (!speak) { setTimeout(() => h?.pin?.(false), 1000); return }
+    await sleep(900);
+    const L = { ...(B.lines || {}) };
+    L.intro = `${B.greeting || 'Good morning'}, ${J.name()}. It's ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, ${B.date || ''}.`;
+    const steps = ['intro', ...ORDER, 'focus'].filter(s => L[s]).map(s => ({ s, text: L[s] }));
+    cur = { h, B, steps, pos: 0, run: me };
+    while (cur && cur.run === me && cur.pos < steps.length) {
+      if (!h?.brief?.root?.isConnected) break;
+      const { s, text } = steps[cur.pos];
+      h.brief.highlight(s === 'intro' ? null : s);
+      const at = cur.pos, t0 = Date.now();
+      await J.say(text);
+      if (!cur || cur.run !== me) return;
+      if (cur.pos !== at) continue; // "next", "go back" or "repeat" moved the cursor
+      const left = Math.min(2600, 700 + text.length * 25) - (Date.now() - t0); if (left > 0) await sleep(left); // pace visuals when muted
+      if (cur && cur.run === me && cur.pos === at) cur.pos++;
+    }
+    if (me === run) { h?.brief?.done(); h?.pin?.(false); if (cur?.run === me) cur.after = true }
+  }
+  const jump = d => { if (!cur || cur.after) return false; cur.pos = Math.max(0, Math.min(cur.steps.length, cur.pos + d)); try { speechSynthesis.cancel() } catch {} return true };
+  const active = () => !!(cur && document.querySelector('.win[data-kind="brief"]'));
+  // only claims the words while a brief is on screen, so "next" etc. still reach slides and music otherwise
+  const whenBrief = re => ({ [Symbol.match]: str => (active() ? str.match(re) : null) });
+  J.addIntent(whenBrief(/^(?:next|skip(?: (?:it|that|this))?|move on|carry on|go on|next one|next section)$/), () => { jump(1) });
+  J.addIntent(whenBrief(/^(?:go back|back|previous|say (?:that|it) again|repeat(?: that| it)?|again|what was that)$/), m => { jump(/^(go back|back|previous)$/.test(m[0]) ? -1 : 0) });
+  J.addIntent(whenBrief(/^(?:stop|enough|that'?s (?:enough|all|it)|thanks?(?: you)?|cheers|close(?: (?:it|that|the brief(?:ing)?))?|got it|ok(?:ay)?|shut up|quiet)$/), () => { run++; cur = null; try { speechSynthesis.cancel() } catch {} UI.close('brief'); return J.say(`Very good, ${J.name()}.`) });
+  const ORD = { first: 0, '1st': 0, one: 0, second: 1, '2nd': 1, two: 1, third: 2, '3rd': 2, three: 2, fourth: 3, four: 3, fifth: 4, five: 4, last: -1, top: 0 };
+  J.addIntent(whenBrief(/^(?:read(?: me)?|what are|go through) (?:my |the )?(?:e-?mails?|inbox|mail)$/), () => {
+    const t = cur.B.inbox?.top || []; if (!t.length) return J.say(cur.B.inbox?.connected ? 'Nothing unread.' : 'Your Gmail is not linked yet.');
+    run++; cur.after = true; cur.h?.brief?.highlight('inbox');
+    return J.say(t.slice(0, 5).map((m, i) => `${i + 1}. ${m.from}: ${m.subject.replace(/^(re|fwd?):\s*/i, '')}${m.urgent ? ', flagged' : ''}.`).join(' '));
+  });
+  J.addIntent(whenBrief(/^(?:tell me |read me )?(?:more )?(?:about |on )?(?:the )?(first|second|third|fourth|fifth|last|top|1st|2nd|3rd|one|two|three|four|five) (?:story|headline|news(?: story)?|article)$|^(?:more on|tell me more about) (?:the )?(?:news|headline)$/), m => {
+    const n = cur.B.news || []; if (!n.length) return J.say('No headlines this morning.');
+    const i = m[1] ? ORD[m[1]] : 0, x = n.at(i) || n[0];
+    run++; cur.after = true;
+    return J.run(`tell me more about this news story: ${short(x.title)}`); // the brain looks it up
+  });
+  J.addIntent(whenBrief(/^(?:read(?: me)?|what are) (?:my |the |today'?s )?orders$/), () => {
+    const s = (cur.B.orders?.stores || []).filter(x => !x.error); if (!s.length) return J.say('The shop is not linked yet.');
+    run++; cur.after = true; cur.h?.brief?.highlight('orders');
+    return J.say(s.flatMap(x => x.recent.slice(0, 4).map(r => `${r.name}, ${r.item || 'order'}, ${money(r.total, x.currency)}${r.status ? ', ' + r.status : ''}.`)).join(' ') || 'No recent orders.');
+  });
+
+  async function fetchBrief(fresh) {
+    const t = tok();
+    if (t) {
+      try {
+        const r = await fetch('api/brief' + (fresh ? '?fresh=1' : ''), { headers: { authorization: 'Bearer ' + t } });
+        if (r.ok) return await r.json();
+      } catch {}
+    }
+    return localBrief();
+  }
+  // No server: weather (Open-Meteo is keyless and CORS-friendly) and the time, nothing private.
+  async function localBrief() {
+    const city = J.store.get('homeCity', 'London');
+    const B = { id: 'local' + Date.now(), at: Date.now(), greeting: new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening', date: new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), inbox: { connected: false, hint: 'Add your Jarvis token in settings to see email.' }, orders: { connected: false, hint: 'Add your Jarvis token in settings to see orders.' }, day: { calendar: false, items: [], tasks: [] }, news: [] };
+    try {
+      const g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name=' + encodeURIComponent(city))).json(), p = g.results[0];
+      const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day&hourly=temperature_2m,precipitation_probability,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&forecast_days=2&timezone=auto`)).json();
+      const i0 = Math.max(0, w.hourly.time.findIndex(t => t >= w.current.time.slice(0, 13)));
+      const hourly = w.hourly.time.slice(i0, i0 + 15).map((t, k) => ({ t: t.slice(11, 16), temp: Math.round(w.hourly.temperature_2m[i0 + k]), pop: w.hourly.precipitation_probability[i0 + k] ?? 0, code: w.hourly.weather_code[i0 + k] }));
+      const desc = { 0: 'clear', 1: 'mainly clear', 2: 'partly cloudy', 3: 'overcast', 45: 'fog', 48: 'fog' }[w.current.weather_code] || (UI.weatherCat ? UI.weatherCat(w.current.weather_code) : '');
+      B.weather = { place: p.name, temp: Math.round(w.current.temperature_2m), feels: Math.round(w.current.apparent_temperature), code: w.current.weather_code, isDay: !!w.current.is_day, desc, wind: Math.round(w.current.wind_speed_10m), hi: Math.round(w.daily.temperature_2m_max[0]), lo: Math.round(w.daily.temperature_2m_min[0]), rain: w.daily.precipitation_probability_max[0] ?? 0, sunrise: w.daily.sunrise[0].slice(11, 16), sunset: w.daily.sunset[0].slice(11, 16), rainFrom: hourly.find(h => h.pop >= 50)?.t || null, hourly };
+      B.lines = { weather: `${p.name}: ${B.weather.temp} degrees and ${desc}, heading for ${B.weather.hi}.${B.weather.rainFrom ? ` Rain likely from ${B.weather.rainFrom}.` : ''}`, day: 'Link me to the server and I can brief you on email, orders and news as well.' };
+    } catch { B.weather = { error: 'offline' } }
+    return B;
+  }
+
+  async function brief(fresh) {
+    if (!document.querySelector('.win[data-kind="brief"]')) J.filler?.();
+    return play(await fetchBrief(fresh));
+  }
+  window.JarvisBrief = { play, brief };
+  J.addIntent(/^(?:(?:good )?morning(?:,? jarvis)?|(?:give me |run |start |show me |read me )?(?:my |the |a |today'?s )?(?:daily |morning )?(?:brief|briefing|rundown|sitrep)(?: (?:me|please))?|brief me(?: on (?:today|my day))?|what(?:'s| is| does) (?:on )?(?:my day|today)(?: look like)?|how(?:'s| does) (?:my day|today) look(?:ing)?)\??$/, () => brief(false));
+  J.addIntent(/^(?:refresh|update|re-?run) (?:my |the )?(?:morning )?brief(?:ing)?$/, () => brief(true));
+
+  // the server's morning check-in, the brain's morning_brief tool and the alarm all land here
+  window.addEventListener('jarvis:brief', e => play(e.detail?.brief || e.detail, { speak: e.detail?.speak !== false }));
+})();

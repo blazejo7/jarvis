@@ -26,6 +26,7 @@ import { mountMcp } from './mcp/index.js';
 import { mountLab } from './lab.js';
 import { mountStt } from './stt.js';
 import { mountExperts } from './experts.js';
+import { mountBrief, buildBrief } from './brief.js';
 import { mountBusiness } from './business.js';
 registerTools(agentTools);
 
@@ -109,6 +110,7 @@ mountInitiative(app, auth); // alarms, check-ins, push: /api/live, /api/alarms, 
 mountMcp(app, auth, registerTools); // plug-in MCP tool servers: /api/mcp
 mountLab(app, auth); // camera vision + diagram/python/plot/translate helpers: /api/lab
 mountStt(app, auth); // Whisper speech-to-text for the web app: /api/stt
+mountBrief(app, auth); // morning brief data for the animated panel: /api/brief (+ brain tool morning_brief)
 mountBusiness(app, auth); // live business dashboard: /api/business + brain tool business_dashboard
 
 // Serve the web app itself, so one URL works on every device.
@@ -122,7 +124,7 @@ if (process.env.NODE_ENV !== 'test') {
     discover().then(free => console.log(`Jarvis online on :${port} | claude:${!!process.env.ANTHROPIC_API_KEY} free:${JSON.stringify(free)} phone:${phoneReady()} telegram:${telegramReady()}`));
     if (!TOKEN) console.warn('JARVIS_TOKEN is not set: the web app cannot use the server brain until it is.');
   });
-  scheduleBriefing();
+  scheduleBriefing(() => buildBrief({ fresh: true }).then(b => b.say));
   wireNumber();
   wireBlandNumber();
   startTelegram();
