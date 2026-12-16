@@ -8,6 +8,8 @@
   /* ---------------- themes ----------------
      c = primary, c2 = highlight, a = accent (listening, warnings), bg = [centre, edge] */
   const THEMES = {
+    // default since 2026-12-16 (Szymon's pick): Egyptian Blue #03203D, Stone Blue #639CC5, Scarlet Red #EB2F33
+    navy:        { label: 'Navy scarlet', c: [99, 156, 197], c2: [206, 228, 246], a: [235, 47, 51],  bg: ['#03203D', '#010912'] },
     redglass:    { label: 'Deep crimson', c: [214, 18, 46],  c2: [255, 150, 160], a: [255, 226, 200], bg: ['#160105', '#000000'] },
     arc:         { label: 'Arc reactor', c: [79, 216, 255],  c2: [190, 248, 255], a: [255, 179, 71],  bg: ['#06243a', '#010409'] },
     crimson:     { label: 'Mark III',    c: [255, 58, 72],   c2: [255, 196, 120], a: [255, 214, 90],  bg: ['#3a0610', '#0a0103'] },
@@ -19,8 +21,8 @@
     ice:         { label: 'Ice',         c: [160, 225, 255], c2: [255, 255, 255], a: [120, 160, 255], bg: ['#16283a', '#03070c'] },
     stealth:     { label: 'Stealth',     c: [200, 210, 220], c2: [255, 255, 255], a: [255, 80, 80],   bg: ['#1a1d21', '#030304'] },
   };
-  const ALIASES = { blue: 'arc', red: 'crimson', yellow: 'gold', green: 'emerald', purple: 'ultraviolet', violet: 'ultraviolet', pink: 'synthwave', neon: 'synthwave', orange: 'solar', white: 'ice', silver: 'stealth', grey: 'stealth', gray: 'stealth', black: 'stealth', mark: 'crimson', glass: 'redglass', 'red glass': 'redglass' };
-  let current = store.get('theme', 'arc'); if (!THEMES[current]) current = 'arc';
+  const ALIASES = { navy: 'navy', egyptian: 'navy', scarlet: 'navy', stone: 'navy', default: 'navy', crimson: 'redglass', deep: 'redglass', mark: 'crimson', blue: 'arc', red: 'redglass', yellow: 'gold', green: 'emerald', purple: 'ultraviolet', violet: 'ultraviolet', pink: 'synthwave', neon: 'synthwave', orange: 'solar', white: 'ice', silver: 'stealth', grey: 'stealth', gray: 'stealth', black: 'stealth', mark: 'crimson', glass: 'redglass', 'red glass': 'redglass' };
+  let current = store.get('theme', 'navy'); if (!THEMES[current]) current = 'navy';
   const hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
   // smooth colour transition for the orb
   const live = { c: [...THEMES[current].c], c2: [...THEMES[current].c2], a: [...THEMES[current].a] };
