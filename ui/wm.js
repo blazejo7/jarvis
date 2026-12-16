@@ -48,7 +48,7 @@
 
   /* ---------- renderers ---------- */
   const R = {};
-  UI.registerPanel = (type, fn) => { R[type] = fn };
+  UI.registerPanel = (type, fn, opts = {}) => { R[type] = fn; if (opts.safe) SAFE.add(type) }; // safe: renders data only (escaped), so server/AI specs may open it
   const SAFE = new Set(['text', 'cards', 'image', 'browser', 'slides', 'table', 'tasks', 'list', 'map', 'globe', 'stats', 'weather']);
 
   R.html = (b, d) => { b.innerHTML = d.html || '' };
