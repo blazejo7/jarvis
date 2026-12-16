@@ -107,6 +107,7 @@ body.dragging::after{content:'DROP TO FEED JARVIS';position:fixed;inset:0;displa
 <link rel="stylesheet" href="ui/ui.css">
 <link rel="stylesheet" href="ui/glass.css">
 <link rel="stylesheet" href="ui/styles.css">
+<link rel="stylesheet" href="ui/craft.css">
 <script>try{if((JSON.parse(localStorage.getItem('jarvis.style'))??'glass')==='glass')document.documentElement.classList.add('glass')}catch{document.documentElement.classList.add('glass')}</script>
 </head>
 <body>
@@ -195,6 +196,7 @@ body.dragging::after{content:'DROP TO FEED JARVIS';position:fixed;inset:0;displa
 <script src="ui/wm.js"></script>
 <script src="ui/panels.js"></script>
 <script src="ui/weather.js"></script>
+<script src="ui/craft.js"></script>
 <script>
 {
 const UI=window.JarvisUI;
@@ -476,7 +478,7 @@ async function run(raw,fromClick,depth=0){
  if(teach){aliases[teach[1]]=teach[2];store.set('aliases',aliases);return say(`Learned. When you say "${teach[1]}", I'll do "${teach[2]}" instantly.`)}
  const forget=clean.match(/^forget (.+)$/);
  if(forget&&aliases[forget[1]]){delete aliases[forget[1]];store.set('aliases',aliases);return say('Forgotten.')}
- if(/^what have you learned|^what do you know/.test(clean)){const k=Object.keys(aliases),sc=Object.keys(store.get('shortcuts',{}));return say(k.length+sc.length?`I know ${k.length} taught commands and ${sc.length} learned shortcuts. ${k.slice(0,5).map(x=>'"'+x+'"').join(', ')}`:"Nothing yet. Teach me with: when I say good morning, show me the weather in Bangkok.")}
+ if(/^what have you learned|^what do you know$|^what commands do you know/.test(clean)){const k=Object.keys(aliases),sc=Object.keys(store.get('shortcuts',{}));return say(k.length+sc.length?`I know ${k.length} taught commands and ${sc.length} learned shortcuts. ${k.slice(0,5).map(x=>'"'+x+'"').join(', ')}`:"Nothing yet. Teach me with: when I say good morning, show me the weather in Bangkok.")}
  if(aliases[clean]&&depth<3)return run(aliases[clean],true,depth+1);
  const used=store.get('used',{});used[clean]=(used[clean]||0)+1;store.set('used',used);renderChips();
  try{
@@ -547,12 +549,16 @@ $('#boot').onclick=start;$('#boot').onkeydown=e=>{if(e.key==='Enter'||e.key===' 
 <script type="module" src="plugins/router.js"></script>
 <script src="skills/live.js" defer></script>
 <script src="skills/quakes.js" defer></script>
+<script src="skills/business.js" defer></script>
 <script src="skills/agents.js" defer></script>
 <script src="skills/initiative.js" defer></script>
+<script src="skills/brief.js" defer></script>
 <script src="skills/vision.js" defer></script>
 <script src="skills/lab.js" defer></script>
 <script src="skills/voice.js" defer></script>
 <script src="skills/home.js" defer></script>
+<script src="skills/memory.js" defer></script>
+<script src="skills/gate.js" defer></script>
 <script type="module" src="swarm-client.js"></script>
 </body>
 </html>

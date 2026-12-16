@@ -5,9 +5,11 @@
 import * as webpush from 'web-push';
 import { kv, facts, recent, logEvent } from './memory.js';
 import { askTier, compose } from './brain.js';
+import { digest as peopleDigest } from './people.js';
 import { registerTools, setNotifier, getWeather } from './tools.js';
 import { sendTelegram } from './telegram.js';
 import { canCallMe as phoneReady, callMe } from './phone.js';
+import { buildBrief } from './brief.js';
 
 const TZ = () => process.env.TZ || 'Asia/Bangkok';
 const MIN = 60000;
@@ -49,7 +51,7 @@ export function nextFire(a, from = Date.now()) {
 /* ---------- live channel to open Jarvis screens ---------- */
 const clients = new Set();
 export const liveScreens = () => clients.size;
-function broadcast(evt) { const line = `data: ${JSON.stringify(evt)}\n\n`; for (const res of clients) { try { res.write(line) } catch {} } }
+export function broadcast(evt) { const line = `data: ${JSON.stringify(evt)}\n\n`; for (const res of clients) { try { res.write(line) } catch {} } }
 
 /* ---------- phone push notifications (Web Push, free, no account) ---------- */
 function vapid() {
@@ -76,10 +78,10 @@ async function push(payload) {
  * Send something Jarvis decided to say by itself. Always: open screens + push. Telegram when no screen is
  * open, or for alarms and reminders. A phone call only when urgent and nothing else reached you.
  */
-export async function deliver({ kind = 'update', text, title, urgent = false, id }) {
+export async function deliver({ kind = 'update', text, title, urgent = false, id, screen = true }) {
   const sent = [];
   const evt = { type: 'initiative', kind, text, title: title || ({ question: 'JARVIS ASKS', update: 'UPDATE', reminder: 'REMINDER', briefing: 'BRIEFING', alarm: 'WAKE UP' }[kind] || 'JARVIS'), id, at: Date.now() };
-  if (kind !== 'alarm') broadcast(evt);
+  if (kind !== 'alarm' && screen) broadcast(evt);
   if (clients.size) sent.push('screen');
   if (await push(evt).catch(() => 0)) sent.push('push');
   if (!clients.size || ['alarm', 'reminder'].includes(kind) || urgent) { try { if (await sendTelegram(`${kind === 'alarm' ? '⏰ ' : ''}${text}`)) sent.push('telegram') } catch {} }
@@ -154,8 +156,8 @@ export async function ackAlarm(id, action = 'stop', minutes = 9) {
   finish(a, 'stopped'); saveAlarms(list);
   const st = state(); st.wokeAt = Date.now(); st.day = today(); saveState(st);
   // the moment you stop the alarm, Jarvis briefs you (mornings only)
-  const brief = parts(Date.now()).h < 13 ? await morningBriefing().catch(() => null) : null;
-  return { ok: true, stopped: true, say: brief };
+  const b = parts(Date.now()).h < 13 ? await morningBriefing().catch(() => null) : null;
+  return { ok: true, stopped: true, say: b?.brief ? null : b?.text, brief: b?.brief || null };
 }
 
 /* ---------- initiative: check-ins, questions, briefings ---------- */
@@ -178,13 +180,17 @@ const upcoming = () => {
 
 export async function morningBriefing() {
   const s = settings(), st = state();
-  const text = await compose(`Give the user their wake-up briefing, spoken, under 60 words, warm and sharp like Jarvis. Include the day and date, ${s.city ? 'the weather, ' : ''}what is scheduled today, and one useful thing from what you know about them. End with one short question about their plans for today.
+  st.briefed = true; saveState(st);
+  // The full animated brief (server/brief.js) plays on every open screen; phones and Telegram get the words.
+  const brief = await buildBrief({ fresh: true, city: s.city || undefined }).catch(e => { console.error('brief failed', e.message); return null });
+  let text = brief?.say;
+  if (!text) text = await compose(`Give the user their wake-up briefing, spoken, under 60 words, warm and sharp like Jarvis. Include the day and date, ${s.city ? 'the weather, ' : ''}what is scheduled today, and one useful thing from what you know about them.
 ${await weatherLine(s.city)}
 Scheduled: ${upcoming()}
 What you know about them: ${facts().slice(-30).join('; ') || 'not much yet'}`);
-  st.briefed = true; saveState(st);
-  await deliver({ kind: 'briefing', text });
-  return text;
+  if (brief) broadcast({ type: 'brief', brief });
+  await deliver({ kind: 'briefing', text, title: 'MORNING BRIEF', screen: !brief });
+  return { text, brief };
 }
 
 const CURIOUS = ['their usual wake-up time and whether to set a daily alarm', 'their home city (for weather)', 'what they are working on this week', 'the people they deal with most (business partner, accountant, suppliers)', 'what a great day looks like for them', 'habits they want to keep (gym, reading, sleep)', 'upcoming trips, deadlines or bills'];
@@ -198,6 +204,7 @@ ${force ? 'The user asked you to check in now, so act: true.' : `Unprompted mess
 Already sent today: ${st.sent.filter(x => x.day === today()).map(x => '"' + x.text + '"').join(' ') || 'none'}
 Scheduled: ${upcoming()}
 Known facts about the user: ${facts().slice(-40).join('; ') || 'almost nothing yet'}
+People and things in their life (bring one up if something is owed, promised or due): ${peopleDigest(10) || 'none yet'}
 Things you would like to learn (ask about ones not in the facts): ${CURIOUS.join('; ')}
 Recent activity (oldest first):
 ${recent(18).map(e => `${e.at.slice(11, 16)} ${e.kind}: ${e.text.slice(0, 160)}`).join('\n')}`;

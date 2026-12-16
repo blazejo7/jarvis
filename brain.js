@@ -37,8 +37,10 @@ async function askServer(text) {
       if (ev.type === 'say') { J.queueSpeak(ev.text); said += ev.text + ' ' }
       else if (ev.type === 'show' && ev.tool === 'approval') showApproval(ev.input)
       else if (ev.type === 'show' && ev.tool === 'booking_options') showBooking(ev.input)
+      else if (ev.type === 'show' && ev.tool === 'morning_brief') window.dispatchEvent(new CustomEvent('jarvis:brief', { detail: { brief: ev.input } })) // skills/brief.js plays and reads it
       else if (ev.type === 'show') { runTool(SERVER_TOOL_MAP[ev.tool] || ev.tool, ev.input) }
       else if (ev.type === 'tier') showTier(ev)
+      else if (ev.type === 'recall') dispatchEvent(new CustomEvent('jarvis:recall', { detail: ev })) // long-term memory spark
       else if (ev.type === 'panel') { window.JarvisUI?.show(ev.panel || ev) } // rich panels: map, globe, slides, cards, table, tasks, stats...
     }
   }
@@ -57,15 +59,38 @@ function showTier(t) {
 // Approval card for actions with side effects (send email, deploy, change data...).
 // Tapping Approve is the same as saying "yes"; the server runs the action only then.
 function showApproval({ id, say }) {
+  // Voice first: Jarvis reads this out and you answer "yes" or "no" out loud (the server hears it).
+  // The card is just a hologram read-back; YES / NO can be tapped as a fallback, nothing needs holding.
   document.querySelector('#approval')?.remove();
   const d = document.createElement('div');
-  d.id = 'approval';
-  d.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;max-width:min(560px,92vw);padding:14px 16px;background:rgba(2,14,24,.92);border:1px solid rgba(79,216,255,.6);border-radius:12px;color:#cfefff;font-size:15px;box-shadow:0 0 30px rgba(79,216,255,.25)';
-  const p = document.createElement('div'); p.textContent = say.replace(/ Say yes to confirm\.$/, ''); p.style.marginBottom = '10px';
-  const btn = (label, approve) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'margin-right:8px;padding:8px 16px;border-radius:8px;border:1px solid rgba(79,216,255,.6);background:' + (approve ? 'rgba(79,216,255,.25)' : 'transparent') + ';color:inherit;font-size:15px;cursor:pointer';
-    b.onclick = async () => { d.remove(); try { const r = await (await fetch('api/approvals/' + id, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + getTok() }, body: JSON.stringify({ approve }) })).json(); window.J.say(r.say || (r.done ? 'Done.' : r.cancelled ? 'Cancelled.' : 'That did not work: ' + (r.error || 'unknown error'))) } catch { window.J.say('I could not reach the server.') } };
-    return b };
-  d.append(p, btn('Approve', true), btn('Cancel', false));
+  d.id = 'approval'; d.className = 'jcard'; d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-live', 'polite');
+  const p = document.createElement('p'); p.textContent = say.replace(/ Say yes to confirm\.$/, '').replace(/\?*$/, '?');
+  const row = document.createElement('div'); row.className = 'row';
+  let poll = 0;
+  const bye = () => { clearInterval(poll); d.classList.add('bye'); setTimeout(() => d.remove(), 520) };
+  const send = async approve => {
+    const r = await (await fetch('api/approvals/' + id, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + getTok() }, body: JSON.stringify({ approve }) })).json();
+    window.J.say(r.say || (r.done ? 'Done.' : r.cancelled ? 'Cancelled.' : 'That did not work: ' + (r.error || 'unknown error')));
+    return !r.error;
+  };
+  const yes = document.createElement('button'); yes.type = 'button'; yes.className = 'yes'; yes.textContent = 'YES';
+  const or = document.createElement('span'); or.textContent = 'say';
+  const no = document.createElement('button'); no.type = 'button'; no.textContent = 'NO';
+  const or2 = document.createElement('span'); or2.textContent = 'or';
+  row.append(or, yes, or2, no);
+  no.onclick = () => { bye(); send(false).catch(() => window.J.say('I could not reach the server.')) };
+  yes.onclick = () => {
+    clearInterval(poll); no.remove(); or.remove(); or2.remove();
+    const work = send(true).catch(() => { window.J.say('I could not reach the server.'); return false });
+    const C = window.JarvisCraft;
+    (C ? C.progress(yes, work) : work).finally(() => setTimeout(bye, 900));
+  };
+  // answered by voice: the approval leaves the server's pending list, so the card dissolves by itself
+  poll = setInterval(async () => {
+    if (!d.isConnected) return clearInterval(poll);
+    try { const r = await fetch('api/approvals', { headers: { authorization: 'Bearer ' + getTok() } }); if (r.ok && !(await r.json()).some(x => x.id === id)) bye() } catch {}
+  }, 1500);
+  d.append(p, row);
   document.body.append(d);
 }
 
@@ -119,6 +144,7 @@ const tools = [
   { name: 'show_map', description: 'Show a dark tactical map flying to a place. Use for "map of X", "where is X", directions-style requests.', input_schema: { type: 'object', properties: { place: { type: 'string' } }, required: ['place'], additionalProperties: false }, strict: true },
   { name: 'show_globe', description: 'Show the spinning 3D globe, optionally locking onto a place. Pass an empty string for the whole globe.', input_schema: { type: 'object', properties: { place: { type: 'string' } }, required: ['place'], additionalProperties: false }, strict: true },
   { name: 'show_weather', description: 'Show current weather and a 6 day forecast for a city.', input_schema: { type: 'object', properties: { place: { type: 'string' } }, required: ['place'], additionalProperties: false }, strict: true },
+  { name: 'design_gate', description: 'Steel and Sap gate designer: render a gate in 3D on the display with a priced quote. Use for any request to design, visualise, show, quote or price a gate, and for changes to the gate on screen ("make it sliding", "add spear tops", "in anthracite"). description = the gate in the user\'s words (size, pair/single/sliding, bars/slats/boards, top shape, finials, colour, automation).', input_schema: { type: 'object', properties: { description: { type: 'string' } }, required: ['description'], additionalProperties: false }, strict: true },
   { name: 'close_display', description: 'Close whatever is on the holographic display.', input_schema: { type: 'object', properties: {}, additionalProperties: false }, strict: true },
   { name: 'use_skill', description: 'Run one of Jarvis\'s ~600 plug-in skills, phrased the way the user would say it. Live data: "premier league table", "when is the next f1 race", "recipe for pad thai", "upcoming rocket launches", "air quality in delhi", "time in tokyo and new york", "convert 5 miles to km", "coffee shops near me", "tube status", "tell me a joke", "let\'s play trivia", "translate thank you to thai", "paintings by monet", "play jazz radio". Experts that write or design: "seo for steel gates", "write an email to my accountant about the vat return", "design a logo for steel and sap", "sketch a fox", "design a dashboard for my orders", "improve this prompt: ...", "business plan for ...", "workout plan for ...". If it returns try_these, retry with the closest phrasing. "make a skill for X" creates a new skill.', input_schema: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'], additionalProperties: false }, strict: true },
 ];
@@ -130,12 +156,14 @@ async function runTool(name, input) {
     else if (name === 'show_map') await J.showMap(input.place);
     else if (name === 'show_globe') await J.showGlobe(input.place || null);
     else if (name === 'show_weather') await J.weather(input.place);
+    else if (name === 'design_gate') { if (!J.gate) return { ok: false, error: 'gate designer still loading' }; await (J.gate.current && !/\b(design|new|another)\b/i.test(input.description) ? J.gate.change(input.description) : J.gate.design(input.description)) }
     else if (name === 'close_display') J.closeHolo();
     else if (name === 'make_slides') await J.slides(input.topic);
     else if (name === 'open_browser') await J.openSite(input.target);
     else if (name === 'use_skill') { if (!window.plugins) return { ok: false, error: 'skills still loading' }; return await window.plugins.tryPhrase(input.command) }
     else if (name === 'show_panel' && window.JarvisUI) window.JarvisUI.show(input);
     else if (name === 'show_home' && J.home) await J.home.show(input);
+    else if (name === 'show_memory') window.JarvisMemory?.show(input.focus || '');
     return { ok: true };
   } catch (e) { return { ok: false, error: String(e.message || e) } }
 }
