@@ -49,7 +49,7 @@ jobs:
         with: { name: model, path: desktop/app/assets }
       - run: npm ci
       - run: npx electron-builder ${{ matrix.flag }} --publish never
-        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false', CSC_FOR_PULL_REQUEST: 'true' }
       - uses: actions/upload-artifact@v4
         with:
           name: Jarvis-${{ runner.os }}
