@@ -1,0 +1,86 @@
+# Builds the Jarvis desktop app (desktop/app) for Mac and Windows.
+# Pull requests: installers are attached to the workflow run as artifacts.
+# Pushes to main: the same installers are published as a GitHub Release (v<version> from
+# desktop/app/package.json), so https://github.com/blazejo7/jarvis/releases/latest always has them,
+# and the Windows app updates itself from there.
+name: Desktop app
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', '.github/workflows/desktop.yml']
+  pull_request:
+    paths: ['desktop/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/cache@v4
+        id: cache
+        with: { path: desktop/app/assets/model.tar.gz, key: vosk-model-small-en-us-0.15-v1 }
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: node desktop/app/scripts/fetch-model.mjs
+      - uses: actions/upload-artifact@v4
+        with: { name: model, path: desktop/app/assets/model.tar.gz, retention-days: 1 }
+
+  build:
+    needs: model
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, flag: --mac }
+          - { os: windows-latest, flag: --win }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run: { working-directory: desktop/app }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: desktop/app/package-lock.json }
+      - uses: actions/download-artifact@v4
+        with: { name: model, path: desktop/app/assets }
+      - run: npm ci
+      - run: npx electron-builder ${{ matrix.flag }} --publish never
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false', CSC_FOR_PULL_REQUEST: 'true' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-${{ runner.os }}
+          path: |
+            desktop/app/dist/*.dmg
+            desktop/app/dist/*.exe
+            desktop/app/dist/*.zip
+            desktop/app/dist/*.blockmap
+            desktop/app/dist/latest*.yml
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: Jarvis-*, path: out, merge-multiple: true }
+      - name: Publish release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          V=$(node -p "require('./desktop/app/package.json').version")
+          ls -la out
+          if gh release view "v$V" >/dev/null 2>&1; then
+            gh release upload "v$V" out/* --clobber
+          else
+            gh release create "v$V" out/* --title "Jarvis desktop $V" --latest --notes "Jarvis for Mac and Windows.
+
+          - **Mac:** download the .dmg (arm64 for Apple silicon, x64 for Intel), drag Jarvis to Applications, then right-click it and choose Open the first time (the app is not signed by Apple).
+          - **Windows:** run the .exe. If SmartScreen appears, click More info, then Run anyway.
+
+          On first launch paste your JARVIS_TOKEN once. After that just say \"Jarvis\"."
+          fi

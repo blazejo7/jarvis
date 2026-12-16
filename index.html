@@ -514,7 +514,7 @@ function mkRec(){
 let vuOn=false;
 async function startVU(){if(vuOn||!navigator.mediaDevices||/Mobi|Android|iPhone/.test(navigator.userAgent))return;vuOn=true;
  try{const st=await navigator.mediaDevices.getUserMedia({audio:true});UI.orb.attachStream(st)}catch{vuOn=false}}
-function listenOnce(){startVU();
+function listenOnce(){startVU();dispatchEvent(new Event('jarvis:listen'));
  if(!SR){say('Voice input is not supported in this browser. Chrome, Edge or Safari work best. You can still type.');return}
  speechSynthesis.cancel();sfx.listen();
  if(wake){once=true;mode='listen';setStatus('LISTENING');return}

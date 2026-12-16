@@ -1,0 +1,51 @@
+{
+  "name": "jarvis-desktop",
+  "productName": "Jarvis",
+  "version": "1.0.0",
+  "description": "Always-on Jarvis for Mac and Windows: wake word, tray, hotkey, PC control.",
+  "author": "Szymon",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "model": "node scripts/fetch-model.mjs",
+    "e2e": "node scripts/e2e.mjs",
+    "dist": "npm run model && electron-builder",
+    "dist:mac": "npm run model && electron-builder --mac",
+    "dist:win": "npm run model && electron-builder --win"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "vosk-browser": "0.0.8"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "app.jarvis.desktop",
+    "productName": "Jarvis",
+    "artifactName": "Jarvis-${version}-${os}-${arch}.${ext}",
+    "files": ["*.mjs", "*.cjs", "*.html", "build/*.png", "assets/model.tar.gz", "!scripts/**"],
+    "directories": { "buildResources": "build", "output": "dist" },
+    "publish": [{ "provider": "github", "owner": "blazejo7", "repo": "jarvis", "releaseType": "release" }],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "target": [{ "target": "dmg", "arch": ["arm64", "x64"] }, { "target": "zip", "arch": ["arm64", "x64"] }],
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Jarvis listens for its name so you can talk to it.",
+        "NSCameraUsageDescription": "Jarvis can look through the camera when you ask it to.",
+        "LSUIElement": false
+      }
+    },
+    "dmg": { "title": "Jarvis" },
+    "win": { "icon": "build/icon.png", "target": [{ "target": "nsis", "arch": ["x64"] }] },
+    "nsis": { "oneClick": true, "perMachine": false, "runAfterFinish": true, "createDesktopShortcut": true, "shortcutName": "Jarvis" },
+    "linux": { "target": ["AppImage"], "category": "Utility", "icon": "build/icon.png" }
+  }
+}
