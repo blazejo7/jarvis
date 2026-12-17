@@ -10,7 +10,7 @@ import { registerTools, setNotifier, getWeather } from './tools.js';
 import { sendTelegram } from './telegram.js';
 import { canCallMe as phoneReady, callMe } from './phone.js';
 import { buildBrief, briefDay } from './brief.js';
-import { localTz, localCity } from './here.js';
+import { localTz, localCity, tzFor } from './here.js';
 
 const TZ = () => localTz();
 const MIN = 60000;
@@ -29,19 +29,21 @@ function zoned(y, mo, d, h, mi, tz = TZ()) {
   return t;
 }
 const hm = s => { const m = String(s).match(/^(\d{1,2}):(\d{2})$/); return m && +m[1] < 24 && +m[2] < 60 ? [+m[1], +m[2]] : null };
-const fmt = ms => new Date(ms).toLocaleString('en-GB', { timeZone: TZ(), weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const fmt = (ms, tz = TZ()) => new Date(ms).toLocaleString('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const nowHM = () => { const p = parts(Date.now()); return p.h * 60 + p.mi };
 const toMin = s => { const v = hm(s); return v ? v[0] * 60 + v[1] : 0 };
 
+// An alarm keeps the zone it was set in ("7am" meant 7am where he was), else follows the current one.
 export function nextFire(a, from = Date.now()) {
+  const tz = a.tz || TZ();
   const [h, mi] = hm(a.time) || [7, 0];
-  if (a.date) { const [y, mo, d] = a.date.split('-').map(Number); const t = zoned(y, mo, d, h, mi); return t > from ? t : null }
-  const p = parts(from);
+  if (a.date) { const [y, mo, d] = a.date.split('-').map(Number); const t = zoned(y, mo, d, h, mi, tz); return t > from ? t : null }
+  const p = parts(from, tz);
   for (let k = 0; k < 9; k++) {
     const day = new Date(Date.UTC(p.y, p.mo - 1, p.d + k));
-    const t = zoned(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), h, mi);
+    const t = zoned(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), h, mi, tz);
     if (t <= from) continue;
-    const wd = parts(t).wd;
+    const wd = parts(t, tz).wd;
     if (a.repeat === 'weekdays' && (wd === 0 || wd === 6)) continue;
     if (a.repeat === 'weekends' && wd > 0 && wd < 6) continue;
     return t;
@@ -94,18 +96,19 @@ export async function deliver({ kind = 'update', text, title, urgent = false, id
 /* ---------- alarms ---------- */
 const alarms = () => kv.get('alarms') || [];
 const saveAlarms = list => { kv.set('alarms', list); broadcast({ type: 'alarms', alarms: publicAlarms() }) };
-export const publicAlarms = () => alarms().filter(a => a.next || a.ringing).sort((a, b) => (a.next || 0) - (b.next || 0)).map(a => ({ id: a.id, time: a.time, repeat: a.repeat, label: a.label, next: a.next, at: a.next ? fmt(a.next) : null, ringing: !!a.ringing }));
+export const publicAlarms = () => alarms().filter(a => a.next || a.ringing).sort((a, b) => (a.next || 0) - (b.next || 0)).map(a => ({ id: a.id, time: a.time, repeat: a.repeat, label: a.label, next: a.next, at: a.next ? fmt(a.next, a.tz) : null, ringing: !!a.ringing }));
 
-export function addAlarm({ time, date = '', repeat = 'once', label = '' }) {
+export function addAlarm({ time, date = '', repeat = 'once', label = '' }, tz = '') {
+  time = String(time || '').trim().replace(/^(\d{1,2})[.h](\d{2})$/, '$1:$2'); // "7.30" / "7h30" from speech
   if (!hm(time)) return { error: 'time must be HH:MM, 24 hour' };
   if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: 'date must be YYYY-MM-DD' };
-  const a = { id: uid(), time: time.padStart(5, '0'), date: date || '', repeat: ['daily', 'weekdays', 'weekends'].includes(repeat) ? repeat : 'once', label: String(label || '').slice(0, 120) };
+  const a = { id: uid(), time: time.padStart(5, '0'), date: date || '', repeat: ['daily', 'weekdays', 'weekends'].includes(repeat) ? repeat : 'once', label: String(label || '').slice(0, 120), ...(tz ? { tz } : {}) };
   a.next = nextFire(a);
   if (!a.next) return { error: 'that time has already passed' };
   saveAlarms([...alarms(), a]);
   logEvent('alarm', `set ${a.time} ${a.repeat}${a.label ? ' ' + a.label : ''}`);
   const mins = Math.round((a.next - Date.now()) / MIN);
-  return { set: true, id: a.id, rings: fmt(a.next), in: mins < 60 ? `${mins} minutes` : `${Math.floor(mins / 60)} hours ${mins % 60} minutes`, repeat: a.repeat, channels: channels() };
+  return { set: true, id: a.id, rings: fmt(a.next, a.tz), in: mins < 60 ? `${mins} minutes` : `${Math.floor(mins / 60)} hours ${mins % 60} minutes`, repeat: a.repeat, channels: channels() };
 }
 export function cancelAlarms(match = 'all') {
   const m = String(match).toLowerCase().trim(), before = alarms();
@@ -314,7 +317,7 @@ registerTools([
     name: 'set_alarm', strict: true,
     description: 'Set a wake-up alarm (or any alarm at a clock time). It rings loudly on every open Jarvis screen, pushes to the phone, messages Telegram and, if not stopped, phones the user. Use for "wake me up at 7", "alarm for 6:30 every weekday". time is 24h HH:MM local time; date YYYY-MM-DD or "" for the next occurrence; repeat once|daily|weekdays|weekends; label may be "".',
     input_schema: obj({ time: { type: 'string' }, date: { type: 'string' }, repeat: { type: 'string', enum: ['once', 'daily', 'weekdays', 'weekends'] }, label: { type: 'string' } }),
-    run: i => addAlarm(i),
+    run: (i, ctx = {}) => addAlarm(i, tzFor(ctx)),
   },
   { name: 'list_alarms', strict: true, description: 'List upcoming alarms.', input_schema: obj({}), run: () => publicAlarms() },
   { name: 'cancel_alarm', strict: true, description: 'Cancel alarms. match is "all", a time like "07:00", or words from the label.', input_schema: obj({ match: { type: 'string' } }), run: i => cancelAlarms(i.match) },

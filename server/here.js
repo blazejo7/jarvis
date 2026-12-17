@@ -4,7 +4,7 @@
 // TZ / HOME_CITY in Railway are only fallbacks before any device has reported.
 import { kv } from './memory.js';
 
-const validTz = tz => { try { if (!tz) return ''; new Intl.DateTimeFormat('en-GB', { timeZone: tz }); return tz } catch { return '' } };
+export const validTz = tz => { try { if (!tz) return ''; new Intl.DateTimeFormat('en-GB', { timeZone: tz }); return tz } catch { return '' } };
 
 export function noteWhere(where = {}) {
   if (!where || typeof where !== 'object') return;
@@ -15,7 +15,9 @@ export function noteWhere(where = {}) {
   if (prev.tz !== next.tz || prev.city !== next.city || Math.abs((prev.lat || 0) - lat) > 0.01 || Date.now() - (prev.at || 0) > 10 * 60e3) kv.set('here', next);
 }
 export const here = () => kv.get('here') || null;
-export const localTz = () => here()?.tz || process.env.TZ || 'Europe/London';
+export const localTz = () => here()?.tz || process.env.TZ || 'Asia/Bangkok';
 export const localCity = () => here()?.city || process.env.HOME_CITY || '';
 // {lat, lon} for "near me": this request's device position, else the last one any device reported, else null.
 export const nearOf = ctx => { const w = ctx?.where?.lat != null ? ctx.where : here(); return w && isFinite(+w.lat) && isFinite(+w.lon) && (+w.lat || +w.lon) ? { lat: +w.lat, lon: +w.lon } : null };
+// The asking device's own zone wins (it is live, even before a GPS fix has been stored), then the stored one.
+export const tzFor = ctx => validTz(ctx?.where?.tz) || localTz();

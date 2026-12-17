@@ -65,12 +65,16 @@ test('live Shopify sales are bucketed by day and unpaid orders become invoices',
   } finally { global.fetch = real }
 });
 
-test('a broken Shopify connection falls back to demo data and reports the error', async () => {
+test('a broken Shopify connection keeps the last live figures, else demo data, and reports the error', async () => {
   const real = global.fetch;
   global.fetch = async () => new Response('nope', { status: 401 });
   try {
+    const stale = await biz.gather({ fresh: true, now: NOW });
+    assert.equal(stale.sales.demo, false);
+    assert.equal(stale.sales.stale, true);
+    biz._clearCache();
     const d = await biz.gather({ fresh: true, now: NOW });
     assert.equal(d.sales.demo, true);
-    assert.ok(d.errors.some(e => /Shopify/.test(e)));
+    assert.ok(d.errors.some(e => /Shopify 401: the access token was rejected/.test(e)), d.errors.join());
   } finally { global.fetch = real }
 });
