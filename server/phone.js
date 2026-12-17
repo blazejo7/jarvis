@@ -146,7 +146,7 @@ export function firstCallTest(delay = 60e3) {
         let why = '';
         if (c.status === 'failed' || c.status === 'canceled') {
           // Twilio's debugger says why (e.g. 13227 geo permissions, 21219 trial unverified number).
-          try { const al = await twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN')).monitor.v1.alerts.list({ limit: 5 }); why = al.filter(a => !a.resourceSid || a.resourceSid === sid).slice(0, 2).map(a => `${a.errorCode}: ${String(a.alertText || '').replace(/\s+/g, ' ').slice(0, 160)}`).join(' | ') } catch (e) { why = 'alerts unreadable: ' + e.message }
+          try { const al = await twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN')).monitor.v1.alerts.list({ limit: 3 }); why = (al.length ? '' : 'no Twilio alerts') + al.slice(0, 3).map(a => `${a.errorCode} ${a.dateCreated ? new Date(a.dateCreated).toISOString().slice(11, 16) : ''}: ${String(a.alertText || '').replace(/\s+/g, ' ').slice(0, 160)}`).join(' | ') } catch (e) { why = 'alerts unreadable: ' + e.message }
         }
         const cc = (env('MY_PHONE_NUMBER').match(/^\+\d{1,3}/) || ['not +international'])[0].slice(0, 4);
         phoneStatus.call = `${new Date().toISOString().slice(11, 16)} ${c.status}${c.errorCode ? ' ' + c.errorCode : ''}${why ? ' | ' + why : ''}`; kv.set('phoneLastCall', phoneStatus.call);
