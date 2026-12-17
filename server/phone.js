@@ -145,11 +145,11 @@ registerTools([{
 export function firstCallTest(delay = 60e3) {
   if (kv.get('phoneLiveOk')) return;
   if (!canCallMe() || !phoneLiveReady() || !base()) return note(`test call skipped: ${!env('MY_PHONE_NUMBER') ? 'MY_PHONE_NUMBER missing' : !phoneReady() ? 'Twilio vars missing' : !base() ? 'no public URL' : 'live voice off'}`);
-  const day = new Date().toISOString().slice(0, 10), tries = kv.get('phoneTestTries3') || {};
+  const day = new Date().toISOString().slice(0, 10), tries = kv.get('phoneTestTries4') || {};
   if ((tries[day] || 0) >= 12) return; // enough for one day
   setTimeout(async () => {
     if (kv.get('phoneLiveOk')) return;
-    kv.set('phoneTestTries3', { [day]: (tries[day] || 0) + 1 });
+    kv.set('phoneTestTries4', { [day]: (tries[day] || 0) + 1 });
     let sid;
     try { sid = await callMe('This is your test call on my new phone line, using my live voice. Talk to me like on the screen, and tell me how I sound.') }
     catch (e) { note('test call failed: ' + (e.code ? e.code + ' ' : '') + e.message + (e.moreInfo ? ' ' + e.moreInfo : '')); return firstCallTest(15 * 60e3) }
@@ -165,6 +165,7 @@ export function firstCallTest(delay = 60e3) {
         try {
           const tw = twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN'));
           const acct = await tw.api.v2010.accounts(env('TWILIO_ACCOUNT_SID')).fetch();
+          try { const b = await tw.balance.fetch(); why += ` | balance ${b.balance} ${b.currency}` } catch (e) { why += ' | balance n/a' }
           const ids = await tw.outgoingCallerIds.list({ limit: 50 }).catch(() => []);
           const mine = MINE();
           const tail = x => String(x || '').slice(-3);
