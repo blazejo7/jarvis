@@ -43,6 +43,8 @@
 .bz-kpi:first-child{padding-left:0;border-left:0}
 .bz-kpi small{display:block;font:600 11px/1.3 var(--bzf);letter-spacing:.14em;text-transform:uppercase;color:var(--hp-dim)}
 .bz-kpi b{display:block;font:300 clamp(32px,2.8vw,42px)/1.1 var(--bzf);letter-spacing:-.02em;color:var(--hp-hi);margin:6px 0 4px;white-space:nowrap}
+.bz-kpi b.na{color:var(--hp-dim)}
+.bz.noinv .bz-owe{display:none}.bz.noinv .bz-bill{grid-column:1/-1}
 .bz-kpi.warn b{color:#ff8a8a}
 .bz-kpi em .od{color:#ff8a8a;font-weight:600}
 .bz-kpi em{display:block;font:400 13.5px/1.4 var(--bzf);font-style:normal;color:var(--hp-ink)}
@@ -79,6 +81,7 @@
 .bz-list li.new{background:linear-gradient(90deg,rgba(var(--c-rgb),.28),transparent);animation:bzin .6s var(--ease) both,bzflash 1.2s 3}
 .bz-list li.late em{color:#ff8a8a;font-weight:600}.bz-list li.soon em{color:#ffc46b}
 .bz-empty{display:flex;align-items:center;gap:10px;padding:12px 0;font:400 15px var(--bzf);color:var(--hp-ink)}
+.bz-note{padding:12px 0;font:400 15px/1.45 var(--bzf);color:var(--hp-dim)}
 .bz-empty::before{content:"";width:8px;height:8px;border-radius:50%;background:#5fe3a1;box-shadow:0 0 10px #5fe3a1;flex:none}
 .bz-sum{display:flex;flex-wrap:wrap;gap:6px 26px;margin:-4px 0 8px;font:500 12.5px var(--bzf);color:var(--hp-dim)}
 .bz-sum b{font:400 22px var(--bzf);color:var(--hp-hi);margin-right:6px}.bz-sum .od b{color:#ff8a8a}
@@ -95,6 +98,7 @@
 .bz.narrow .bz-kpi b{font-size:30px;font-weight:400}
 .bz.narrow .bz-plot{height:220px;flex:none;grid-template-columns:44px 1fr}
 .bz.narrow .bz-bars{gap:2px}
+.bz.narrow .bz-list li{grid-template-columns:auto minmax(0,1fr)}.bz.narrow .bz-list li em{grid-column:2}.bz.narrow .bz-list li.nob em{grid-column:1}
 @keyframes bzin{from{opacity:0;transform:translateY(10px);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
 @keyframes bzpulse{50%{opacity:.35}}
 @keyframes bzgrow{to{transform:scaleY(1)}}
@@ -135,7 +139,7 @@
   }
   // the server may still send Bylo fields or miss some; never let that break the panel
   function norm(d) {
-    d = d || {}; const s = d.sales = d.sales || {}, i = d.invoices = d.invoices || {};
+    d = d || {}; const noInv = !d.invoices || d.invoices.unavailable; const s = d.sales = d.sales || { unavailable: true }, i = d.invoices = d.invoices || {}; i.none = noInv;
     s.daily = Array.isArray(s.daily) ? s.daily : []; s.recent = Array.isArray(s.recent) ? s.recent : [];
     i.items = (Array.isArray(i.items) ? i.items : []).filter(x => !/bylo/i.test(x.source || ''));
     i.count = i.items.length; i.total = i.items.reduce((a, x) => a + (+x.amount || 0), 0);
@@ -152,14 +156,17 @@
       { label: 'Sales today', val: s.today, sub: `${int(s.todayOrders)} order${s.todayOrders === 1 ? '' : 's'} · usually ${money(s.avgDay, c, true)}` },
       { label: 'Last 30 days', val: s.last30, sub: `vs ${money(s.prev30, c, true)} before` + delta(s.delta) },
       { label: 'Average order', val: s.aov, sub: `${int(s.orders30)} orders in 30 days` },
-      { label: 'Owed to us', val: i.total, sub: i.count ? `${i.count} open${i.overdueCount ? ` · <span class="od">${i.overdueCount} overdue</span>` : ''}` : 'Nothing outstanding', warn: i.overdueCount > 0 },
+      { label: 'Owed to us', val: i.total, sub: i.none ? 'Invoicing not connected' : i.count ? `${i.count} open${i.overdueCount ? ` · <span class="od">${i.overdueCount} overdue</span>` : ''}` : 'Nothing outstanding', warn: i.overdueCount > 0 },
     ];
-    return k.map((x, n) => `<div class="bz-kpi${x.warn ? ' warn' : ''}" style="--i:${n}"><small>${x.label}</small><b data-to="${+x.val || 0}" data-k="${n}">${money(0, c)}</b><em>${x.sub}</em></div>`).join('');
+    if (s.unavailable) k.slice(0, 3).forEach(x => { x.sub = 'Shopify not answering'; x.val = null });
+    if (i.none) k[3].val = null;
+    return k.map((x, n) => `<div class="bz-kpi${x.warn ? ' warn' : ''}" style="--i:${n}"><small>${x.label}</small>${x.val == null ? '<b class="na">—</b>' : `<b data-to="${+x.val || 0}" data-k="${n}">${money(0, c)}</b>`}<em>${x.sub}</em></div>`).join('');
   }
 
   // Daily revenue as bars with a 7-day average line on top, and a readable £ scale.
   function chart(host, s) {
     const c = s.currency || 'GBP', pts = s.daily.map(x => +x.v || 0), n = pts.length;
+    if (s.unavailable) { host.innerHTML = `<div class="bz-note">Shopify isn't answering right now${s.error ? ': ' + esc(String(s.error).slice(0, 120)) : ''}. I'll keep trying.</div>`; return }
     if (n < 2) { host.innerHTML = '<div class="bz-empty">No sales history yet.</div>'; return }
     const avg = pts.map((_, i) => { const w = pts.slice(Math.max(0, i - 6), i + 1); return w.reduce((a, v) => a + v, 0) / w.length });
     const { step, top } = nice(Math.max(...pts, 1)), ticks = [...Array(Math.round(top / step) + 1)].map((_, k) => k * step);
@@ -184,19 +191,21 @@
   function orders(host, d, fresh) {
     const s = d.sales, c = s.currency || 'GBP';
     const rows = s.recent.slice(0, 4).map((o, i) => `<li style="--i:${i}" class="${fresh.has(o.name) ? 'new' : ''}"><b>${money(o.total, c)}</b><span>${esc(o.item || o.name || 'Order')}<small>${[o.name, o.city].filter(Boolean).map(esc).join(' · ')}</small></span><em>${ago(o.at)}</em></li>`).join('');
-    host.innerHTML = `<h3>Recent orders ${tag(s, 'Shopify')}</h3><ul class="bz-list">${rows || '<div class="bz-empty">No orders yet.</div>'}</ul>`;
+    host.innerHTML = `<h3>Recent orders ${tag(s, 'Shopify')}</h3><ul class="bz-list">${rows || (s.unavailable ? '<div class="bz-note">Waiting for Shopify.</div>' : '<div class="bz-empty">No orders yet.</div>')}</ul>`;
   }
 
   function owed(host, inv, c) {
     const when = x => x.daysOverdue == null ? (x.due ? 'due ' + new Date(x.due).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '') : x.daysOverdue > 0 ? `${x.daysOverdue} days late` : x.daysOverdue === 0 ? 'due today' : `due in ${-x.daysOverdue} days`;
     const rows = inv.items.slice(0, 6).map((x, i) => `<li style="--i:${i}" class="${x.daysOverdue > 0 ? 'late' : x.daysOverdue > -7 ? 'soon' : ''}"><b>${money(x.amount, x.currency || c)}</b><span>${esc(x.who || 'Customer')}<small>${esc(x.ref || '')}</small></span><em>${when(x)}</em></li>`).join('');
+    if (inv.none) { host.innerHTML = `<h3>Owed to Steel and Sap</h3><div class="bz-note">No invoicing account connected yet, so I can't see who owes you.</div>`; return }
     host.innerHTML = `<h3>Owed to Steel and Sap ${tag(inv)}</h3>${inv.count ? `<div class="bz-sum"><span><b>${money(inv.total, c)}</b>outstanding</span>${inv.overdueCount ? `<span class="od"><b>${money(inv.overdueTotal, c)}</b>overdue</span>` : ''}</div><ul class="bz-list">${rows}</ul>` : '<div class="bz-empty">Nobody owes you anything right now.</div>'}`;
   }
 
   // Bills we have to pay, spotted in Gmail (subjects only). Amounts are read from the subject when it has one.
   const amountIn = t => { const m = String(t).match(/([£$€])\s?(\d[\d,]*(?:\.\d\d)?)/); return m ? m[1] + m[2] : '' };
+  const billAmt = e => +e.amount > 0 ? money(e.amount, e.currency || 'GBP') : amountIn(e.subject);
   function bills(host, emails) {
-    const rows = emails.slice(0, 5).map((e, i) => `<li style="--i:${i}" class="${amountIn(e.subject) ? '' : 'nob'}"><b>${esc(amountIn(e.subject))}</b><span>${esc(e.from || 'Unknown sender')}<small>${esc(e.subject || '')}</small></span><em>${e.date ? ago(e.date) : ''}</em></li>`).join('');
+    const rows = emails.slice(0, 5).map((e, i) => { const a = billAmt(e); return `<li style="--i:${i}" class="${a ? '' : 'nob'}${e.overdue ? ' late' : ''}"><b>${esc(a)}</b><span>${esc(e.from || 'Unknown sender')}<small>${esc(e.subject || '')}</small></span><em>${e.overdue ? 'overdue' : e.due ? 'due ' + esc(e.due) : e.date ? ago(e.date) : ''}</em></li>` }).join('');
     host.innerHTML = `<h3>Bills to pay <span class="r">from your inbox</span></h3>${rows ? `<ul class="bz-list">${rows}</ul>` : '<div class="bz-empty">No bills waiting in your inbox.</div>'}`;
   }
 
@@ -229,6 +238,7 @@
       $('.bz-rev').innerHTML = `<h3>Revenue · last 30 days ${tag(d.sales, 'Shopify')}</h3><div style="flex:1;display:flex;flex-direction:column;min-height:0"></div>`;
       chart($('.bz-rev > div'), d.sales);
       orders($('.bz-ord'), d, fresh);
+      root.classList.toggle('noinv', !!d.invoices.none);
       owed($('.bz-owe'), d.invoices, c);
       bills($('.bz-bill'), d.invoiceEmails);
       root.querySelector('.bz-err')?.remove();
@@ -255,15 +265,16 @@
   /* ---------- voice ---------- */
   function spoken(raw) {
     const d = norm(raw), s = d.sales, i = d.invoices, c = s.currency || 'GBP';
-    return `${money(s.today, c)} in sales today, ${money(s.last30, c)} over the last 30 days${s.delta != null ? `, ${s.delta >= 0 ? 'up' : 'down'} ${Math.round(Math.abs(s.delta))} percent` : ''}. ${i.overdueCount ? `${i.overdueCount} invoice${i.overdueCount === 1 ? ' is' : 's are'} overdue, ${money(i.overdueTotal, c)} in total.` : i.count ? `${money(i.total, c)} is owed to you, nothing overdue.` : 'Nobody owes you anything.'}${d.invoiceEmails.length ? ` There ${d.invoiceEmails.length === 1 ? 'is one bill' : `are ${d.invoiceEmails.length} bills`} to pay in your inbox.` : ''}${d.demo ? ' These are demo figures until your accounts are connected.' : ''}`;
+    if (s.unavailable) return `Shopify isn't answering right now, so I can't see today's sales.${d.invoiceEmails.length ? ` You have ${d.invoiceEmails.length} bill${d.invoiceEmails.length === 1 ? '' : 's'} to pay in your inbox.` : ''}`;
+    return `${money(s.today, c)} in sales today, ${money(s.last30, c)} over the last 30 days${s.delta != null ? `, ${s.delta >= 0 ? 'up' : 'down'} ${Math.round(Math.abs(s.delta))} percent` : ''}. ${i.overdueCount ? `${i.overdueCount} invoice${i.overdueCount === 1 ? ' is' : 's are'} overdue, ${money(i.overdueTotal, c)} in total.` : i.none ? '' : i.count ? `${money(i.total, c)} is owed to you, nothing overdue.` : 'Nobody owes you anything.'}${d.invoiceEmails.length ? ` There ${d.invoiceEmails.length === 1 ? 'is one bill' : `are ${d.invoiceEmails.length} bills`} to pay in your inbox.` : ''}${d.demo ? ' These are demo figures until your accounts are connected.' : ''}`;
   }
   async function open(focus = 'all') {
     const d = norm(await fetchData(true)), c = d.sales.currency || 'GBP';
     const existing = UI.get?.('business');
     if (existing) existing.update({ data: d, focus }); else UI.show({ type: 'business', id: 'business', title: 'Steel and Sap', kind: 'business', size: 'max', focus, data: d });
     const i = d.invoices, e = d.invoiceEmails;
-    J.say(focus === 'invoices' ? (i.overdueCount ? `${i.overdueCount} overdue, ${money(i.overdueTotal, c)}. The oldest is ${i.items.slice().sort((a, b) => (b.daysOverdue || 0) - (a.daysOverdue || 0))[0].who}.` : i.count ? `${money(i.total, c)} outstanding, none of it overdue.` : 'Nobody owes you anything right now.')
-      : focus === 'bills' ? (e.length ? `${e.length} bill${e.length === 1 ? '' : 's'} in your inbox. The latest is from ${e[0].from}.` : 'No bills waiting in your inbox.')
+    J.say(focus === 'invoices' ? (i.overdueCount ? `${i.overdueCount} overdue, ${money(i.overdueTotal, c)}. The oldest is ${i.items.slice().sort((a, b) => (b.daysOverdue || 0) - (a.daysOverdue || 0))[0].who}.` : i.none ? "I can't see your invoices yet: no invoicing account is connected." : i.count ? `${money(i.total, c)} outstanding, none of it overdue.` : 'Nobody owes you anything right now.')
+      : focus === 'bills' ? (e.length ? `${e.length} bill${e.length === 1 ? '' : 's'} in your inbox${e.some(x => x.overdue) ? ', ' + e.filter(x => x.overdue).length + ' overdue' : ''}. The latest is from ${e[0].from}${+e[0].amount > 0 ? ', ' + money(e[0].amount, e[0].currency || 'GBP') : ''}${e[0].due ? ', due ' + e[0].due : ''}.` : 'No bills waiting in your inbox.')
       : focus === 'orders' ? (d.sales.recent.length ? `${d.sales.todayOrders || 0} order${d.sales.todayOrders === 1 ? '' : 's'} today. The latest is ${money(d.sales.recent[0].total, c)}${d.sales.recent[0].city ? ' from ' + d.sales.recent[0].city : ''}, ${ago(d.sales.recent[0].at)}.` : 'No orders yet.')
       : spoken(d));
   }
