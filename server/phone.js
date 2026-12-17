@@ -14,7 +14,7 @@ const VOICE = { voice: env('TWILIO_VOICE') || 'Polly.Brian', language: 'en-GB' }
 const FILLERS = ['One moment.', 'Right away.', 'Let me check.', 'On it.', 'Give me a second.'];
 const pending = new Map(); // CallSid -> Promise<reply>
 // Last phone problem and what happened, shown on /api/health (no secrets).
-export const phoneStatus = { last: '', at: 0, webhook: '' };
+export const phoneStatus = { last: '', at: 0, webhook: '', call: kv.get('phoneLastCall') || '' };
 const note = msg => { phoneStatus.last = String(msg).slice(0, 300); phoneStatus.at = Date.now(); console.log('[phone]', phoneStatus.last) };
 
 // Can Jarvis ring the owner? Bland AI (natural voice) if BLAND_API_KEY is set, else the Twilio line.
@@ -133,7 +133,7 @@ export function firstCallTest(delay = 60e3) {
   if (kv.get('phoneLiveOk')) return;
   if (!canCallMe() || !phoneLiveReady() || !base()) return note(`test call skipped: ${!env('MY_PHONE_NUMBER') ? 'MY_PHONE_NUMBER missing' : !phoneReady() ? 'Twilio vars missing' : !base() ? 'no public URL' : 'live voice off'}`);
   const day = new Date().toISOString().slice(0, 10), tries = kv.get('phoneTestTries') || {};
-  if ((tries[day] || 0) >= 4) return note('test call: 4 tries today, waiting until tomorrow');
+  if ((tries[day] || 0) >= 8) return; // enough for one day
   setTimeout(async () => {
     if (kv.get('phoneLiveOk')) return;
     kv.set('phoneTestTries', { [day]: (tries[day] || 0) + 1 });
@@ -149,6 +149,7 @@ export function firstCallTest(delay = 60e3) {
           try { const al = await twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN')).monitor.v1.alerts.list({ limit: 5 }); why = al.filter(a => !a.resourceSid || a.resourceSid === sid).slice(0, 2).map(a => `${a.errorCode}: ${String(a.alertText || '').replace(/\s+/g, ' ').slice(0, 160)}`).join(' | ') } catch (e) { why = 'alerts unreadable: ' + e.message }
         }
         const cc = (env('MY_PHONE_NUMBER').match(/^\+\d{1,3}/) || ['not +international'])[0].slice(0, 4);
+        phoneStatus.call = `${new Date().toISOString().slice(11, 16)} ${c.status}${c.errorCode ? ' ' + c.errorCode : ''}${why ? ' | ' + why : ''}`; kv.set('phoneLastCall', phoneStatus.call);
         note(`test call ${sid}: ${c.status}${c.errorCode ? ' error ' + c.errorCode + ' ' + (c.errorMessage || '') : ''}${c.duration ? ' ' + c.duration + 's' : ''} to ${cc}...${why ? ' | ' + why : ''}`);
         if (c.status === 'in-progress' || (c.status === 'completed' && +c.duration > 0)) kv.set('phoneLiveOk', Date.now());
         else firstCallTest(15 * 60e3);
