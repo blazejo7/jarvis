@@ -14,6 +14,7 @@ import { mountDevice } from './bookings/device.js';
 import { mountPhone, phoneReady, canCallMe, callMe, scheduleBriefing, wireNumber, firstCallTest, phoneStatus } from './phone.js';
 import { attachPhoneStream } from './phone-live.js';
 import { selfTest, runSelfTest } from './selftest.js';
+import { whereMiddleware } from './ipwhere.js';
 import { mountBland, blandReady, wireBlandNumber } from './bland.js';
 import { stats } from './router.js';
 import { addKnowledge, addUrl, listKnowledge, deleteKnowledge, searchKnowledge } from './knowledge.js';
@@ -48,6 +49,7 @@ app.set('trust proxy', true);
 // Phone screenshots from the device bridge: token checked before the large body is read.
 app.use('/api/device', (req, res, next) => auth(req, res, next), express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '6mb' })); // room for knowledge dumps
+app.use('/api', whereMiddleware); // fill in where the asker is (real time zone, rough position) from their IP
 app.use(express.urlencoded({ extended: false }));
 
 // Your devices sign in with JARVIS_TOKEN so strangers can't spend your credits.

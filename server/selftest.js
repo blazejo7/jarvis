@@ -31,7 +31,10 @@ export async function runSelfTest({ force = false } = {}) {
   if (!force && kv.get('selfTestCommit') === commit) return Object.assign(selfTest, kv.get('selfTest') || {});
   selfTest.running = true; selfTest.results = [];
   const h = here() || {};
-  const where = { tz: h.tz || process.env.TZ || '', city: h.city || '', lat: h.lat, lon: h.lon };
+  // No device has reported a position since this server started: test from Chiang Mai (where Szymon is, Dec 2026)
+  // rather than nowhere, and say so in the report.
+  const where = h.lat != null ? { tz: h.tz || process.env.TZ || '', city: h.city || '', lat: h.lat, lon: h.lon } : { tz: 'Asia/Bangkok', city: 'Chiang Mai', lat: 18.7883, lon: 98.9853 };
+  selfTest.whereKnown = h.lat != null;
   for (const [name, turns] of ASKS) {
     const sessionId = 'selftest:' + name, t0 = Date.now();
     let ok = true, said = '', shown = [], err = '';
