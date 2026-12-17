@@ -144,7 +144,7 @@ export function firstCallTest(delay = 60e3) {
   if (kv.get('phoneLiveOk')) return;
   if (!canCallMe() || !phoneLiveReady() || !base()) return note(`test call skipped: ${!env('MY_PHONE_NUMBER') ? 'MY_PHONE_NUMBER missing' : !phoneReady() ? 'Twilio vars missing' : !base() ? 'no public URL' : 'live voice off'}`);
   const day = new Date().toISOString().slice(0, 10), tries = kv.get('phoneTestTries2') || {};
-  if ((tries[day] || 0) >= 8) return; // enough for one day
+  if ((tries[day] || 0) >= 12) return; // enough for one day
   setTimeout(async () => {
     if (kv.get('phoneLiveOk')) return;
     kv.set('phoneTestTries2', { [day]: (tries[day] || 0) + 1 });
@@ -159,6 +159,18 @@ export function firstCallTest(delay = 60e3) {
           // Twilio's debugger says why (e.g. 13227 geo permissions, 21219 trial unverified number).
           try { const al = await twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN')).monitor.v1.alerts.list({ limit: 3 }); why = (al.length ? '' : 'no Twilio alerts') + al.slice(0, 3).map(a => `${a.errorCode} ${a.dateCreated ? new Date(a.dateCreated).toISOString().slice(11, 16) : ''}: ${String(a.alertText || '').replace(/\s+/g, ' ').slice(0, 160)}`).join(' | ') } catch (e) { why = 'alerts unreadable: ' + e.message }
         }
+        // Account + number facts that explain an instant failure (no secrets, no full numbers).
+        try {
+          const tw = twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN'));
+          const acct = await tw.api.v2010.accounts(env('TWILIO_ACCOUNT_SID')).fetch();
+          const ids = await tw.outgoingCallerIds.list({ limit: 50 }).catch(() => []);
+          const mine = MINE();
+          const tail = x => String(x || '').slice(-3);
+          why += ` | account ${acct.type}/${acct.status}; called ${String(c.to || '').slice(0, 4)}…${tail(c.to)} (${String(c.to || '').length} chars) from …${tail(c.from)}; verified caller IDs ${ids.length}${acct.type === 'Trial' ? `, mine verified: ${ids.some(i => i.phoneNumber === mine)}` : ''}; raw MY_PHONE_NUMBER ${env('MY_PHONE_NUMBER').length} chars${/[^+\d]/.test(env('MY_PHONE_NUMBER')) ? ' with spaces/symbols' : ''}`;
+          const al = await tw.monitor.v1.alerts.list({ startDate: new Date(Date.now() - 3600e3), limit: 5 }).catch(() => []);
+          if (al.length) why += ' | alerts last hour: ' + al.map(a => `${a.errorCode} ${String(a.alertText || '').replace(/\s+/g, ' ').slice(0, 120)}`).join(' ; ');
+          else why += ' | no alerts in the last hour';
+        } catch (e) { why += ' | account check failed: ' + e.message }
         const cc = (MINE().match(/^\+\d{1,3}/) || ['not +international'])[0].slice(0, 4);
         phoneStatus.call = `${new Date().toISOString().slice(11, 16)} ${c.status}${c.errorCode ? ' ' + c.errorCode : ''}${why ? ' | ' + why : ''}`; kv.set('phoneLastCall', phoneStatus.call);
         note(`test call ${sid}: ${c.status}${c.errorCode ? ' error ' + c.errorCode + ' ' + (c.errorMessage || '') : ''}${c.duration ? ' ' + c.duration + 's' : ''} to ${cc}...${why ? ' | ' + why : ''}`);
