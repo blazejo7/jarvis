@@ -31,6 +31,7 @@ import { mountExperts } from './experts.js';
 import { mountHome } from './home.js';
 import { mountBrief, buildBrief } from './brief.js';
 import { mountBusiness } from './business.js';
+import { mountPair, spoken } from './pair.js';
 registerTools(agentTools);
 registerTools(peopleTools); // long-term memory of people, suppliers, customers and preferences
 
@@ -56,7 +57,7 @@ app.get('/api/health', (req, res) => {
 
 // Streams Server-Sent Events: {type:'say', text} per sentence, {type:'show', tool, input} for panels.
 app.post('/api/chat', auth, async (req, res) => {
-  const { text, sessionId, name, context } = req.body || {};
+  const { text, sessionId, name, context, where } = req.body || {};
   if (!text || typeof text !== 'string') return res.status(400).json({ error: 'text required' });
   res.set({ 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
   res.flushHeaders();
@@ -64,7 +65,7 @@ app.post('/api/chat', auth, async (req, res) => {
   try {
     await converse({
       sessionId: 'web:' + String(sessionId || 'default').slice(0, 64), text: text.slice(0, 4000), channel: 'web', name,
-      context: typeof context === 'string' ? context.slice(-1500) : '',
+      context: typeof context === 'string' ? context.slice(-1500) : '', where: where && typeof where === 'object' ? where : {},
       onSentence: t => send({ type: 'say', text: t }),
       onTier: t => send({ type: 'tier', ...t }),
       onEvent: e => send(e),
@@ -119,6 +120,7 @@ mountPeople(app, auth); // long-term memory hologram data: /api/people
 onLearned(items => broadcast({ type: 'learned', items })); // memory spark on open screens
 mountBrief(app, auth); // morning brief data for the animated panel: /api/brief (+ brain tool morning_brief)
 mountBusiness(app, auth); // live business dashboard: /api/business + brain tool business_dashboard
+mountPair(app, auth, { token: () => TOKEN, announce: code => { const say = `A device is asking to link to me. The code is ${spoken(code)}.`; broadcast({ type: 'pair', say }); if (telegramPaired()) sendTelegram(say).catch?.(() => {}) } }); // link a device by voice: /api/pair
 
 // Serve the web app itself, so one URL works on every device.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

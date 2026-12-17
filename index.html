@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>/* Jarvis lives on its server (brain, memory, phone). The GitHub Pages copy hands over to it; add ?stay to keep the offline copy. */if(location.hostname==="blazejo7.github.io"&&!/[?&]stay\b/.test(location.search))location.replace("https://jarvis-production-9ac7636c.up.railway.app/"+location.search+location.hash)</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#02070d">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -242,7 +243,13 @@ $('#s5').textContent=/Mobi|Android|iPhone/.test(navigator.userAgent)?'MOBILE':'D
 /* ---------- log + speech out ---------- */
 const log=(who,text)=>{const p=document.createElement('p');p.className=who;p.textContent=text;$('#log').append(p);$('#log').scrollTop=1e9;lastCap=(text.match(/^[^.!?]+[.!?]?/)||[text])[0].trim();UI.caption(lastCap,who)};
 let voice=null;
-function pickVoice(){const vs=speechSynthesis.getVoices();const pref=['Google UK English Male','Daniel','Microsoft Ryan','Microsoft George','Arthur','Oliver','en-GB'];for(const p of pref){const v=vs.find(v=>v.name.includes(p)||v.lang===p);if(v){voice=v;break}}voice=voice||vs.find(v=>v.lang.startsWith('en'))||null;$('#s4').textContent=voice?voice.name.replace(/Microsoft |Google /,'').slice(0,16):'DEFAULT'}
+// Speed: voices on the device start talking at once; cloud voices ("Google UK English Male") add up to a second or two.
+// So British voices that run on the device come first, then any on-device English voice, then cloud ones.
+function pickVoice(){const vs=speechSynthesis.getVoices();if(!vs.length)return;const want=store.get('voiceName','');
+ const pref=['Daniel','Arthur','Oliver','Microsoft George','Microsoft Ryan','Google UK English Male'];
+ const local=vs.filter(v=>v.localService!==false);
+ voice=(want&&vs.find(v=>v.name===want))||pref.map(p=>local.find(v=>v.name.includes(p))).find(Boolean)||local.find(v=>v.lang==='en-GB')||local.find(v=>/^en/.test(v.lang))||pref.map(p=>vs.find(v=>v.name.includes(p))).find(Boolean)||vs.find(v=>/^en/.test(v.lang))||null;
+ $('#s4').textContent=voice?voice.name.replace(/Microsoft |Google /,'').slice(0,16):'DEFAULT'}
 if('speechSynthesis' in window){speechSynthesis.onvoiceschanged=pickVoice;pickVoice()}
 let muted=false;
 /* one fading caption line: follow the sentence being spoken */
@@ -420,12 +427,26 @@ async function slides(topic){
 const slideCtl0=()=>UI.activeSlides;
 
 /* ---------- the brain: simple intent matching (v1) ---------- */
+// Phrases Jarvis answers on the spot, with no network: also fired from half-heard speech (see voice in).
+const INSTANT={
+ greet:/^(?:hi|hello|hey|hiya|yo|morning|evening|good (?:morning|afternoon|evening|day))(?: there| mate| buddy| sir)?$/,
+ howru:/^(?:how are you(?: doing| today)?|how(?:'s| is) it going|you all right|you alright|what'?s up|sup)\??$/,
+ there:/^(?:are you there|you there|are you awake|you awake|can you hear me)\??$/,
+ thanks:/^(?:thanks|thank you|cheers|nice one|perfect|great|brilliant|lovely)(?: (?:jarvis|mate|very much|a lot|so much))?$/,
+ time:/^(?:what(?:'s| is) the time|what time is it|the time|time)(?: now| please| right now)?\??$/,
+ date:/^(?:what(?:'s| is) (?:the |today'?s )?date|what day is it|what(?:'s| is) today)(?: today)?\??$/,
+};
+const isInstant=t=>!t||Object.values(INSTANT).some(r=>r.test(t));
+const OFF='offline'; // marks a command that only runs when the brain is not linked (the brain reads whole sentences better)
+const LINK_HINT='Say "link this device" and I will walk you through it.';
 const greet=()=>{const h=new Date().getHours();return h<12?'Good morning':h<18?'Good afternoon':'Good evening'};
 const intents=[
- [/^(hi|hello|hey|yo|good (morning|afternoon|evening))\b/,()=>say(`${greet()}, ${userName}. How can I help?`)],
- [/(who|what) are you/,()=>say(`I am Jarvis, your personal assistant. Mark one. I can look things up, show maps and the globe, and check the weather. Calls, email and your calendar are coming in later versions.`)],
- [/^(thanks|thank you|cheers)/,()=>say(`Always a pleasure, ${userName}.`)],
- [/call me (.+)$/,m=>{userName=m[1];store.set('name',userName);return say(`Very well. I'll call you ${userName}.`)}],
+ [INSTANT.greet,()=>say(`${greet()}, ${userName}.`)],
+ [INSTANT.howru,()=>say(['All systems running smoothly, '+userName+'. What can I do for you?','Very well, thank you. What do you need?','Firing on all cylinders. What can I do?'][Math.random()*3|0])],
+ [INSTANT.there,()=>say(`Always, ${userName}.`)],
+ [/^(?:who|what) are you\??$/,()=>say(`I am Jarvis, your personal assistant. Mark one. I can look things up, show maps and the globe, and check the weather. Calls, email and your calendar are coming in later versions.`)],
+ [INSTANT.thanks,()=>say(`Always a pleasure, ${userName}.`)],
+ [/^(?:from now on |you can |please )?call me (?!at |on |in |back|later|tomorrow|tonight|when|if|about)([a-z]+(?: [a-z]+)?)$/,m=>{userName=m[1];store.set('name',userName);return say(`Very well. I'll call you ${userName}.`)}],
  [/^(?:close|kill|dismiss|hide|lose|get rid of) (?:that|this|it)(?: one| panel| window)?$/,()=>say(UI.closeCurrent()?'Gone.':'Nothing is open.')],
  [/^(?:pin|keep) (?:that|this|it)(?: open| up| there)?$/,()=>say(UI.pin()?"Pinned. It stays until you close it.":'Nothing is open.')],
  [/^unpin (?:that|this|it)$/,()=>say(UI.pin(null,false)?"Unpinned. It will tidy itself away when you're done with it.":'Nothing is open.')],
@@ -433,10 +454,10 @@ const intents=[
  [/(?:auto[- ]?close|clear|close|tidy|remove) (?:panels|things|windows|the screen|the dashboard)? ?(?:after|every|when idle for) (\d+) ?min/,m=>{UI.autoClose(+m[1]);return say(`Panels will clear themselves after ${m[1]} minutes untouched.`)}],
  [/^(?:never auto[- ]?close|stop auto[- ]?clos(?:e|ing)|keep (?:everything|panels|things) open)$/,()=>{UI.autoClose(0);return say('Panels now stay until you close them.')}],
  [/^(?:close|clear|dismiss|hide|kill) (?:the )?(map|globe|browser|search|weather|slides|presentation|briefing|tasks|stats)s?$/,m=>{const k={search:'search',weather:'wx',presentation:'slides',briefing:'slides'}[m[1]]||m[1];return say(closeHolo(k)?'Closed.':'Nothing like that is open.')}],
- [/^(close|clear|dismiss|hide|go back)\b/,()=>{closeHolo();return say('Display cleared.')}],
- [/^(mute|be quiet|stop talking|silence)/,()=>{speechSynthesis.cancel();muted=true;return say('Muted. Say unmute to hear me again.',{silent:true})}],
- [/^(unmute|speak)/,()=>{muted=false;return say('Voice restored.')}],
- [/(?:colou?r|theme|scheme|mode)(?: to)? ([a-z]+)$|^([a-z]+) (?:mode|theme|scheme)$/,m=>{const n=UI.theme.resolve(m[1]||m[2]);if(!n)return say(`I don't have a ${m[1]||m[2]} scheme. Try ${Object.keys(THEMES).join(', ')}.`);applyTheme(n);sfx.open();return say(`${THEMES[n].label} scheme engaged.`)}],
+ [/^(?:close|clear|dismiss|hide)(?: (?:it|that|this|everything|all|the (?:screen|display)))?$|^go back$/,()=>{closeHolo();return say('Display cleared.')}],
+ [/^(?:mute|be quiet|stop talking|silence|shut up)$/,()=>{speechSynthesis.cancel();muted=true;return say('Muted. Say unmute to hear me again.',{silent:true})}],
+ [/^(?:unmute|speak(?: again)?|you can (?:talk|speak) (?:again|now))$/,()=>{muted=false;return say('Voice restored.')}],
+ [/^(?:(?:change|switch|set)(?: the)? (?:colou?rs?|theme|scheme)(?: to)?|(?:use|switch to)(?: the)?) ([a-z]+)(?: (?:theme|scheme|colou?rs?))?$|^([a-z]+) (?:theme|scheme)$/,m=>{const n=UI.theme.resolve(m[1]||m[2]);if(!n)return say(`I don't have a ${m[1]||m[2]} scheme. Try ${Object.keys(THEMES).join(', ')}.`);applyTheme(n);sfx.open();return say(`${THEMES[n].label} scheme engaged.`)}],
  [/^(?:change|switch|next) (?:the )?(?:colou?rs?|theme|scheme)$/,()=>{const n=UI.theme.next();theme=n;renderThemes();sfx.open();return say(`${THEMES[n].label} scheme engaged.`)}],
  [/^(?:show|open) (?:the )?(?:colou?rs?|themes|schemes)$/,()=>{$('#themes').hidden=false;renderThemes();return say('Pick a scheme.')}],
  [/^(holo|hologram|holograms|stage|centre stage|center stage|orbit|orbiting|cards|window|windows|tile|tiles) (?:panels|style|mode|view)$/,m=>{const k={hologram:'holo',holograms:'holo','centre stage':'stage','center stage':'stage',orbiting:'orbit',cards:'orbit',window:'tile',windows:'tile',tiles:'tile'}[m[1]]||m[1];UI.panelStyle(k);return say({holo:'Holographic display.',stage:'Centre stage.',orbit:'Orbiting cards.',tile:'Glass windows.'}[k])}],
@@ -445,29 +466,32 @@ const intents=[
  [/^(?:free|floating) (?:windows|panels|mode)$/,()=>{UI.layout('free');return say('Free floating panels.')}],
  [/^(?:tile|tiled|grid) (?:windows|panels|mode)?$/,()=>{UI.layout('tile');return say('Panels tiled.')}],
  [/^(?:full ?screen|maximi[sz]e)(?: (?:it|that|the .+))?$/,()=>{const l=UI.list().filter(p=>!p.min);const p=l[l.length-1];if(!p)return say('Nothing is open.');UI.get(p.id).maximize(true);return say('Full screen.')}],
- [/what time|the time/,()=>say(`It's ${new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}.`)],
- [/what('s| is) (the )?date|what day/,()=>say(`Today is ${new Date().toLocaleDateString([], {weekday:'long',day:'numeric',month:'long',year:'numeric'})}.`)],
+ [INSTANT.time,()=>say(`It's ${new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}.`)],
+ [INSTANT.date,()=>say(`Today is ${new Date().toLocaleDateString([], {weekday:'long',day:'numeric',month:'long',year:'numeric'})}.`)],
  [/(?:show|find|put|locate|where(?:'s| is)) (.+?) on the (?:globe|earth)/,m=>showGlobe(m[1])],
  [/^(?:where(?:'s| is) )?(?:the )?(iss|international space station|space station)$/,()=>iss()],
- [/satellite (?:view|map|image)?(?: of)? ?(.+)$/,m=>showMap(m[1],true)],
- [/(globe|earth|planet)(?: and)?(?: (?:show|find|zoom|go)(?: me)?(?: to)?)?(?: (?:on|to|at|of) (.+))?$/,m=>showGlobe(m[2])],
+ [/^(?:show (?:me )?)?(?:a )?satellite (?:view|map|image)?(?: of)? ?(.+)$/,m=>showMap(m[1],true)],
+ [/^(?:show (?:me )?|open |pull up )?(?:the )?(?:globe|earth|planet)(?: and)?(?: (?:show|find|zoom|go)(?: me)?(?: to)?)?(?: (?:on|to|at|of) (.+))?$/,m=>showGlobe(m[2])],
  [/(?:show|find|put|locate) (.+?) on the (?:globe|earth)/,m=>showGlobe(m[1])],
- [/(?:map|maps)(?: of| for| to)? ?(.*)$/,m=>showMap(m[1].replace(/^(the )?world$/,'').trim()||null)],
- [/where(?:'s| is) (.+)$/,m=>showMap(m[1])],
- [/^(?:take me|fly me|zoom|go) (?:to|in on) (.+)$/,m=>showMap(m[1])],
+ [/^(?:show (?:me )?|open |pull up |bring up )?(?:a |the )?(?:map|maps)(?: of| for| to)? ?(.*)$/,m=>showMap(m[1].replace(/^(the )?world$/,'').trim()||null)],
+ [/^where(?:'s| is) (?!(?:the |a |my |your )?(?:best|good|nearest|closest|cheapest|nice|my|your|it|that|this|he|she|they)\b)([a-z .'-]{2,40}?)\??$/,m=>showMap(m[1])],
+ [/^(?:take me|fly me|zoom) (?:to|in on) (.+)$/,m=>showMap(m[1])],
  [/^(?:define|definition of|meaning of|what does) ([a-z-]+)(?: mean)?$/,m=>define(m[1])],
  [/^(?:what(?:'s| is) )?(?:the )?(?:price of )?(bitcoin|btc|ethereum|eth|solana|sol|dogecoin|doge|xrp|cardano)(?: price| worth)?$/,m=>crypto(m[1])],
  [/^(?:convert )?([\d.,]+) ?([a-z]{3}) (?:to|in) ([a-z]{3})$/,m=>fx(m[1],m[2],m[3])],
- [/weather(?: like)?(?: (?:in|at|for) (.+))?$/,m=>weather(m[1])],
- [/(?:forecast)(?: (?:in|for) (.+))?$/,m=>weather(m[1])],
+ [/^(?:what(?:'s| is)|whats|how(?:'s| is)|hows|show(?: me)?|check|get)? ?(?:the )?weather(?: like)?(?: (?:today|now|right now))?(?: (?:in|at|for) (.+?))?(?: (?:today|now|this week))?\??$/,m=>weather(m[1])],
+ [/^(?:what(?:'s| is) |show (?:me )?)?(?:the )?forecast(?: (?:in|for) (.+?))?\??$/,m=>weather(m[1])],
  [/^(?:give me |make |do |build )?(?:an? )?(?:overview|presentation|briefing|slides|slideshow|deck) (?:of|on|about|for) (.+)$/,m=>slides(m[1])],
  [/^next(?: slide)?$/,()=>slideCtl0()?slideCtl0().next():say('No briefing is open.')],
  [/^(?:previous|back)(?: slide)?$/,()=>slideCtl0()?slideCtl0().prev():say('No briefing is open.')],
- [/^(?:open|launch|pull up|bring up|go to|browse(?: to)?) (?!.*\bmap\b)(.+)$/,m=>openSite(m[1])],
+ [/^(?:open|launch|browse(?: to)?|go to) (?!.*\bmap\b)((?:[a-z0-9-]+\.)+[a-z]{2,}|wikipedia|openstreetmap|bing|browser)$/,m=>openSite(m[1])],
+ [/^(?:open|launch|pull up|bring up|go to|browse(?: to)?) (?!.*\bmap\b)(.+)$/,m=>openSite(m[1]),OFF],
  [/^(?:open|launch|pull up|bring up) (?:the )?(youtube|google|gmail|maps|spotify|netflix|browser)/,m=>{const u={browser:'https://google.com',youtube:'https://youtube.com',google:'https://google.com',gmail:'https://mail.google.com',maps:'https://maps.google.com',spotify:'https://open.spotify.com',netflix:'https://netflix.com'}[m[1]];holo('LAUNCH · '+m[1].toUpperCase(),`<div class="pad"><div class="links"><a href="${u}" target="_blank" rel="noopener" style="font-size:22px;padding:14px 26px">Open ${esc(m[1])} ↗</a></div></div>`,'link');return say(`${m[1]} is ready. Tap to open it.`)}],
- [/(email|calendar|call me|phone|text me|lights|thermostat|home)/,m=>say(`My ${m[1]} systems aren't connected yet, ${userName}. That's planned for a later version.`)],
- [/^(?:look up|lookup|search(?: for)?|google|find(?: me)?|tell me about|who (?:is|was|are)|what (?:is|are|was)|show me|pull up|research)\s+(?:the |a |an )?(.+?)\??$/,m=>lookup(m[1])],
+ [/^(?:(?:check|read|show)(?: me)? )?(?:my )?(email|emails|inbox|calendar)$/,m=>say(`I need my brain linked to reach your ${m[1]}, ${userName}. ${LINK_HINT}`),OFF],
+ [/^(?:look up|lookup|wikipedia|search wikipedia for|look (?:it|that) up on wikipedia)\s+(?:the |a |an )?(.+?)\??$/,m=>lookup(m[1])],
+ [/^(?:who (?:is|was|are)|what (?:is|are|was) (?:a |an |the )?|tell me about )(?!(?:the )?(?:time|date|weather|plan|matter|best|news|up|happening|going on|it|that|this|you|your|my)\b)([a-z0-9 .'-]{2,40}?)\??$/,m=>lookup(m[1]),OFF],
 ];
+let saidNotLinked=false;const notLinkedOnce=()=>!saidNotLinked&&(saidNotLinked=true);
 const CORE_INTENTS=new Set(intents); // plug-in skills are tried just before these (after any added by skills/*.js)
 async function run(raw,fromClick,depth=0){
  let text=raw.trim();if(!text)return;
@@ -484,10 +508,15 @@ async function run(raw,fromClick,depth=0){
  if(aliases[clean]&&depth<3)return run(aliases[clean],true,depth+1);
  const used=store.get('used',{});used[clean]=(used[clean]||0)+1;store.set('used',used);renderChips();
  try{
+  const brainUp=!!(window.brain&&window.brain.ready());
   let pk=false;
-  for(const it of intents){if(!pk&&CORE_INTENTS.has(it)){pk=true;const p=window.plugins&&window.plugins.match(clean);if(p)return await window.plugins.exec(p,text)}const m=clean.match(it[0]);if(m)return await it[1](m)}
-  if(window.brain&&window.brain.ready()){setStatus('THINKING');mode='think';return await window.brain.ask(text)}
-  return await lookup(clean);
+  for(const it of intents){
+   if(!pk&&CORE_INTENTS.has(it)){pk=true;const p=window.plugins&&window.plugins.match(clean);if(p)return await window.plugins.exec(p,text)}
+   if(it[2]===OFF&&brainUp)continue;
+   const m=clean.match(it[0]);if(m)return await it[1](m)}
+  if(brainUp){setStatus('THINKING');mode='think';return await window.brain.ask(text)}
+  // No brain on this device: say so plainly instead of guessing (no more random encyclopedia pages).
+  return say(notLinkedOnce()?`I'm not linked to my brain on this device, ${userName}, so I only know set commands. ${LINK_HINT}`:`Sorry ${userName}, without my brain I only know set commands. ${LINK_HINT}`);
  }catch(e){console.error(e);mode='idle';return say(e.message==='nowhere'?`I couldn't find that location, ${userName}.`:`I hit a problem: ${e.message}. Please try again.`)}
 }
 $('#q').addEventListener('blur',()=>setTimeout(()=>document.body.classList.remove('typing'),150));
@@ -498,18 +527,36 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let rec,recOn=false,wake=false,paused=false,once=false;
 // Room context (idea from isair/jarvis): what was said nearby in the last 3 minutes, never stored or sent unless enabled.
 const room=[];function roomContext(){const cut=Date.now()-180000;while(room.length&&room[0][0]<cut)room.shift();if(room.length>40)room.splice(0,room.length-40);return store.get('room',false)?room.map(r=>r[1]).join(' … ').slice(-1500):''}
+// Speech recognition hears English best when told so: a Polish or Thai browser language turns English into nonsense.
+function listenLang(){const set=store.get('lang','');if(set)return set;const n=navigator.language||'';return /^en-/i.test(n)?n:'en-GB'}
+const norm=t=>t.toLowerCase().replace(/[.!?,]+/g,' ').replace(/\s+/g,' ').trim();
+// The command inside what was heard: null = not for Jarvis (wake mode, no name), '' = just the name.
+function commandIn(f){
+ if(!(wake&&!once))return f.trim();
+ const m=f.match(/\b(?:jarvis|jervis|jarvas|travis)\b[,.!?]?\s*(.*)$/i);if(!m)return null;
+ // "Jarvis, what's the time" or "what do you think, Jarvis?": the name can be anywhere
+ const c=(m[1].trim()||f.slice(0,m.index).replace(/[,\s]+(hey|ok|hi|hello)?\s*$/i,'').trim()||f.slice(0,m.index).trim());
+ return /^(?:hey|ok|okay|yo)$/i.test(c)?'':c;
+}
+// Speed: browsers take up to a second to finalise speech. Short instant phrases ("hi Jarvis", "what time is it")
+// are answered from the half-heard words once they hold still for a moment.
+let earlyT=0,fired=null,firedAt=0;
+function early(interim){clearTimeout(earlyT);const cmd=commandIn(interim);if(cmd==null)return;const c=norm(cmd).replace(/^(?:hey |ok |okay )?jarvis\s*/,'');
+ if(!c||!isInstant(c)||mode==='speak')return;
+ earlyT=setTimeout(()=>{if(fired!=null&&Date.now()-firedAt<8000)return;fired=c;firedAt=Date.now();sfx.listen();if(!c){once=true;mode='listen';setStatus('LISTENING');say(`Yes, ${userName}?`)}else run(c)},c?300:350)}
 function mkRec(){
- rec=new SR();rec.lang=navigator.language||'en-US';rec.interimResults=true;rec.continuous=wake;
+ rec=new SR();rec.lang=listenLang();rec.interimResults=true;rec.continuous=wake;
  rec.onstart=()=>{recOn=true;$('#mic').classList.add('live');if(!paused){mode=once?'listen':'idle';setStatus(once?'LISTENING':'LISTENING FOR "JARVIS"')}};
  rec.onresult=e=>{let fin='',interim='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)fin+=r[0].transcript;else interim+=r[0].transcript}
   if(!vuOn){window._vu=.25;setTimeout(()=>window._vu=0,200)}
-  if(interim)$('#heard').textContent=interim;
-  if(fin){const f=fin.trim();
-   if(wake&&!once){const m=f.match(/\b(?:jarvis|jervis|jarvas)\b[,.!?]?\s*(.*)$/i);if(!m){room.push([Date.now(),f]);return}sfx.listen();
-    // "Jarvis, what's the time" or "what do you think, Jarvis?": the name can be anywhere
-    const cmd=m[1].trim()||f.slice(0,m.index).replace(/[,\s]+(hey|ok)?\s*$/i,'').trim();
-    if(!cmd){once=true;mode='listen';setStatus('LISTENING');say(`Yes, ${userName}?`);return}run(cmd)}
-   else{once=false;run(f)}}};
+  if(interim){$('#heard').textContent=interim;early(interim)}
+  if(fin){clearTimeout(earlyT);const f=fin.trim();
+   const cmd=commandIn(f);if(cmd==null){room.push([Date.now(),f]);return}
+   // Already answered from the half-heard words? Only run what was said after them.
+   if(fired!=null&&Date.now()-firedAt<8000){const done=fired;fired=null;const rest=norm(cmd).startsWith(done)?norm(cmd).slice(done.length).trim():norm(cmd)===done?'':norm(cmd);if(!rest||isInstant(rest))return;return run(rest)}
+   fired=null;
+   if(!cmd){sfx.listen();once=true;mode='listen';setStatus('LISTENING');say(`Yes, ${userName}?`);return}
+   if(wake&&!once)sfx.listen();once=false;run(cmd)}};
  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){wake=false;$('#wake').checked=false;say('I need microphone permission to hear you. Check your browser settings.',{silent:false})}};
  rec.onend=()=>{recOn=false;$('#mic').classList.remove('live');if(mode==='listen')mode='idle';if(wake&&!paused)setTimeout(()=>{try{rec.start()}catch{}},250);else if(!wake)setStatus('STANDBY')};
 }
