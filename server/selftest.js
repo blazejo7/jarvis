@@ -20,6 +20,9 @@ const ASKS = [
   ['alarms', ['what alarms do I have?']],
   ['news', ["what's in the news?"]],
   ['time', ['what time is it?']],
+  ['money', ['how much is 5000 baht in pounds?']],
+  ['markets', ["how's the FTSE doing today?"]],
+  ['lists', ["what's on my shopping list?"]],
 ];
 
 export async function runSelfTest({ force = false } = {}) {
