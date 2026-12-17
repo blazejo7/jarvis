@@ -12,6 +12,7 @@ import * as ops from './integrations/ops.js';
 import * as tasks from './integrations/tasks.js';
 import { askTier } from './brain.js';
 import { localTz, localCity, here, tzFor, validTz } from './here.js';
+import { ipGeo, fillWhere } from './ipwhere.js';
 import { timed, short } from './integrations/util.js';
 
 const TZ = () => localTz();
@@ -65,16 +66,20 @@ const URGENT = /\b(urgent|asap|overdue|final notice|payment|invoice|hmrc|vat|tax
 const sender = f => (String(f).match(/^\s*"?([^"<]+?)"?\s*</) || [, String(f).replace(/<.*>/, '')])[1].trim().slice(0, 40) || String(f).slice(0, 40);
 const NOISE = /\b(newsletter|no-?reply|noreply|unsubscribe|promo|marketing)\b/i;
 
+const NEW_Q = 'in:inbox is:unread newer_than:1d -category:promotions -category:social -category:forums';
 export async function briefInbox() {
   const list = accounts.all('google');
   if (!list.length) return { connected: false, hint: 'Sign in with Google on the Connections page to see your inboxes here.' };
   // Each inbox has its own deadline: one expired sign-in or slow account leaves the others in the brief.
   const per = await Promise.all(list.map(a => timed((async () => {
-    const [label, msgs] = await Promise.all([
-      google.api(a, 'https://gmail.googleapis.com/gmail/v1/users/me/labels/INBOX').catch(() => ({})),
-      google.gmailSearch(a, { query: 'in:inbox is:unread newer_than:3d', limit: 8 }),
+    // What's new, not the lifetime unread total (his personal inbox has 64,000+ unread, which says nothing):
+    // unread mail from the last 24 hours, leaving out promotions and social.
+    const [fresh, msgs] = await Promise.all([
+      google.api(a, 'https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=100&q=' + encodeURIComponent(NEW_Q)).catch(() => null),
+      google.gmailSearch(a, { query: NEW_Q, limit: 8 }),
     ]);
-    return { label: a.label || a.address, unread: label.messagesUnread ?? msgs.length, msgs };
+    const n = fresh ? (fresh.messages?.length ?? 0) : msgs.length;
+    return { label: a.label || a.address, unread: n, more: fresh?.nextPageToken ? true : undefined, msgs };
   })(), SOURCE_MS - 300, e => ({ label: a.label || a.address, error: e ? short(e, 160) : 'too slow to answer', reconnect: !!e?.reconnect, unread: 0, msgs: [] }))));
   const top = per.flatMap(p => p.msgs.map(m => ({ account: p.label, from: sender(m.from), subject: (m.subject || '(no subject)').slice(0, 90), at: Date.parse(m.date) || 0, urgent: URGENT.test(m.subject + ' ' + m.snippet) && !NOISE.test(m.from), noise: NOISE.test(m.from + ' ' + m.snippet) })))
     .sort((a, b) => (b.urgent - a.urgent) || (a.noise - b.noise) || (b.at - a.at)).slice(0, 6);
@@ -162,7 +167,7 @@ export function script(b) {
   const i = b.inbox;
   const badBox = (i?.accounts || []).filter(a => a.error), boxNote = badBox.length ? ` ${badBox.some(a => a.reconnect) ? `Gmail ${badBox.filter(a => a.reconnect).map(a => a.label).join(' and ')} needs reconnecting` : `I couldn't reach ${badBox.map(a => a.label).join(' and ')}`}.` : '';
   if (i?.connected && i.error) L.inbox = badBox.some(a => a.reconnect) ? boxNote.trim() : "I couldn't reach your inbox just now.";
-  else if (i?.connected) L.inbox = (i.unread ? `${plural(i.unread, 'unread email')}${i.accounts.length > 1 ? ` across ${i.accounts.length} inboxes` : ''}.${i.top[0] ? ` ${i.urgent ? 'Most pressing' : 'Latest'}: ${i.top[0].from} about ${i.top[0].subject.replace(/^(re|fwd?):\s*/i, '')}.` : ''}` : 'Inbox zero. Nothing unread.') + boxNote;
+  else if (i?.connected) L.inbox = (i.unread ? `${plural(i.unread, 'new email')} since yesterday${i.accounts.length > 1 ? ` across ${i.accounts.length} inboxes` : ''}.${i.top[0] ? ` ${i.urgent ? 'Most pressing' : 'Latest'}: ${i.top[0].from} about ${i.top[0].subject.replace(/^(re|fwd?):\s*/i, '')}.` : ''}` : 'Nothing new in your inboxes since yesterday.') + boxNote;
   const d = b.day;
   if (d) {
     const ev = d.items.filter(x => x.kind === 'event'), up = d.items.filter(x => x.start >= b.at || x.allDay);
@@ -187,6 +192,10 @@ export function script(b) {
 let cache = null;
 // where: the asking device's { tz, city, lat, lon } (ctx.where); falls back to the last known position.
 export async function buildBrief({ fresh = false, city, where = {} } = {}) {
+  // The model sometimes passes the two characters \"\" (or \"here\") as the city: that means \"where I am\".
+  city = String(city || '').replace(/[\"'`]/g, '').trim();
+  if (/^(here|home|my location|current location|local|none|null|undefined)$/i.test(city)) city = '';
+  city = city || undefined;
   const tz = validTz(where.tz) || TZ();
   if (!fresh && cache && Date.now() - cache.at < 4 * 60e3 && cache.tz === tz && (!city || cache.weather?.place?.toLowerCase() === city.toLowerCase())) return cache;
   const t0 = Date.now(), now = t0, p = parts(now, tz);
@@ -204,7 +213,7 @@ export async function buildBrief({ fresh = false, city, where = {} } = {}) {
   const b = {
     id: Math.random().toString(36).slice(2, 10), at: now, tz,
     greeting: p.h < 12 ? 'Good morning' : p.h < 18 ? 'Good afternoon' : 'Good evening',
-    name: kv.get('userName') || 'sir', time: hhmm(now, tz),
+    name: kv.get('userName') || '', time: hhmm(now, tz),
     date: new Date(now).toLocaleDateString('en-GB', { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long' }),
     weather, inbox, day, orders, news: Array.isArray(news) ? news : [],
   };
@@ -234,7 +243,7 @@ async function focusLine(b) {
 /* ---------- HTTP + brain tool ---------- */
 export function mountBrief(app, auth) {
   app.get('/api/brief', auth, async (req, res) => {
-    try { res.json(await buildBrief({ fresh: req.query.fresh === '1', city: req.query.city ? String(req.query.city).slice(0, 80) : undefined, where: { tz: String(req.query.tz || '').slice(0, 60) } })) }
+    try { res.json(await buildBrief({ fresh: req.query.fresh === '1', city: req.query.city ? String(req.query.city).slice(0, 80) : undefined, where: fillWhere({ tz: String(req.query.tz || '').slice(0, 60) }, await ipGeo(req.ip)) })) }
     catch (e) { res.status(500).json({ error: String(e.message || e) }) }
   });
 }

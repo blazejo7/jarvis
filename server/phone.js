@@ -3,6 +3,8 @@
 import twilio from 'twilio';
 import { converse, compose, endSession } from './brain.js';
 import { logEvent } from './memory.js';
+import '../skills/spoken-numbers.js'; // sets globalThis.spokenNumbers (shared with the browser)
+const spokenNumbers = t => globalThis.spokenNumbers(t);
 import { blandReady, blandCall } from './bland.js';
 import { phoneLiveReady, streamTwiml } from './phone-live.js';
 import { registerTools } from './tools.js';
@@ -78,7 +80,7 @@ export function mountPhone(app) {
     const reply = await Promise.race([p, new Promise(r => setTimeout(() => r(null), 9000))]);
     if (reply === null) { vr.say(VOICE, 'Still working on it.'); vr.redirect({ method: 'POST' }, '/voice/answer'); return send(res, vr) }
     pending.delete(sid);
-    vr.say(VOICE, reply || 'Done.');
+    vr.say(VOICE, spokenNumbers(reply || 'Done.'));
     send(res, gather(vr));
   });
 }
@@ -91,7 +93,7 @@ export async function callMe(message) {
   if (!phoneReady() || !env('MY_PHONE_NUMBER') || !base()) throw new Error('phone not configured');
   let twiml;
   if (phoneLiveReady()) twiml = streamTwiml({ say: message });
-  else { const vr = new twilio.twiml.VoiceResponse(); vr.say(VOICE, message); gather(vr, 'Anything you need?'); twiml = vr.toString() }
+  else { const vr = new twilio.twiml.VoiceResponse(); vr.say(VOICE, spokenNumbers(message)); gather(vr, 'Anything you need?'); twiml = vr.toString() }
   const client = twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN'));
   let call;
   try { call = await client.calls.create({ to: MINE(), from: e164(env('TWILIO_PHONE_NUMBER')), twiml }) }

@@ -222,6 +222,7 @@ body.dragging::after{content:'DROP TO FEED JARVIS';position:fixed;inset:0;displa
  </footer>
 </div>
 
+<script src="skills/spoken-numbers.js"></script>
 <script src="ui/orb.js"></script>
 <script src="ui/wm.js"></script>
 <script src="ui/panels.js"></script>
@@ -233,7 +234,8 @@ const UI=window.JarvisUI;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('jarvis.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('jarvis.'+k,JSON.stringify(v))}catch{}}};
-let userName=store.get('name','sir');
+function liveTz(){try{const t=window.J?.life?.cached?.().tz||store.get('liveTz','');if(t){new Intl.DateTimeFormat('en',{timeZone:t});return t}}catch{}return undefined}
+let userName=store.get('name','');if(/^sir$/i.test(userName))userName=''; // no "sir" (Szymon 2026-12-17)
 /* interface style: 'glass' (default: empty screen, frosted panels) or 'hud' (classic boxes) */
 if(store.get('style',null)==null)store.set('style','glass');
 /* navy + scarlet became the default on 2026-12-16: switch every device over once, crimson stays one voice command away */
@@ -262,7 +264,7 @@ const energyNow=()=>UI.orb.energy();
 
 /* ---------- HUD stats ---------- */
 function tickStats(){
- const d=new Date();$('#clock').textContent=d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})+' · '+d.toLocaleDateString([], {weekday:'short',day:'numeric',month:'short'});
+ const d=new Date(),tz=liveTz();$('#clock').textContent=d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:tz})+' · '+d.toLocaleDateString([], {weekday:'short',day:'numeric',month:'short',timeZone:tz});
  const r=(a,b)=>a+Math.random()*(b-a);
  const c=Math.round(r(92,100)),n=Math.round(20+energyNow()*70+r(0,8));
  $('#s1').textContent=c+'%';$('#b1').style.width=c+'%';$('#s2').textContent=n+'%';$('#b2').style.width=n+'%';
@@ -287,9 +289,10 @@ let muted=false;
 let lastCap='';function capAt(text,i){if(i==null)return;const ss=text.match(/[^.!?]+[.!?]*\s*/g)||[text];let n=0;for(const x of ss){if(i<n+x.length){const c=x.trim();if(c&&c!==lastCap){lastCap=c;UI.caption(c)}return}n+=x.length}}
 function say(text,{silent=false}={}){
  log('j',text);setStatus('');
- if(!silent&&!muted&&window.JLive&&window.JLive.speak(text))return Promise.resolve(); // live voice says it in its own voice
+ const spoken=window.spokenNumbers?window.spokenNumbers(text):text; // "£1,075" said as "one thousand and seventy-five pounds"
+ if(!silent&&!muted&&window.JLive&&window.JLive.speak(spoken))return Promise.resolve(); // live voice says it in its own voice
  if(muted||silent||!('speechSynthesis' in window))return Promise.resolve();
- return new Promise(res=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text.replace(/J\.A\.R\.V\.I\.S\./g,'Jarvis'));if(voice)u.voice=voice;u.rate=1.02;u.pitch=.92;u.onboundary=e=>{UI.orb.pulse();capAt(text,e&&e.charIndex)};
+ return new Promise(res=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(spoken.replace(/J\.A\.R\.V\.I\.S\./g,'Jarvis'));if(voice)u.voice=voice;u.rate=1.02;u.pitch=.92;u.onboundary=e=>{UI.orb.pulse();capAt(text,e&&e.charIndex)};
   u.onstart=()=>{mode='speak';setStatus('SPEAKING');pauseRec()};u.onend=u.onerror=()=>{mode='idle';setStatus(wake?'LISTENING FOR "JARVIS"':'STANDBY');resumeRec();res()};speechSynthesis.speak(u)});
 }
 /* streaming speech queue: speak sentences as they arrive, no dead air */
@@ -474,7 +477,7 @@ const INSTANT={
 const isInstant=t=>!t||Object.values(INSTANT).some(r=>r.test(t));
 const OFF='offline'; // marks a command that only runs when the brain is not linked (the brain reads whole sentences better)
 const LINK_HINT='Say "link this device" and I will walk you through it.';
-const greet=()=>{const h=new Date().getHours();return h<12?'Good morning':h<18?'Good afternoon':'Good evening'};
+const greet=()=>{const h=+new Intl.DateTimeFormat('en-GB',{hour:'2-digit',hourCycle:'h23',timeZone:liveTz()}).format(new Date());return h<12?'Good morning':h<18?'Good afternoon':'Good evening'};
 const intents=[
  [INSTANT.greet,()=>say(`${greet()}, ${userName}.`)],
  [INSTANT.howru,()=>say(['All systems running smoothly, '+userName+'. What can I do for you?','Very well, thank you. What do you need?','Firing on all cylinders. What can I do?'][Math.random()*3|0])],
@@ -501,7 +504,7 @@ const intents=[
  [/^(?:free|floating) (?:windows|panels|mode)$/,()=>{UI.layout('free');return say('Free floating panels.')}],
  [/^(?:tile|tiled|grid) (?:windows|panels|mode)?$/,()=>{UI.layout('tile');return say('Panels tiled.')}],
  [/^(?:full ?screen|maximi[sz]e)(?: (?:it|that|the .+))?$/,()=>{const l=UI.list().filter(p=>!p.min);const p=l[l.length-1];if(!p)return say('Nothing is open.');UI.get(p.id).maximize(true);return say('Full screen.')}],
- [INSTANT.time,()=>say(`It's ${new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}.`)],
+ [INSTANT.time,()=>say(`It's ${new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit',timeZone:liveTz()})}.`)],
  [INSTANT.date,()=>say(`Today is ${new Date().toLocaleDateString([], {weekday:'long',day:'numeric',month:'long',year:'numeric'})}.`)],
  [/(?:show|find|put|locate|where(?:'s| is)) (.+?) on the (?:globe|earth)/,m=>showGlobe(m[1])],
  [/^(?:where(?:'s| is) )?(?:the )?(iss|international space station|space station)$/,()=>iss()],
@@ -635,7 +638,7 @@ async function panelCommand(raw,gatedOnly){const t=String(raw||'').toLowerCase()
  return{handled:false,note:'No open panel understood that.'}}
 // Same, synchronous and limited to context-gated matchers: true if something on screen took the words.
 function panelCommandSync(t){for(const it of intents){if(CORE_INTENTS.has(it)||it[0] instanceof RegExp)continue;const m=String(t).match(it[0]);if(m){Promise.resolve(it[1](m)).catch(e=>console.error(e));return true}}return false}
-window.J={ui:UI,panelCommand,panelCommandSync,pauseRec,resumeRec,wakeOn:()=>wake,roomContext,store,holo,lib,getJSON,esc,sfx,run,addIntent:(re,fn)=>intents.unshift([re,fn]),addTry:t=>{tries.unshift(t);renderChips()},browse,openSite,slides,define,crypto,fx,iss,lookup,showMap,showGlobe,weather,closeHolo,say,setStatus,log,setMode:m=>mode=m,name:()=>userName,queueSpeak,filler,setName:n=>{userName=n;store.set('name',n)}};
+window.J={ui:UI,panelCommand,panelCommandSync,pauseRec,resumeRec,wakeOn:()=>wake,roomContext,store,holo,lib,getJSON,esc,sfx,run,addIntent:(re,fn)=>intents.unshift([re,fn]),addTry:t=>{tries.unshift(t);renderChips()},browse,openSite,slides,define,crypto,fx,iss,lookup,showMap,showGlobe,weather,closeHolo,say,setStatus,log,setMode:m=>mode=m,name:()=>userName,hi:s=>userName?`${s}, ${userName}`:s,tz:()=>liveTz(),queueSpeak,filler,setName:n=>{userName=n;store.set('name',n)}};
 $('#boot').onclick=start;$('#boot').onkeydown=e=>{if(e.key==='Enter'||e.key===' ')start()};
 }
 </script>

@@ -221,7 +221,7 @@ test('the brief answers within ~6 s when Gmail hangs, saying the inbox is unreac
   }, () => brief.buildBrief({ fresh: true, where: { tz: 'Asia/Bangkok', lat: 18.79, lon: 98.98, city: 'Chiang Mai' } }));
   assert.ok(Date.now() - t0 < 6500, 'took ' + (Date.now() - t0));
   assert.equal(b.tz, 'Asia/Bangkok');
-  assert.ok(!/Inbox zero/.test(b.say), b.say);
+  assert.ok(!/Inbox zero|Nothing new in your inboxes/.test(b.say), b.say);
   assert.match(b.lines.inbox, /couldn't reach/);
   assert.match(b.lines.day, /couldn't reach your calendar/);
   assert.equal(b.orders.stores[0].new, 100, 'a big order list is read in full, not clipped to nothing');
@@ -238,7 +238,7 @@ test('a reconnect-needed Gmail is named in the spoken brief while the other inbo
   assert.equal(b.error, undefined);
   assert.equal(b.top.length, 2);
   const L = brief.script({ greeting: 'Hi', time: '07:00', date: 'today', at: Date.now(), inbox: b });
-  assert.match(L.inbox, /2 unread emails across 2 inboxes.*Gmail dead@x\.com needs reconnecting/);
+  assert.match(L.inbox, /2 new emails since yesterday across 2 inboxes.*Gmail dead@x\.com needs reconnecting/);
 });
 
 test('"today" follows the device zone: Chiang Mai midnight, not London', () => {

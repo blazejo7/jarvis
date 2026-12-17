@@ -169,7 +169,7 @@
     try {
       const d = await api('api/life/places', { what, mode, area, near: loc ? { lat: loc.lat, lon: loc.lon } : null, home: loc?.city || '', tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
       h.update({ ...d, loading: false });
-      return J.say(d.say || `Here's what I found, ${J.name()}.`);
+      return J.say(d.say || "Here's what I found.");
     } catch (e) {
       h.close?.();
       return J.say(e.status === 401 ? 'My server needs this device linked first. Say link this device.' : `I couldn't search just now: ${e.message}.`);
