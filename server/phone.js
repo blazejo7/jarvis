@@ -143,7 +143,13 @@ export function firstCallTest(delay = 60e3) {
     setTimeout(async () => {
       try {
         const c = await twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN')).calls(sid).fetch();
-        note(`test call ${sid}: ${c.status}${c.errorCode ? ' error ' + c.errorCode + ' ' + (c.errorMessage || '') : ''}${c.duration ? ' ' + c.duration + 's' : ''}`);
+        let why = '';
+        if (c.status === 'failed' || c.status === 'canceled') {
+          // Twilio's debugger says why (e.g. 13227 geo permissions, 21219 trial unverified number).
+          try { const al = await twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN')).monitor.v1.alerts.list({ limit: 5 }); why = al.filter(a => !a.resourceSid || a.resourceSid === sid).slice(0, 2).map(a => `${a.errorCode}: ${String(a.alertText || '').replace(/\s+/g, ' ').slice(0, 160)}`).join(' | ') } catch (e) { why = 'alerts unreadable: ' + e.message }
+        }
+        const cc = (env('MY_PHONE_NUMBER').match(/^\+\d{1,3}/) || ['not +international'])[0].slice(0, 4);
+        note(`test call ${sid}: ${c.status}${c.errorCode ? ' error ' + c.errorCode + ' ' + (c.errorMessage || '') : ''}${c.duration ? ' ' + c.duration + 's' : ''} to ${cc}...${why ? ' | ' + why : ''}`);
         if (c.status === 'in-progress' || (c.status === 'completed' && +c.duration > 0)) kv.set('phoneLiveOk', Date.now());
         else firstCallTest(15 * 60e3);
       } catch (e) { note('test call status unknown: ' + e.message) }
