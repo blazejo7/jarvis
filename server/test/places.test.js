@@ -121,7 +121,7 @@ test('upstream timeouts come back as short spoken reasons, never a throw', async
     const f = await runRegistered('find_places', { what: 'noodles', area: 'Nimman', mode: 'picks' }, { sessionId: 't', where: CM });
     assert.match(f.error, /took too long|unavailable/);
     const d = await runRegistered('directions', { to: 'Wat Phra Singh' }, { sessionId: 't', where: CM });
-    assert.match(d.error, /did not answer in time/);
+    assert.ok(!d.error); assert.match(d.maps_url, /destination=Wat%20Phra%20Singh/); // map down: still a Google Maps link
     const r = await runRegistered('directions', { to: '2' }, { sessionId: 's1', where: CM }); // remembered pick: still useful
     assert.equal(r.walk, null);
     assert.match(r.maps_url, /destination=18.7953,98.9833/);
@@ -138,4 +138,15 @@ test('pick recall understands numbers and ordinals but not unrelated places', ()
     for (const [t, n] of [['2', 2], ['#3', 3], ['number two', 2], ['the second one', 2], ['first', 1], ['last', 3], ['there', 1], ['Bistro Two', 2]]) assert.equal(recallPlace('r', t)?.n, n, t);
     assert.equal(recallPlace('r', 'Chiang Mai Airport'), null);
   });
+});
+
+test('directions: an address the map cannot find still gives a Google Maps link, never an error', async () => {
+  const { directionsTo } = await import('../life.js');
+  const real = globalThis.fetch;
+  globalThis.fetch = async u => { const s = String(u); if (/nominatim|photon/.test(s)) return Response.json(s.includes('photon') ? { features: [] } : []); return real(u) };
+  try {
+    const out = await directionsTo('Nowhere Café, 54/2 Imaginary Road, Chiang Mai', { sessionId: 'dx', where: { lat: 18.79, lon: 98.98 } });
+    assert.ok(!out.error, out.error);
+    assert.match(out.maps_url, /destination=Nowhere/);
+  } finally { globalThis.fetch = real }
 });

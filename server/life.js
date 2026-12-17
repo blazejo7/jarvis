@@ -132,7 +132,7 @@ export async function findPlaces({ what, area = '', mode = 'picks', near = null,
 
   const build = async picks => {
     const places = (await Promise.all(picks.places.slice(0, 6).map(async (p, i) => {
-      const pos = await locate(`${p.name}, ${p.address}`, center) || await locate(p.address, center);
+      const pos = await locate(`${p.name}, ${p.address}`, center) || await locate(`${p.name}, ${where}`, center) || await locate(p.address, center);
       const out = { n: i + 1, ...p, lat: pos?.lat ?? null, lon: pos?.lon ?? null };
       if (pos && center) out.km = Math.round(km(center, pos) * 100) / 100;
       out.maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${p.name} ${p.address}`);
@@ -166,8 +166,21 @@ export async function directionsTo(to, ctx = {}, by = '') {
   let dest = recallPlace(ctx.sessionId, to);
   if (dest?.lat == null) {
     if (!String(to || '').trim()) return { error: 'Where to? Give me a place, or ask for places first and pick one.' };
-    try { const g = await geocode(dest?.name ? `${dest.name}, ${dest.address}` : to, from); dest = { name: dest?.name || g.name, address: dest?.address || g.address, lat: g.lat, lon: g.lng, cc: g.country } }
-    catch (e) { return { error: e.message } }
+    // Map services often miss Thai street addresses ("54/2 Ratchadamnoen Road, Phra Sing"): try the name alone
+    // near the user, then the address, before giving up on a pin.
+    const name = dest?.name || '', addr = dest?.address || '';
+    const city = addr.split(',').map(x => x.trim()).filter(Boolean).at(-1) || '';
+    const tries = [...new Set((dest ? [`${name}, ${addr}`, city && `${name}, ${city}`, name, addr] : [to]).filter(Boolean))];
+    let g = null;
+    for (const q of tries) { try { g = await geocode(q, from); break } catch {} }
+    if (g) dest = { name: name || g.name, address: addr || g.address, lat: g.lat, lon: g.lng, cc: g.country };
+    else {
+      // No pin anywhere: Google Maps can still find it by name, so hand over a link instead of an error.
+      const q = [name || to, addr].filter(Boolean).join(', ');
+      const url = 'https://www.google.com/maps/dir/?api=1' + (from ? `&origin=${from.lat},${from.lon}` : '') + `&destination=${encodeURIComponent(q)}&travelmode=${by === 'drive' ? 'driving' : 'walking'}`;
+      return { to: { name: cut(name || to, 80), address: cut(addr, 140) }, maps_url: url, note: "I couldn't pin it on my map, so no travel time, but the Google Maps link on screen finds it by name. Say that briefly.",
+        show: { tool: 'booking_options', input: { title: 'To ' + cut(name || to, 40), subtitle: 'Opens in Google Maps', options: [{ name: 'Google Maps directions', url }] } } };
+    }
   }
   const [walk, drive] = await Promise.all([by === 'drive' ? null : route(from, dest, 'foot'), by === 'walk' ? null : route(from, dest, 'driving')]);
   const mode = by === 'drive' || (!by && walk && walk.minutes > 25) ? 'driving' : 'walking';
