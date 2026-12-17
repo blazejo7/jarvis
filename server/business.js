@@ -163,7 +163,19 @@ async function invoiceEmails() {
   const list = accounts.all('google'); if (!list.length) return [];
   const q = 'subject:(invoice) (overdue OR unpaid OR reminder OR outstanding OR "payment due") newer_than:45d -in:sent';
   const per = await Promise.all(list.map(a => google.gmailSearch(a, { query: q, limit: 6 }).catch(() => [])));
-  return per.flat().slice(0, 8).map(m => ({ from: String(m.from || '').replace(/<.*>/, '').trim().slice(0, 60), subject: String(m.subject || '').slice(0, 90), date: m.date, account: m.account, unread: m.unread }));
+  return per.flat().slice(0, 8).map(m => ({ from: String(m.from || '').replace(/<.*>/, '').trim().slice(0, 60), subject: String(m.subject || '').slice(0, 90), date: m.date, account: m.account, unread: m.unread, ...billFacts(`${m.subject || ''} ${m.snippet || ''}`) }));
+}
+// Amount and due date read from an invoice email's subject/preview ("£1,075.00 due 24 December"), when stated.
+// These are mostly bills Steel and Sap has to pay (accountant, suppliers), so the panel lists them as bills.
+const CUR = { '£': 'GBP', '$': 'USD', '€': 'EUR', '฿': 'THB', GBP: 'GBP', USD: 'USD', EUR: 'EUR', THB: 'THB' };
+export function billFacts(text) {
+  const t = String(text || ''), out = {};
+  const m = t.match(/([£$€฿])\s?(\d[\d,]*(?:\.\d{1,2})?)/) || t.match(/(\d[\d,]*(?:\.\d{1,2})?)\s?(GBP|USD|EUR|THB)\b/i);
+  if (m) { const sym = /\d/.test(m[1]) ? m[2].toUpperCase() : m[1], num = /\d/.test(m[1]) ? m[1] : m[2]; out.amount = +num.replace(/,/g, ''); out.currency = CUR[sym] }
+  const d = t.match(/\bdue\s+(?:on\s+|by\s+|date:?\s*)?(\d{1,2}(?:st|nd|rd|th)?\s+[A-Z][a-z]{2,8}(?:\s+\d{4})?|[A-Z][a-z]{2,8}\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|today|tomorrow)/i);
+  if (d) out.due = d[1];
+  if (/overdue/i.test(t)) out.overdue = true;
+  return out;
 }
 
 // ---------- gather ----------

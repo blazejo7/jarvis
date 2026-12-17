@@ -131,3 +131,10 @@ test('a database labelled Bylo brings back live signups, and unavailable (not de
     assert.match(biz.headline(u), /Bylo signups are unavailable right now/);
   } finally { pg.Pool.prototype.connect = realConnect; global.fetch = real; accounts.remove('bylo-db'); biz._clearCache() }
 });
+
+test('invoice emails: amount, currency and due date are read when stated', async () => {
+  const { billFacts } = await import('../business.js');
+  assert.deepEqual(billFacts('Invoice INV-0017 from SheCounts Accountancy for £1,075.00 is due 24 December'), { amount: 1075, currency: 'GBP', due: '24 December' });
+  assert.deepEqual(billFacts('Reminder: 250.50 EUR overdue'), { amount: 250.5, currency: 'EUR', overdue: true });
+  assert.deepEqual(billFacts('Your invoice is ready'), {});
+});
