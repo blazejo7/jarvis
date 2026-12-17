@@ -17,7 +17,7 @@ export function all(type) {
 
 // Accounts from Railway Variables, so secrets can live there instead of the Connections page:
 //   SHOPIFY_STORE + SHOPIFY_ADMIN_TOKEN (optional SHOPIFY_LABEL; a second store with the _2 suffix),
-//   RAILWAY_API_TOKEN, VERCEL_TOKEN (+ VERCEL_TEAM_ID), and <NAME>_DATABASE_URL for each database (e.g. BYLO_DATABASE_URL).
+//   RAILWAY_API_TOKEN, VERCEL_TOKEN (+ VERCEL_TEAM_ID), and <NAME>_DATABASE_URL or SUPABASE_URL_<NAME> for each database (e.g. SUPABASE_URL_BYLO).
 // Google keeps using GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET plus the one-time sign-in on the Connections page.
 export function envAccounts(env = process.env) {
   const out = [];
@@ -35,7 +35,7 @@ export function envAccounts(env = process.env) {
   if (env.RAILWAY_API_TOKEN) out.push({ type: 'railway', id: 'env-railway', label: 'Railway', token: env.RAILWAY_API_TOKEN, source: 'env' });
   if (env.VERCEL_TOKEN) out.push({ type: 'vercel', id: 'env-vercel', label: 'Vercel', token: env.VERCEL_TOKEN, ...(env.VERCEL_TEAM_ID ? { team_id: env.VERCEL_TEAM_ID } : {}), source: 'env' });
   for (const [k, v] of Object.entries(env)) {
-    const m = k.match(/^([A-Z0-9]+(?:_[A-Z0-9]+)*)_DATABASE_URL$/);
+    const m = k.match(/^([A-Z0-9]+(?:_[A-Z0-9]+)*)_DATABASE_URL$/) || k.match(/^(?:SUPABASE|DATABASE|DB|POSTGRES)_URL_([A-Z0-9_]+)$/);
     if (!m || !/^(postgres(ql)?|mysql):\/\//.test(v || '')) continue;
     const name = m[1].toLowerCase().replace(/_/g, ' ');
     out.push({ type: 'db', id: 'env-' + slug(name), label: name.replace(/\b\w/g, c => c.toUpperCase()), url: v, source: 'env' });

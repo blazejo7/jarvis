@@ -31,3 +31,8 @@ test('Shopify client ID + secret from another project get a token by client cred
     assert.match(body, /grant_type=client_credentials/); assert.match(body, /client_secret=csec/);
   } finally { globalThis.fetch = real }
 });
+
+test('SUPABASE_URL_<NAME> pooler URIs become databases; Bylo is found by name', () => {
+  const a = envAccounts({ SUPABASE_URL_STEELSAP: 'postgresql://postgres.x:p@aws-0-eu-west-2.pooler.supabase.com:5432/postgres', SUPABASE_URL_BYLO: 'postgresql://postgres.y:p@aws-0-eu-west-2.pooler.supabase.com:5432/postgres', SUPABASE_URL: 'https://x.supabase.co' });
+  assert.deepEqual(a.map(x => [x.id, x.label]), [['env-steelsap', 'Steelsap'], ['env-bylo', 'Bylo']]);
+});
