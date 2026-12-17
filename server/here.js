@@ -17,3 +17,5 @@ export function noteWhere(where = {}) {
 export const here = () => kv.get('here') || null;
 export const localTz = () => here()?.tz || process.env.TZ || 'Europe/London';
 export const localCity = () => here()?.city || process.env.HOME_CITY || '';
+// {lat, lon} for "near me": this request's device position, else the last one any device reported, else null.
+export const nearOf = ctx => { const w = ctx?.where?.lat != null ? ctx.where : here(); return w && isFinite(+w.lat) && isFinite(+w.lon) && (+w.lat || +w.lon) ? { lat: +w.lat, lon: +w.lon } : null };
