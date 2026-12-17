@@ -43,7 +43,7 @@ test('GPT-Live session: client delegation, British voice, delegation policy, ope
   const s = openaiSession({ name: 'Szymon', day: 'Local time: Thursday', opener: { heard: "what's on today" } });
   assert.equal(s.model, 'gpt-live-1.1');
   assert.equal(s.audio.output.voice, 'vesper');
-  assert.deepEqual(s.delegation, { type: 'client', acknowledgement_delay_ms: 350 });
+  assert.deepEqual(s.delegation, { type: 'client', acknowledgement_delay_ms: 250 });
   assert.match(s.instructions, /Delegation policy:/);
   assert.match(s.instructions, /Interruption policy:/);
   assert.match(s.instructions, /Local time: Thursday/);
