@@ -321,6 +321,7 @@
     else if (e.type === 'alarm-off') { if (ringing && ringing.id === e.id) hush(); refresh() }
     else if (e.type === 'brief') window.dispatchEvent(new CustomEvent('jarvis:brief', { detail: { brief: e.brief } })); // skills/brief.js
     else if (e.type === 'initiative') showInitiative(e);
+    else if (e.type === 'pair') window.J?.say(e.say); // another device asked to link: read its code out here
     else if (e.type === 'learned') dispatchEvent(new CustomEvent('jarvis:learned', { detail: e })); // skills/memory.js
   }
   async function listen() {

@@ -368,7 +368,7 @@ export const skills = [
   },
   {
     id: 'geo_distance', name: 'Distance between places', desc: 'Great-circle distance in km and miles with a flight-time estimate.',
-    re: /^(?:the )?(?:straight line |as the crow flies )?distance (?:between|from) (.+?) (?:and|to) (.+?)(?: as the crow flies)?$|^how far is (?!it )(.+?) from (.+?)(?: as the crow flies)?$|^how far (?:is it )?from (.+?) to (.+?)(?: as the crow flies)?$/,
+    re: /^(?:the )?(?:straight line |as the crow flies )?distance (?:between|from) (.+?) (?:and|to) (.+?)(?: as the crow flies)?$|^how far is (?!it |the (?:earth|sun|moon)\b|(?:the )?(?:mars|venus|jupiter|saturn|mercury|pluto)\b)(.+?) from (?!(?:the )?(?:earth|sun|moon|mars|venus|jupiter|saturn|mercury|pluto)\b)(.+?)(?: as the crow flies)?$|^how far (?:is it )?from (.+?) to (.+?)(?: as the crow flies)?$/,
     examples: ['how far is paris from london', 'distance between tokyo and sydney', 'how far is it from new york to los angeles', 'how far is rome from here'],
     async run(m, k) {
       const qa = m[1] || m[4] || m[5], qb = m[2] || m[3] || m[6];
