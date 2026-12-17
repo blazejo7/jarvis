@@ -284,3 +284,5 @@ html .ev .fxp-rate{font:400 14px var(--hp-font);color:var(--hp-ink)}
 html .ev .fxp-rate b{font:500 16px var(--hp-font)}
 html .ev .fxp-m span{font:600 11.5px var(--hp-font);letter-spacing:.08em}
 html .ev .fxp-wait{font:600 11.5px var(--hp-font);letter-spacing:.16em;color:var(--hp-dim)}
+/* everyday panels that open with their own kicker line (spending, tracker, outdoors) already name themselves */
+.win:has(.wb .ev-k:first-child) .top .ttl,.win:has(.wb .ev-k:first-child) .top .ic{visibility:hidden}
