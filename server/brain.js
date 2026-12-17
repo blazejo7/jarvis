@@ -24,7 +24,7 @@ const obj = (props, req = Object.keys(props)) => ({ type: 'object', properties: 
 const str = { type: 'string' };
 
 import { SKILL_TOOL } from './skills-tool.js';
-import { localTz, localCity, noteWhere } from './here.js';
+import { localTz, localCity, noteWhere, here } from './here.js';
 
 // Tools the web app draws on screen. On the phone and Telegram they are skipped.
 export const DISPLAY_TOOLS = [
@@ -306,6 +306,8 @@ async function claudeLoop(h, ctx, sp, model, system, tools) {
  */
 export async function converse({ sessionId, text, channel = 'web', live = false, name, context = '', where = {}, onSentence = () => {}, onDisplay = () => {}, onTier = () => {}, onEvent = () => {}, onToolDone }) {
   const sp = speaker(onSentence, false);
+  // An IP-based position (ipwhere.js) is city-level at best: a recent real fix from any device beats it.
+  if (where?.approx) { const h = here(); if (h && !h.approx && Date.now() - (h.at || 0) < 6 * 3600e3) where = { ...where, lat: h.lat, lon: h.lon, city: h.city || where.city, approx: false } }
   noteWhere(where);
   logEvent(channel, 'user: ' + text);
   const original = text;

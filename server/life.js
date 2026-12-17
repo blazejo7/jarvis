@@ -55,7 +55,7 @@ async function reverse(lat, lon) {
 async function locate(place, near) {
   const bias = near ? `&lat=${near.lat}&lon=${near.lon}` : '';
   try {
-    const g = await getJSON(`https://photon.komoot.io/api/?limit=1&lang=en${bias}&q=${encodeURIComponent(place)}`);
+    const g = await getJSON(`https://photon.komoot.io/api/?limit=1&lang=en${bias}&q=${encodeURIComponent(place)}`, 3500); // the user is waiting: a pin can be missing, the answer cannot
     const f = g.features?.[0]; if (!f) return null;
     return { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], cc: (f.properties.countrycode || '').toUpperCase() };
   } catch { return null }
@@ -69,6 +69,24 @@ const DELIVERY = {
   PL: [['Pyszne.pl', () => 'https://www.pyszne.pl/'], ['Uber Eats', q => 'https://www.ubereats.com/search?q=' + q], ['Glovo', () => 'https://glovoapp.com/pl/']],
 };
 const deliveryFor = (cc, what) => (DELIVERY[cc] || [['Uber Eats', q => 'https://www.ubereats.com/search?q=' + q]]).map(([name, u]) => ({ name, url: u(encodeURIComponent(what)) }));
+
+const WEB_WAIT = () => +process.env.PLACES_WEB_WAIT_MS || 9000;
+const SCOUT_SYS = 'You are Jarvis\'s local-expert scout. You find great real places quickly and hand them over with the picks tool. Never invent venues.';
+// One scout run: with web search (several steps) or from memory (one forced picks call).
+async function scout(content, withWeb) {
+  const messages = [{ role: 'user', content }];
+  const tools = withWeb ? [{ type: 'web_search_20260318', name: 'web_search', max_uses: 2 }, PICKS] : [PICKS];
+  for (let step = 0; step < (withWeb ? 4 : 1); step++) {
+    // The SDK's default timeout is 10 minutes; the user is standing there waiting, so give up well before that.
+    const res = await client.messages.create({ model: MODEL(), max_tokens: 2500, output_config: { effort: 'low' }, system: SCOUT_SYS, tools, ...(withWeb ? {} : { tool_choice: { type: 'tool', name: 'picks' } }), messages }, { timeout: withWeb ? 45000 : 15000, maxRetries: 1 })
+      .catch(e => { throw new Error(/timeout|timed out/i.test(e?.message) ? 'the search for places took too long, try again in a moment' : 'my places search is unavailable right now') });
+    const call = res.content.find(b => b.type === 'tool_use' && b.name === 'picks');
+    if (call) return call.input;
+    messages.push({ role: 'assistant', content: res.content });
+    if (res.stop_reason !== 'pause_turn') messages.push({ role: 'user', content: 'Now call picks with what you found.' });
+  }
+  return null;
+}
 
 const cache = new Map();
 /**
@@ -100,34 +118,36 @@ export async function findPlaces({ what, area = '', mode = 'picks', near = null,
     : mode === 'takeaway'
       ? `They want takeaway or delivery: "${what}". Area: ${where}. It is ${now}. Pick 3-5 well-reviewed places nearby that deliver or do takeaway.`
       : `They asked: "${what}". Area: ${where}. It is ${now}. Find 4-6 genuinely good, currently operating options that fit (open at this time of day if it matters). Prefer places locals and recent reviews rate highly (Google, TripAdvisor, Time Out, The Infatuation, local guides), and vary them a little (price, style) unless they were specific.`;
-  const messages = [{ role: 'user', content: `${task}\nSearch the web, then call picks. Use exact venue names and street addresses so they can be found on a map. Prices in the local currency (${PRICE[cc] || 'local'}).` }];
-  const tools = [{ type: 'web_search_20260318', name: 'web_search', max_uses: 3 }, PICKS];
-  let picks = null;
-  for (let step = 0; step < 4 && !picks; step++) {
-    // The SDK's default timeout is 10 minutes; the user is standing there waiting, so give up well before that.
-    const res = await client.messages.create({ model: MODEL(), max_tokens: 3000, output_config: { effort: 'low' }, system: 'You are Jarvis\'s local-expert scout. You find great real places quickly and hand them over with the picks tool. Never invent venues.', tools, messages }, { timeout: 45000, maxRetries: 1 })
-      .catch(e => { throw new Error(/timeout|timed out/i.test(e?.message) ? 'the search for places took too long, try again in a moment' : 'my places search is unavailable right now') });
-    const call = res.content.find(b => b.type === 'tool_use' && b.name === 'picks');
-    if (call) { picks = call.input; break }
-    messages.push({ role: 'assistant', content: res.content });
-    if (res.stop_reason !== 'pause_turn') messages.push({ role: 'user', content: 'Now call picks with what you found.' });
-  }
+  const ask = `${task}\nUse exact venue names and street addresses so they can be found on a map. Prices in the local currency (${PRICE[cc] || 'local'}).`;
+  // Two scouts at once (Szymon: speed first). The web scout reads fresh reviews but takes 15-30 s; the quick scout
+  // answers from what the model already knows in 2-4 s. Web picks win if they land within WEB_WAIT, otherwise the
+  // quick picks go out and the web picks, when they arrive, replace them in the cache for "more options" / next time.
+  const web = scout(`${ask}\nSearch the web, then call picks.`, true);
+  const quick = mode === 'picks' && !process.env.PLACES_WEB_ONLY ? scout(`${ask}\nAnswer from what you already know: only well-established places you are confident are still open. Call picks now.`, false).catch(() => null) : null;
+  let picks = await Promise.race([web.catch(() => null), new Promise(r => setTimeout(r, quick ? WEB_WAIT() : 60e3, null))]);
+  let late = false;
+  if (!picks?.places?.length && quick) { picks = await quick; late = true }
+  if (!picks?.places?.length) picks = await web; // quick scout failed too: wait for the web after all (it throws a human error)
   if (!picks?.places?.length) throw new Error('I could not find anything good for that');
 
-  const places = (await Promise.all(picks.places.slice(0, 6).map(async (p, i) => {
-    const pos = await locate(`${p.name}, ${p.address}`, center) || await locate(p.address, center);
-    const out = { n: i + 1, ...p, lat: pos?.lat ?? null, lon: pos?.lon ?? null };
-    if (pos && center) out.km = Math.round(km(center, pos) * 100) / 100;
-    out.maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${p.name} ${p.address}`);
-    return out;
-  })));
-  // Drop map pins that landed far away (a wrong geocode), but keep the card.
-  for (const p of places) if (p.km > 60) { p.lat = p.lon = null; delete p.km }
-  const v = { type: 'places', id: 'places', kind: 'places', title: picks.title || what, mode, what, area: where, say: picks.say, places, here: near && center ? center : null, center, cc,
-    rides: (BY_COUNTRY[cc] || DEFAULT_RIDES), delivery: mode === 'takeaway' ? deliveryFor(cc, what) : [] };
-  cache.set(key, { v, until: Date.now() + 15 * 60e3 });
-  if (cache.size > 200) cache.delete(cache.keys().next().value);
-  return v;
+  const build = async picks => {
+    const places = (await Promise.all(picks.places.slice(0, 6).map(async (p, i) => {
+      const pos = await locate(`${p.name}, ${p.address}`, center) || await locate(p.address, center);
+      const out = { n: i + 1, ...p, lat: pos?.lat ?? null, lon: pos?.lon ?? null };
+      if (pos && center) out.km = Math.round(km(center, pos) * 100) / 100;
+      out.maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${p.name} ${p.address}`);
+      return out;
+    })));
+    // Drop map pins that landed far away (a wrong geocode), but keep the card.
+    for (const p of places) if (p.km > 60) { p.lat = p.lon = null; delete p.km }
+    const v = { type: 'places', id: 'places', kind: 'places', title: picks.title || what, mode, what, area: where, say: picks.say, places, here: near && center ? center : null, center, cc,
+      rides: (BY_COUNTRY[cc] || DEFAULT_RIDES), delivery: mode === 'takeaway' ? deliveryFor(cc, what) : [] };
+    return v;
+  };
+  const save = v => { cache.set(key, { v, until: Date.now() + 15 * 60e3 }); if (cache.size > 200) cache.delete(cache.keys().next().value); return v };
+  if (late) web.then(p => p?.places?.length && build(p).then(save)).catch(() => {});
+  const v = await build(picks);
+  return late ? v : save(v);
 }
 
 /** Ride links to one place (the app finishes the booking; price is confirmed in the app). */

@@ -11,7 +11,9 @@ export function noteWhere(where = {}) {
   const lat = +where.lat, lon = +where.lon, tz = validTz(where.tz), city = String(where.city || '').slice(0, 60);
   if (!isFinite(lat) || !isFinite(lon) || (!lat && !lon)) return; // only a real position counts, not just a device clock
   const prev = kv.get('here') || {};
-  const next = { lat, lon, tz: tz || prev.tz || '', city: city || (Math.abs(prev.lat - lat) < 0.3 && Math.abs(prev.lon - lon) < 0.3 ? prev.city : '') || '', at: Date.now() };
+  // A rough IP position never replaces a real fix from the last 6 hours (it can be hundreds of km out).
+  if (where.approx && prev.lat != null && !prev.approx && Date.now() - (prev.at || 0) < 6 * 3600e3) return;
+  const next = { lat, lon, approx: !!where.approx, tz: tz || prev.tz || '', city: city || (Math.abs(prev.lat - lat) < 0.3 && Math.abs(prev.lon - lon) < 0.3 ? prev.city : '') || '', at: Date.now() };
   if (prev.tz !== next.tz || prev.city !== next.city || Math.abs((prev.lat || 0) - lat) > 0.01 || Date.now() - (prev.at || 0) > 10 * 60e3) kv.set('here', next);
 }
 export const here = () => kv.get('here') || null;
