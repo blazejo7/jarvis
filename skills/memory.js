@@ -19,41 +19,50 @@
   const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})` };
   const ago = iso => { if (!iso) return 'a while ago'; const m = (Date.now() - Date.parse(iso)) / 6e4; return m < 60 ? 'just now' : m < 1440 ? Math.round(m / 60) + 'h ago' : m < 2880 ? 'yesterday' : m < 86400 ? Math.round(m / 1440) + ' days ago' : Math.round(m / 43200) + ' months ago' };
   const fresh = iso => iso && Date.now() - Date.parse(iso) < 2 * 864e5;
-  const FONT = `-apple-system,'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif`;
+  const FONT = `Inter,'Helvetica Neue',system-ui,-apple-system,'Segoe UI',sans-serif`;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const css = document.createElement('style');
   css.textContent = `
-.mem{position:absolute;inset:0;overflow:hidden;touch-action:none;user-select:none}
+.mem{position:absolute;inset:0;overflow:hidden;touch-action:none;user-select:none;font-family:var(--hp-font)}
 .mem canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
 .mem canvas:active{cursor:grabbing}
-.mem-hud{position:absolute;left:50%;transform:translateX(-50%);top:3%;justify-content:center;white-space:nowrap;display:flex;flex-wrap:wrap;gap:4px 18px;font:400 10px -apple-system,'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif;letter-spacing:.22em;color:rgba(255,255,255,.5);pointer-events:none;text-shadow:0 0 10px rgba(var(--c-rgb),.8)}
-.mem-hud b{font-weight:200;font-size:22px;color:#fff;margin-right:6px;letter-spacing:0}
-.mem-legend{position:absolute;left:50%;transform:translateX(-50%);bottom:8%;justify-content:center;display:flex;flex-wrap:wrap;gap:4px 12px;font:400 10px -apple-system,'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif;letter-spacing:.18em;color:rgba(255,255,255,.5);max-width:70%;pointer-events:none}
-.mem-legend span{opacity:.9}.mem-legend span.off{opacity:.25}
-.mem-legend i{display:inline-block;width:5px;height:5px;border-radius:50%;margin-right:5px;vertical-align:0;box-shadow:0 0 8px currentColor}
-.mem-dossier{position:absolute;right:6%;top:12%;bottom:12%;width:min(340px,40%);padding:22px 22px 18px 34px;overflow-y:auto;scrollbar-width:thin;
-  background:radial-gradient(ellipse at 60% 50%,rgba(8,0,3,.8),rgba(8,0,3,.55) 60%,transparent 80%);transform:translateX(30px);opacity:0;pointer-events:none;transition:opacity .45s,transform .45s var(--ease,ease)}
+.mem-hud{position:absolute;left:0;right:0;margin:0 auto;width:fit-content;max-width:calc(100% - 20px);box-sizing:border-box;top:14px;display:flex;align-items:baseline;gap:4px 22px;padding:8px 18px;white-space:nowrap;pointer-events:none;
+  background:var(--hp-plate-soft);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:.5px solid var(--hp-line);border-radius:999px;font:600 11px/1 var(--hp-font);letter-spacing:.14em;color:var(--hp-dim)}
+.mem-hud b{font:500 22px/1 var(--hp-font);letter-spacing:0;color:var(--hp-hi);margin-right:7px;font-variant-numeric:tabular-nums}
+.mem-legend{position:absolute;left:0;right:0;margin:0 auto;width:fit-content;box-sizing:border-box;bottom:18px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px 16px;max-width:min(720px,calc(100% - 60px));padding:9px 18px;pointer-events:none;
+  background:var(--hp-plate-soft);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:.5px solid var(--hp-line);border-radius:14px;font:600 11px/1.2 var(--hp-font);letter-spacing:.1em;color:var(--hp-ink)}
+.mem-legend:empty{display:none}.mem-legend span{white-space:nowrap}.mem-legend span.off{opacity:.35}
+.mem-legend span em{font-style:normal;font-weight:500;color:var(--hp-dim);margin-left:5px;letter-spacing:0}
+.mem-legend i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px;vertical-align:0;background:var(--k);box-shadow:0 0 6px var(--k)}
+.mem-dossier{position:absolute;right:4%;top:84px;max-height:calc(100% - 180px);width:min(360px,38%);box-sizing:border-box;padding:22px 24px 20px;overflow-y:auto;scrollbar-width:thin;
+  background:var(--hp-plate);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:.5px solid var(--hp-line);border-left:2px solid var(--k);border-radius:14px;box-shadow:0 14px 44px rgba(0,0,0,.5);
+  transform:translateX(30px);opacity:0;pointer-events:none;transition:opacity .45s,transform .45s var(--ease,ease)}
 .mem-dossier.on{opacity:1;transform:none;pointer-events:auto}
-.mem-dossier small{font:400 10px -apple-system,'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif;letter-spacing:.24em;color:var(--k)}
-.mem-dossier h2{margin:6px 0 4px;font:200 clamp(24px,2.6vw,32px) -apple-system,'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif;letter-spacing:-.01em;color:#fff;text-shadow:0 0 24px rgba(var(--c-rgb),.6);line-height:1.1}
-.mem-dossier .aka{font-size:13px;opacity:.6;margin-bottom:6px}
-.mem-dossier .meta{font-size:12px;opacity:.55;margin-bottom:14px}
+.mem-dossier small{display:block;font:600 11px/1.3 var(--hp-font);letter-spacing:.16em;color:var(--hp-dim)}
+.mem-dossier small i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:8px;background:var(--k);vertical-align:1px}
+.mem-dossier h2{margin:8px 0 6px;font:600 clamp(21px,1.8vw,26px)/1.2 var(--hp-font);letter-spacing:-.01em;color:var(--hp-hi)}
+.mem-dossier .aka{font:400 14px/1.4 var(--hp-font);color:var(--hp-ink);margin-bottom:4px}
+.mem-dossier .meta{font:500 12.5px/1.4 var(--hp-font);color:var(--hp-dim);margin-bottom:10px}
 .mem-dossier ul{list-style:none;margin:0;padding:0}
-.mem-dossier li{position:relative;padding:8px 6px 8px 14px;font:300 15px/1.4 -apple-system,'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif;color:rgba(255,255,255,.88);animation:memIn .5s both;animation-delay:calc(var(--i)*60ms)}
-.mem-dossier li:before{content:'';position:absolute;left:0;top:14px;width:3px;height:3px;border-radius:50%;background:var(--k);box-shadow:0 0 6px var(--k)}
-.mem-dossier li em{display:block;font-style:normal;font-size:11px;opacity:.45;margin-top:2px}
-.mem-dossier h4{margin:18px 0 6px;font:400 10px -apple-system,'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif;letter-spacing:.24em;opacity:.45}
-.mem-dossier .links{font:300 14px/1.6 -apple-system,'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif;color:rgba(255,255,255,.8)}
-.mem-empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:30px;font:300 17px -apple-system,'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif;color:rgba(255,255,255,.75);pointer-events:none}
-.mem-empty b{display:block;font:400 12px -apple-system,'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif;letter-spacing:.28em;margin-bottom:10px;color:#fff;text-shadow:0 0 16px rgba(var(--c-rgb),1)}
+.mem-dossier li{position:relative;padding:10px 0 10px 16px;border-top:.5px solid rgba(var(--c-rgb),.16);font:400 15px/1.45 var(--hp-font);color:var(--hp-ink);animation:memIn .5s both;animation-delay:calc(var(--i)*60ms)}
+.mem-dossier li:before{content:'';position:absolute;left:0;top:18px;width:5px;height:5px;border-radius:50%;background:var(--k)}
+.mem-dossier li em{display:block;font:500 12.5px/1.4 var(--hp-font);font-style:normal;color:var(--hp-dim);margin-top:3px}
+.mem-dossier h4{margin:16px 0 6px;font:600 11px/1.3 var(--hp-font);letter-spacing:.16em;color:var(--hp-dim)}
+.mem-dossier .links{font:400 15px/1.55 var(--hp-font);color:var(--hp-ink)}
+.mem-empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:30px;pointer-events:none}
+.mem-empty>div{max-width:440px;padding:22px 26px;background:var(--hp-plate);border:.5px solid var(--hp-line);border-radius:14px;font:400 15px/1.5 var(--hp-font);color:var(--hp-ink)}
+.mem-empty b{display:block;font:600 11px/1.3 var(--hp-font);letter-spacing:.18em;margin-bottom:10px;color:rgba(var(--c2-rgb),1)}
 @keyframes memIn{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}
-.mem.narrow .mem-dossier{left:0;right:0;top:auto;width:auto;max-height:52%;padding:26px 18px 14px;background:linear-gradient(180deg,transparent,rgba(8,0,3,.8) 18%,rgba(8,0,3,.9));transform:translateY(30px)}
+.mem.narrow .mem-dossier{left:10px;right:10px;top:auto;bottom:10px;width:auto;max-height:58%;padding:18px 18px 14px;border-left:.5px solid var(--hp-line);border-top:2px solid var(--k);transform:translateY(30px)}
 .mem.narrow .mem-dossier.on{transform:none}
-.mem.narrow .mem-legend{max-width:90%}.mem.narrow .mem-hud{gap:4px 14px;top:3%;font-size:9px}.mem.narrow .mem-hud b{font-size:17px}.mem.narrow .mem-hud .today{display:none}.mem.narrow .mem-dossier.on~.mem-legend,.mem.narrow .mem-legend:has(~.mem-dossier.on),.mem.narrow .mem-hud:has(~.mem-dossier.on){opacity:0}.mem-hud,.mem-legend{transition:opacity .4s}
-#memspark{position:fixed;z-index:9999;pointer-events:none;transform:translate(-50%,-100%);text-align:center;font:400 10px -apple-system,'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif;letter-spacing:.26em;color:rgba(255,255,255,.85);text-shadow:0 0 14px rgba(var(--c-rgb),1);opacity:0;transition:opacity .6s,transform 2.6s ease-out;white-space:nowrap}
+.mem.narrow .mem-legend{max-width:calc(100% - 20px);bottom:10px;gap:6px 14px;padding:8px 12px}
+.mem.narrow .mem-hud{top:6px;gap:4px 16px;padding:7px 14px}.mem.narrow .mem-hud b{font-size:19px;margin-right:5px}.mem.narrow .mem-hud .today{display:none}
+.mem.narrow .mem-dossier.on~.mem-legend,.mem.narrow .mem-legend:has(~.mem-dossier.on){opacity:0}.mem-hud,.mem-legend{transition:opacity .4s}
+#memspark{position:fixed;z-index:9999;pointer-events:none;transform:translate(-50%,-100%);text-align:center;padding:8px 16px;border-radius:12px;background:var(--hp-plate);border:.5px solid var(--hp-line);
+  font:600 11px/1.3 var(--hp-font);letter-spacing:.18em;color:rgba(var(--c2-rgb),1);opacity:0;transition:opacity .6s,transform 2.6s ease-out;white-space:nowrap}
 #memspark.on{opacity:1;transform:translate(-50%,calc(-100% - 14px))}
-#memspark span{display:block;margin-top:3px;font:300 14px -apple-system,'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif;letter-spacing:0;opacity:.8;max-width:70vw;overflow:hidden;text-overflow:ellipsis}
+#memspark span{display:block;margin-top:4px;font:500 15px/1.3 var(--hp-font);letter-spacing:0;color:var(--hp-hi);max-width:70vw;overflow:hidden;text-overflow:ellipsis}
 @media(prefers-reduced-motion:reduce){.mem-dossier li{animation:none}#memspark{transition:opacity .3s}}`;
   document.head.append(css);
 
@@ -67,7 +76,7 @@
     let data = d.graph || null;
     if (!data) {
       if (!tok()) { root.insertAdjacentHTML('beforeend', `<div class="mem-empty"><div><b>MEMORY OFFLINE</b>Long-term memory lives on your Jarvis server. Add the server token in settings.</div></div>`); return }
-      try { const r = await api('people'); if (!r.ok) throw new Error('HTTP ' + r.status); data = await r.json() }
+      try { const r = await api('people'); if (!r.ok) throw new Error('HTTP ' + r.status); data = await r.json(); if (!Array.isArray(data?.nodes)) data = { nodes: [], groups: [] } }
       catch (e) { root.insertAdjacentHTML('beforeend', `<div class="mem-empty"><div><b>MEMORY UNREACHABLE</b>${esc(e.message)}</div></div>`); return }
     }
 
@@ -98,7 +107,7 @@
       });
       for (const l of g.links || []) if (byId[l.a] && byId[l.b]) links.push({ ...l, kind: 'rel', ph: Math.random() });
       counts = {}; for (const n of g.nodes) if (n.id !== 'me') counts[n.kind] = (counts[n.kind] || 0) + 1;
-      const people = g.nodes.length - 1, factsN = g.nodes.reduce((s, n) => s + n.facts.length, 0), today = g.nodes.reduce((s, n) => s + n.facts.filter(f => f.at && Date.now() - Date.parse(f.at) < 864e5).length, 0);
+      const people = g.nodes.filter(n => n.id !== 'me').length, factsN = g.nodes.reduce((s, n) => s + n.facts.length, 0), today = g.nodes.reduce((s, n) => s + n.facts.filter(f => f.at && Date.now() - Date.parse(f.at) < 864e5).length, 0);
       hud.innerHTML = `<span><b>${people}</b>REMEMBERED</span><span><b>${factsN}</b>FACTS</span><span><b>${groups.length}</b>WORLDS</span>${today ? `<span class="today"><b>${today}</b>LEARNED TODAY</span>` : ''}`;
       drawLegend();
       if (!people) root.querySelector('.mem-empty') || root.insertAdjacentHTML('beforeend', `<div class="mem-empty"><div><b>NOBODY YET</b>Tell me about the people in your life: "my accountant is Priya", "Dave supplies our box section".</div></div>`);
@@ -106,16 +115,30 @@
     }
 
     let counts = {};
-    function drawLegend() { legend.innerHTML = Object.keys(counts).sort().map(k => `<span class="${hidden.has(k) ? 'off' : ''}" style="color:${(KIND[k] || KIND.other)[0]}"><i></i>${(KIND[k] || KIND.other)[1]} ${counts[k]}</span>`).join('') }
+    function drawLegend() { legend.innerHTML = Object.keys(counts).sort().map(k => `<span class="${hidden.has(k) ? 'off' : ''}" style="--k:${(KIND[k] || KIND.other)[0]}"><i></i>${(KIND[k] || KIND.other)[1]}<em>${counts[k]}</em></span>`).join('') }
     function project(n) {
       const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
       let x = n.x * cy - n.z * sy, z = n.x * sy + n.z * cy, y = n.y;
       const y2 = y * cp - z * sp; z = y * sp + z * cp; y = y2;
-      const f = 620 / Math.max(120, 620 + z) * cam.zoom * (W < 620 ? Math.min(W * 1.1, H * 0.7) : Math.min(W * 0.62, H)) / 520;
-      return { sx: W / 2 - (sel && !root.classList.contains('narrow') ? W * 0.14 : 0) + x * f, sy: H / 2 - (sel && root.classList.contains('narrow') ? H * 0.2 : 0) + y * f, s: f, z };
+      const f = 620 / Math.max(120, 620 + z) * cam.zoom * (W < 620 ? Math.min(W * 1.1, Z.h * 0.95) : Math.min(Z.w * 0.66, Z.h * 1.15)) / 520;
+      return { sx: Z.cx + x * f, sy: Z.cy + y * f, s: f, z };
+    }
+    // free area for the constellation (between the HUD, the legend and an open dossier) and the zones labels avoid
+    const Z = { cx: 0, cy: 0, h: 1, w: 1, list: [], plate: 'rgba(3,13,26,.86)', t: 0 };
+    function zones() {
+      // layout boxes, not getBoundingClientRect: the window scales in with a transform while it opens
+      const rel = e => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight];
+      const narrow = root.classList.contains('narrow'), dOn = dos.classList.contains('on');
+      const hb = rel(hud), lb = rel(legend), db = dOn ? rel(dos) : null, legOn = getComputedStyle(legend).opacity > .1;
+      const top = hb[1] + hb[3] + 8, bottom = narrow && db ? db[1] - 8 : lb[1] - 8;
+      const right = !narrow && db ? db[0] - 12 : W;
+      Z.tx = right / 2; Z.ty = (top + bottom) / 2; Z.th = Math.max(120, bottom - top); Z.tw = right;
+      if (!Z.ready) { Z.ready = 1; Z.cx = Z.tx; Z.cy = Z.ty; Z.h = Z.th; Z.w = Z.tw }
+      Z.list = [hb, ...(legOn ? [lb] : []), ...(db ? [db] : [])];
+      Z.plate = getComputedStyle(document.documentElement).getPropertyValue('--hp-plate').trim() || Z.plate;
     }
 
-    function resize() { const r = root.getBoundingClientRect(); dpr = Math.min(2, devicePixelRatio || 1); W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); root.classList.toggle('narrow', W < 620) }
+    function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = root.clientWidth; H = root.clientHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); root.classList.toggle('narrow', W < 620); Z.t = 0 }
     const ro = new ResizeObserver(resize); ro.observe(root); resize();
 
     function visible(n) { return n.hub || !hidden.has(n.kind) }
@@ -123,6 +146,8 @@
     function frame(now) {
       raf = requestAnimationFrame(frame);
       const t = (now - t0) / 1000;
+      if (now - Z.t > 250) { Z.t = now; zones() }
+      Z.cx += (Z.tx - Z.cx) * 0.08; Z.cy += (Z.ty - Z.cy) * 0.08; Z.h += (Z.th - Z.h) * 0.08; Z.w += (Z.tw - Z.w) * 0.08;
       if (cam.spin && !drag) cam.ty += 0.0016;
       cam.yaw += (cam.ty - cam.yaw) * 0.08; cam.pitch += (cam.tp - cam.pitch) * 0.08; cam.zoom += (cam.tz - cam.zoom) * 0.08;
       ctx.clearRect(0, 0, W, H);
@@ -174,22 +199,36 @@
         }
         n.hit = { sx, sy, r: Math.max(14, r * 2) };
       }
-      for (const n of [...order].reverse()) { // labels: front first so they win collisions
+      // labels on small dark plates so they read over the glow; hubs and the selection win, then front to back.
+      // Nothing is drawn under the HUD, the legend or the open dossier.
+      const zl = Z.list, lab = [...order].reverse();
+      lab.sort((p, q) => (q.hub || q === sel || q === hover ? 1 : 0) - (p.hub || p === sel || p === hover ? 1 : 0));
+      for (const n of lab) {
+        if (nodes.length < 2) break;
         if (focusSet && !focusSet.has(n.id) && !n.hub) continue;
         const { sx, sy, s, z } = n.p;
-        const big = n.hub || n === sel || n === hover;
-        const fs = Math.round((n.hub === 'core' ? 13 : n.hub ? 11 : 13) * Math.max(0.8, Math.min(1.25, s)));
-        const label = n.hub === 'core' ? (n.name || 'You').toUpperCase() : n.hub ? n.name.toUpperCase() : n.name;
-        ctx.font = `${n.hub ? '400' : '300'} ${fs}px ${FONT}`;
-        const w = ctx.measureText(label).width, lx = sx - w / 2, ly = sy - n.r * s * 2.4 - 6;
-        const box = [lx - 4, ly - fs, w + 8, fs + (n.hub ? 4 : 16)];
-        if (!big && boxes.some(o => box[0] < o[0] + o[2] && o[0] < box[0] + box[2] && box[1] < o[1] + o[3] && o[1] < box[1] + box[3])) continue;
+        const fs = Math.round((n.hub === 'core' ? 14 : n.hub ? 12.5 : 14) * Math.max(0.95, Math.min(W < 620 ? 1.05 : 1.2, s)));
+        const label = n.hub ? (n.name || 'You').toUpperCase() : n.name;
+        const kind = n.hub ? '' : (KIND[n.kind] || KIND.other)[1] + (n.facts.length ? ' · ' + n.facts.length : '');
+        const fk = 11;
+        ctx.font = `${n.hub ? '600' : '500'} ${fs}px ${FONT}`; if (n.hub) ctx.letterSpacing = '1.5px';
+        const w = ctx.measureText(label).width; ctx.letterSpacing = '0px';
+        ctx.font = `600 ${fk}px ${FONT}`; const wk = kind ? ctx.measureText(kind).width : 0;
+        const bw = Math.max(w, wk) + 14, bh = fs + 10 + (kind ? fk + 4 : 0);
+        const m = Math.max(8, W * 0.035), bx = Math.max(m, Math.min(W - bw - m, sx - bw / 2)), by = sy - n.r * s * 2.2 - bh - 2;
+        const box = [bx, by, bw, bh];
+        const hit = o => box[0] < o[0] + o[2] && o[0] < box[0] + box[2] && box[1] < o[1] + o[3] && o[1] < box[1] + box[3];
+        if (zl.some(hit) || by < 0) continue;
+        if (boxes.some(hit)) continue;
         boxes.push(box);
-        const a = Math.max(0.35, Math.min(1, 1 - z / 600));
-        ctx.textBaseline = 'alphabetic'; ctx.shadowColor = n.col; ctx.shadowBlur = 6;
-        ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.fillText(label, lx, ly);
-        ctx.shadowBlur = 0;
-        if (!n.hub) { ctx.font = `400 ${Math.round(fs * 0.62)}px ${FONT}`; ctx.fillStyle = rgba(n.col, 0.85 * a); const k = (KIND[n.kind] || KIND.other)[1] + (n.facts.length ? ' · ' + n.facts.length : ''); ctx.fillText(k, sx - ctx.measureText(k).width / 2, ly + fs * 0.95) }
+        const a = Math.max(0.55, Math.min(1, 1.15 - z / 700)) * (focusSet && !focusSet.has(n.id) ? 0.6 : 1);
+        ctx.globalAlpha = a * 0.92; ctx.fillStyle = Z.plate; ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 7); ctx.fill();
+        ctx.globalAlpha = a * (n === sel ? 0.9 : 0.4); ctx.strokeStyle = n.col; ctx.lineWidth = 0.6; ctx.stroke();
+        ctx.globalAlpha = a; ctx.textBaseline = 'alphabetic';
+        ctx.font = `${n.hub ? '600' : '500'} ${fs}px ${FONT}`; if (n.hub) ctx.letterSpacing = '1.5px';
+        ctx.fillStyle = '#fff'; ctx.fillText(label, bx + (bw - w) / 2, by + 5 + fs * 0.88); ctx.letterSpacing = '0px';
+        if (kind) { ctx.font = `600 ${fk}px ${FONT}`; ctx.fillStyle = rgba(n.col, 1); ctx.fillText(kind, bx + (bw - wk) / 2, by + 5 + fs + 3 + fk * 0.9) }
+        ctx.globalAlpha = 1;
       }
     }
     raf = requestAnimationFrame(frame);
@@ -206,7 +245,7 @@
       const members = n.hub === 'group' ? nodes.filter(m => !m.hub && (m.group || 'Personal') === n.name) : [];
       const tag = n.hub === 'core' ? 'YOU' : n.hub ? 'WORLD' : `${(KIND[n.kind] || KIND.other)[1]}${n.group ? ' · ' + n.group.toUpperCase() : ''}`;
       dos.style.setProperty('--k', k);
-      dos.innerHTML = `<small>${esc(tag)}</small><h2>${esc(n.hub === 'core' ? 'What I know about you' : n.name)}</h2>
+      dos.innerHTML = `<small><i></i>${esc(tag)}</small><h2>${esc(n.hub === 'core' ? 'What I know about you' : n.name)}</h2>
         ${n.aliases?.length ? `<div class="aka">also ${esc(n.aliases.join(', '))}</div>` : ''}
         ${n.hub ? '' : `<div class="meta">${n.mentions ? `mentioned ${n.mentions}× · ` : ''}last ${esc(ago(n.last))}</div>`}
         ${n.facts?.length ? `<ul>${n.facts.slice().reverse().map((f, i) => `<li style="--i:${i}">${esc(f.text)}<em>${f.at ? esc(ago(f.at)) + (f.source === 'learned' ? ' · picked up in conversation' : '') : 'saved earlier'}</em></li>`).join('')}</ul>` : n.hub ? '' : '<div class="meta">No details yet.</div>'}
@@ -235,7 +274,7 @@
     root.addEventListener('keydown', e => { if (e.key === 'Escape') open(null); if (e.key === 'ArrowLeft') cam.ty -= 0.3; if (e.key === 'ArrowRight') cam.ty += 0.3 });
 
     async function refresh(keepId) {
-      try { const r = await api('people'); if (r.ok) { build(await r.json()); const n = keepId && byId[keepId]; if (n) open(n); else if (sel) open(byId[sel.id] || null) } } catch {}
+      try { const r = await api('people'); const g = r.ok ? await r.json() : null; if (Array.isArray(g?.nodes)) { build(g); const n = keepId && byId[keepId]; if (n) open(n); else if (sel) open(byId[sel.id] || null) } } catch {}
     }
     function focus(q) {
       if (!q) return open(null);

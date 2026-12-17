@@ -11,30 +11,37 @@
 
   const css = document.createElement('style');
   css.textContent = `
-.eye{position:relative;width:100%;height:100%;min-height:240px;background:#000;overflow:hidden}
+.eye{position:relative;width:100%;height:100%;min-height:240px;background:#000;overflow:hidden;font-family:var(--hp-font)}
 .eye video,.eye canvas.still{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .eye .ov{position:absolute;inset:0;pointer-events:none}
-.eye .ret{position:absolute;inset:12%;border:1px solid color-mix(in srgb,var(--c) 50%,transparent);box-shadow:0 0 30px color-mix(in srgb,var(--c) 25%,transparent) inset}
-.eye .ret:before,.eye .ret:after{content:'';position:absolute;width:26px;height:26px;border:3px solid var(--c)}
-.eye .ret:before{left:-3px;top:-3px;border-right:0;border-bottom:0}.eye .ret:after{right:-3px;bottom:-3px;border-left:0;border-top:0}
-.eye .scan{position:absolute;left:0;right:0;height:3px;background:linear-gradient(90deg,transparent,var(--c),transparent);box-shadow:0 0 18px var(--c);animation:eyescan 1.6s ease-in-out infinite alternate}
+.eye .ret{position:absolute;inset:12%;border:.5px solid rgba(var(--c-rgb),.45)}
+.eye .ret:before,.eye .ret:after{content:'';position:absolute;width:26px;height:26px;border:1.5px solid rgba(var(--c-rgb),1)}
+.eye .ret:before{left:-1px;top:-1px;border-right:0;border-bottom:0}.eye .ret:after{right:-1px;bottom:-1px;border-left:0;border-top:0}
+.eye .scan{position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,rgba(var(--c-rgb),1),transparent);box-shadow:0 0 14px rgba(var(--c-rgb),.8);animation:eyescan 1.6s ease-in-out infinite alternate}
 @keyframes eyescan{from{top:8%}to{top:92%}}
-.eye .bx{position:absolute;border:2px solid var(--c);box-shadow:0 0 14px var(--c);animation:bxin .5s cubic-bezier(.2,1.4,.4,1) both}
-.eye .bx b{position:absolute;left:-2px;bottom:100%;margin-bottom:3px;white-space:nowrap;background:rgba(2,14,24,.88);border:1px solid var(--c);padding:2px 7px;font:600 11px Orbitron,sans-serif;letter-spacing:.06em;color:var(--c2,#fff)}
-.eye .bx small{display:block;font:12px system-ui;letter-spacing:0;opacity:.85;max-width:240px;white-space:normal}
-@keyframes bxin{from{opacity:0;transform:scale(1.6)}to{opacity:1;transform:none}}
-.eye .wd{position:absolute;background:color-mix(in srgb,var(--c) 35%,transparent);outline:1px solid var(--c);animation:bxin .35s both}
-.eye .bar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:6px;flex-wrap:wrap;padding:8px;background:linear-gradient(transparent,rgba(0,0,0,.85));pointer-events:auto}
-.eye .bar button{background:rgba(2,14,24,.8);border:1px solid var(--c);color:var(--c);font:600 11px Orbitron,sans-serif;padding:6px 10px;cursor:pointer}
-.eye .cap{position:absolute;left:10px;right:10px;top:10px;background:rgba(2,14,24,.85);border-left:3px solid var(--c);padding:8px 10px;font-size:14px;animation:in .4s both}
-.eye .tag{position:absolute;right:10px;top:10px;font:600 10px Orbitron,sans-serif;letter-spacing:.15em;color:var(--c);animation:blink 1s steps(2) infinite}
-@keyframes blink{50%{opacity:.2}}`;
+.eye .bx{position:absolute;border:1.5px solid rgba(var(--c-rgb),1);border-radius:4px;box-shadow:0 0 0 1px rgba(0,0,0,.35),0 0 12px rgba(var(--c-rgb),.45);animation:bxin .5s cubic-bezier(.2,1.4,.4,1) both}
+.eye .bx b{position:absolute;left:-1.5px;bottom:calc(100% + 6px);white-space:nowrap;background:var(--hp-plate);border:.5px solid var(--hp-line);border-left:2px solid rgba(var(--c-rgb),1);border-radius:6px;padding:5px 10px;font:600 14px/1.25 var(--hp-font);color:var(--hp-hi);box-shadow:0 4px 16px rgba(0,0,0,.5)}
+.eye .bx small{display:block;font:500 12.5px/1.35 var(--hp-font);color:var(--hp-dim);max-width:240px;white-space:normal}
+.eye .bx.in b{bottom:auto;top:6px;left:6px}
+.eye .bx.hide b{visibility:hidden}
+@keyframes bxin{from{opacity:0;transform:scale(1.4)}to{opacity:1;transform:none}}
+.eye .wd{position:absolute;background:rgba(var(--c-rgb),.28);outline:1px solid rgba(var(--c-rgb),.9);border-radius:2px;animation:bxin .35s both}
+.eye .foot{position:absolute;left:12px;right:12px;bottom:36px;display:grid;gap:10px;pointer-events:none}
+.eye .bar{display:flex;gap:8px;flex-wrap:wrap;pointer-events:auto;height:auto;margin:0;overflow:visible;background:none}
+.eye .bar:empty{display:none}
+.eye .bar button{background:var(--hp-plate);border:.5px solid rgba(var(--c-rgb),.7);border-radius:8px;color:var(--hp-hi);font:600 12.5px/1 var(--hp-font);letter-spacing:.04em;padding:9px 14px;cursor:pointer}
+.eye .cap{pointer-events:auto;padding:12px 16px;font:400 15px/1.5 var(--hp-font);color:var(--hp-hi);animation:fadein .4s both;max-height:42cqh;overflow:auto;scrollbar-width:thin}
+.eye .cap.txt{white-space:pre-wrap}
+.eye .cap .hp-kicker{display:block;margin-bottom:4px}
+.eye .tag{position:absolute;right:12px;top:12px;padding:6px 11px;border-radius:999px;font:600 11.5px/1 var(--hp-font);letter-spacing:.14em;color:var(--hp-hi);background:var(--hp-plate);border:.5px solid var(--hp-line)}
+.eye .tag.live{color:#ff6b6b;animation:blink 1.4s steps(2) infinite}
+@keyframes blink{50%{opacity:.35}}`;
   document.head.append(css);
 
   /* ---- camera panel shared by all three skills ---- */
   let facing = 'environment';
   async function cameraPanel(title, kind) {
-    const body = holo(title, `<div class="eye"><video playsinline muted autoplay></video><div class="ov"><div class="ret"></div><div class="scan"></div></div><span class="tag">● LIVE</span><div class="bar"></div></div>`, kind);
+    const body = holo(title, `<div class="eye"><video playsinline muted autoplay></video><div class="ov"><div class="ret"></div><div class="scan"></div></div><span class="tag live">● LIVE</span><div class="foot"><div class="bar"></div></div></div>`, kind);
     const eye = body.querySelector('.eye'), video = eye.querySelector('video');
     let stream;
     const stop = () => { stream?.getTracks().forEach(t => t.stop()); stream = null };
@@ -48,7 +55,7 @@
     const watch = setInterval(() => { if (!eye.isConnected) { stop(); clearInterval(watch) } }, 800);
     await start();
     const btn = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = fn; eye.querySelector('.bar').append(b); return b };
-    btn('FLIP', async () => { facing = facing === 'environment' ? 'user' : 'environment'; await start() });
+    btn('Flip camera', async () => { facing = facing === 'environment' ? 'user' : 'environment'; await start() });
     return { eye, video, stop, start, btn, ov: eye.querySelector('.ov') };
   }
 
@@ -61,7 +68,7 @@
   function freeze(cam, canvas) {
     cam.eye.querySelector('canvas.still')?.remove();
     canvas.className = 'still'; cam.eye.insertBefore(canvas, cam.ov);
-    cam.eye.querySelector('.tag').textContent = '■ ANALYSED'; cam.ov.querySelector('.ret')?.remove();
+    const tg = cam.eye.querySelector('.tag'); tg.textContent = 'ANALYSED'; tg.classList.remove('live'); cam.ov.querySelector('.ret')?.remove();
   }
   // Map image fractions to the panel, accounting for object-fit: contain letterboxing.
   function placer(eye, w, h) {
@@ -77,12 +84,25 @@
     const [x, y, w, h] = d.dataset.f.split(',').map(Number), at = placer(eye, +eye.dataset.iw || 1, +eye.dataset.ih || 1);
     const [l, t, bw, bh] = at(x, y, w, h);
     Object.assign(d.style, { left: l + 'px', top: t + 'px', width: bw + 'px', height: bh + 'px' });
+    d.classList.toggle('in', t < 44); // no room above: tuck the label inside the box
+  }
+  // labels must not sit on each other: a clashing label moves inside its box, or hides if it still clashes
+  function unclash(eye) {
+    const taken = [], hit = r => taken.some(o => r.left < o.right + 3 && r.right > o.left - 3 && r.top < o.bottom + 3 && r.bottom > o.top - 3);
+    eye.querySelectorAll('.bx').forEach(d => {
+      const b = d.querySelector('b'); if (!b) return; d.classList.remove('hide');
+      let r = b.getBoundingClientRect();
+      if (hit(r) && !d.classList.contains('in')) { d.classList.add('in'); r = b.getBoundingClientRect() }
+      if (hit(r)) d.classList.add('hide'); else taken.push(r);
+    });
   }
   function track(eye, w, h) {
     eye.dataset.iw = w; eye.dataset.ih = h;
-    if (!eye._ro) { eye._ro = new ResizeObserver(() => eye.querySelectorAll('[data-f]').forEach(d => place(eye, d))); eye._ro.observe(eye) }
+    if (!eye._ro) { eye._ro = new ResizeObserver(() => { eye.querySelectorAll('[data-f]').forEach(d => place(eye, d)); unclash(eye) }); eye._ro.observe(eye) }
   }
-  const clearMarks = ov => ov.querySelectorAll('.bx,.wd,.cap').forEach(n => n.remove());
+  const clearMarks = ov => ov.parentNode.querySelectorAll('.bx,.wd,.cap').forEach(n => n.remove());
+  // captions sit on a solid plate at the foot of the view, above the buttons
+  const caption = (eye, cls = '') => { const c = document.createElement('div'); c.className = 'cap hp-plate ' + cls; eye.querySelector('.foot').prepend(c); return c };
   const camErr = e => say(/Permission|NotAllowed/i.test(e.name + e.message) ? 'I need permission to use the camera.' : 'I could not open a camera: ' + e.message);
 
   /* ---- 1. What am I looking at ---- */
@@ -90,7 +110,7 @@
     let cam;
     try { cam = await cameraPanel('VISUAL ANALYSIS', 'vision') } catch (e) { return camErr(e) }
     const go = async () => {
-      clearMarks(cam.ov); cam.eye.querySelector('canvas.still')?.remove(); cam.eye.querySelector('.tag').textContent = '● LIVE';
+      clearMarks(cam.ov); cam.eye.querySelector('canvas.still')?.remove(); const tg = cam.eye.querySelector('.tag'); tg.textContent = '● LIVE'; tg.classList.add('live');
       cam.ov.querySelector('.scan').style.display = '';
       await new Promise(r => setTimeout(r, 700)); // let exposure settle
       const c = frame(cam.video); freeze(cam, c);
@@ -100,12 +120,13 @@
       catch (e) { cam.ov.querySelector('.scan').style.display = 'none'; return say(/401|token/i.test(e.message) ? 'Vision runs on the Jarvis server. Paste the server token in settings first.' : 'Vision failed: ' + e.message) }
       cam.ov.querySelector('.scan').style.display = 'none';
       track(cam.eye, c.width, c.height);
-      r.objects.forEach((o, i) => { if (o.box) mark(cam.eye, 'bx', o.box, `<b>${esc(o.label.toUpperCase())}${o.detail ? `<small>${esc(o.detail)}</small>` : ''}</b>`, i * .15) });
-      const cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = r.answer; cam.ov.append(cap);
+      r.objects.forEach((o, i) => { if (o.box) mark(cam.eye, 'bx', o.box, `<b>${esc(o.label)}${o.detail ? `<small>${esc(o.detail)}</small>` : ''}</b>`, i * .15) });
+      setTimeout(() => unclash(cam.eye), r.objects.length * 150 + 600); // after the boxes have landed
+      caption(cam.eye).textContent = r.answer;
       cam.stop();
       return say(r.answer || 'I could not make that out.');
     };
-    cam.btn('LOOK AGAIN', async () => { await cam.start(); go() });
+    cam.btn('Look again', async () => { await cam.start(); go() });
     return go();
   }
 
@@ -121,9 +142,7 @@
     return (data.text || '').replace(/\n{3,}/g, '\n\n').trim();
   }
   function showText(eye, text) {
-    const cap = document.createElement('div'); cap.className = 'cap';
-    cap.style.cssText = 'max-height:45%;overflow:auto;white-space:pre-wrap;pointer-events:auto;font-size:13px';
-    cap.textContent = text; eye.querySelector('.ov').append(cap);
+    caption(eye, 'txt').textContent = text;
   }
   async function readText() {
     let cam;
@@ -140,9 +159,9 @@
       const words = last.split(/\s+/).length;
       return say(words > 60 ? `I count about ${words} words. It begins: ${last.split(/\s+/).slice(0, 30).join(' ')}.` : `It reads: ${last}`);
     };
-    cam.btn('READ AGAIN', async () => { await cam.start(); go() });
-    cam.btn('COPY', () => navigator.clipboard?.writeText(last).then(() => say('Copied.', { silent: true })));
-    cam.btn('SAVE TO KNOWLEDGE', async () => {
+    cam.btn('Read again', async () => { await cam.start(); go() });
+    cam.btn('Copy', () => navigator.clipboard?.writeText(last).then(() => say('Copied.', { silent: true })));
+    cam.btn('Save to knowledge', async () => {
       if (!last) return;
       try { await fetch('api/knowledge', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok() }, body: JSON.stringify({ title: 'Scanned text ' + new Date().toLocaleString(), text: last, source: 'camera' }) }); say('Saved to your knowledge dump.') }
       catch { say('I could not reach the server to save it.') }
@@ -175,15 +194,14 @@
         const c = codes[0], VW = cam.video.videoWidth, VH = cam.video.videoHeight;
         const xs = c.cornerPoints.map(p => p.x / VW), ys = c.cornerPoints.map(p => p.y / VH);
         track(cam.eye, VW, VH);
-        mark(cam.eye, 'bx', [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)], `<b>${esc(c.format.replace(/_/g, ' ').toUpperCase())}</b>`);
+        mark(cam.eye, 'bx', [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)], `<b>${esc(c.format === 'qr_code' ? 'QR code' : c.format.replace(/_/g, ' '))}</b>`);
         const f = frame(cam.video); freeze(cam, f); cam.stop(); cam.ov.querySelector('.scan').style.display = 'none';
         J.sfx?.open?.();
         const v = c.rawValue, isUrl = /^https?:\/\//i.test(v);
-        const cap = document.createElement('div'); cap.className = 'cap'; cap.style.pointerEvents = 'auto';
-        cap.innerHTML = `<b style="font:600 11px Orbitron;color:var(--c)">DECODED</b><br>${esc(v)}`; cam.ov.append(cap);
-        if (isUrl) cam.btn('OPEN LINK', () => J.browse ? J.browse(v) : window.open(v, '_blank', 'noopener'));
-        cam.btn('COPY', () => navigator.clipboard?.writeText(v));
-        cam.btn('SCAN ANOTHER', () => { J.closeHolo('scan'); scanCode() });
+        caption(cam.eye).innerHTML = `<span class="hp-kicker">${isUrl ? 'Link' : 'Decoded'}</span>${esc(v)}`;
+        if (isUrl) cam.btn('Open link', () => J.browse ? J.browse(v) : window.open(v, '_blank', 'noopener'));
+        cam.btn('Copy', () => navigator.clipboard?.writeText(v));
+        cam.btn('Scan another', () => { J.closeHolo('scan'); scanCode() });
         const wifi = /^WIFI:/i.test(v) && v.match(/S:([^;]*)/);
         done(say(isUrl ? `It's a link to ${new URL(v).hostname}. Shall I open it?` : wifi ? `That's a Wi-Fi code for the network ${wifi[1]}.` : `It reads: ${v.slice(0, 200)}`));
       };
@@ -200,7 +218,7 @@
     const img = await createImageBitmap(f);
     const c = document.createElement('canvas'); const s = Math.min(1, 2000 / Math.max(img.width, img.height));
     c.width = img.width * s; c.height = img.height * s; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    const body = holo('OPTICAL READER · ' + f.name.toUpperCase(), `<div class="eye"><div class="ov"><div class="scan"></div></div><span class="tag">■ FILE</span><div class="bar"></div></div>`, 'ocr');
+    const body = holo('OPTICAL READER · ' + f.name.toUpperCase(), `<div class="eye"><div class="ov"><div class="scan"></div></div><span class="tag">FILE</span><div class="foot"><div class="bar"></div></div></div>`, 'ocr');
     const eye = body.querySelector('.eye'); c.className = 'still'; eye.insertBefore(c, eye.firstChild);
     await new Promise(r => setTimeout(r, 400));
     const text = await ocrImage(c, eye);

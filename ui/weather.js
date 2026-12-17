@@ -96,27 +96,108 @@
     return () => { alive = false; cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('jarvis:theme', onTheme) };
   }
 
+  // Legible layout: every piece of text sits on a dark plate; the live sky shows through the gaps.
+  const st = document.createElement('style');
+  st.textContent = `
+.wx2{position:absolute;inset:0;overflow:hidden;font-family:var(--hp-font)}
+.wx2 .wx-sky{position:absolute;inset:0;width:100%;height:100%}
+.wx2-fg{position:relative;height:100%;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:14px;padding:clamp(14px,2.4cqw,26px);overflow-y:auto;scrollbar-width:thin}
+.wx2-hero{display:flex;align-items:center;gap:clamp(14px,2.4cqw,26px);padding:18px 24px 18px 18px;justify-self:start;max-width:100%;box-sizing:border-box;animation:in .45s both}
+.wx2-ic .wi{width:clamp(64px,10cqw,96px);height:auto;display:block}
+.wx2-main{min-width:0}
+.wx2-kick{display:block;margin-bottom:6px}
+.wx2-place{margin:0}
+.wx2-row{display:flex;align-items:baseline;gap:14px;margin-top:4px}
+.wx2-t{font:300 clamp(54px,8cqw,84px)/.95 var(--hp-font);color:var(--hp-hi);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.wx2-d{font:500 17px/1.3 var(--hp-font);color:var(--hp-ink)}
+.wx2-d::first-letter{text-transform:uppercase}
+.wx2-facts{display:flex;flex-wrap:wrap;gap:6px 22px;margin:12px 0 0;padding:12px 0 0;border-top:.5px solid var(--hp-line)}
+.wx2-facts div{display:grid;gap:1px}
+.wx2-facts dt{font:500 12.5px/1.3 var(--hp-font);color:var(--hp-dim)}
+.wx2-facts dd{margin:0;font:600 16px/1.3 var(--hp-font);color:var(--hp-hi);white-space:nowrap}
+.wx2-facts dd i{font-style:normal;display:inline-block;color:rgba(var(--a-rgb),1);transform:rotate(var(--r));margin-left:4px}
+.wx2-sec{padding:14px 18px 16px;animation:in .45s .12s both}
+.wx2-h{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 10px}
+.wx2-h b{font:600 12.5px/1.3 var(--hp-font);letter-spacing:.12em;text-transform:uppercase;color:var(--hp-dim)}
+.wx2-h span{font:500 12.5px/1.3 var(--hp-font);color:var(--hp-dim)}
+.wx2-curve{position:relative}
+.wx2-curve svg{display:block;width:100%;height:clamp(56px,11cqh,96px);overflow:visible}
+.wx2-curve .line{fill:none;stroke:rgba(var(--c2-rgb),1);stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.wx2-curve .area{fill:rgba(var(--c-rgb),.16)}
+.wx2-curve .pop{fill:rgba(var(--c-rgb),.55)}
+.wx2-curve .now{stroke:rgba(var(--a-rgb),.9);stroke-width:1;vector-effect:non-scaling-stroke}
+.wx2-hours{position:relative;height:40px;margin-top:8px}
+.wx2-hours span{position:absolute;top:0;transform:translateX(-50%);display:grid;justify-items:center;gap:1px;white-space:nowrap}
+.wx2-hours span:first-child{transform:none}.wx2-hours span:last-child{transform:translateX(-100%)}
+.wx2-hours b{font:600 15px/1.2 var(--hp-font);color:var(--hp-hi);font-variant-numeric:tabular-nums}
+.wx2-hours small{font:500 12.5px/1.2 var(--hp-font);color:var(--hp-dim)}
+.wx2-days{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:0}
+.wx2-days>div{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;row-gap:4px;padding:4px 6px;border-left:.5px solid var(--hp-line);animation:in .4s calc(var(--i)*.06s + .25s) both}
+.wx2-days>div:first-child{border-left:0}
+.wx2-days .dn{flex:0 0 100%;text-align:center;font:600 15px/1.2 var(--hp-font);color:var(--hp-hi)}
+.wx2-days .wi{flex:0 0 38px;width:38px;height:38px;margin:0 calc(50% - 19px)}
+.wx2-days .hi{order:1}.wx2-days .lo{order:2}
+.wx2-days .hi{font:600 16px/1.2 var(--hp-font);color:var(--hp-hi);font-variant-numeric:tabular-nums}
+.wx2-days .lo{font:500 14px/1.2 var(--hp-font);color:var(--hp-dim);font-variant-numeric:tabular-nums;margin-left:6px}
+.wx2-days .rng{display:none}
+@container (min-width:760px){
+  .wx2-fg{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .wx2-hero{grid-column:1}
+  .wx2-sec{grid-column:1/-1}
+}
+@container (max-width:560px){
+  .wx2-fg{gap:10px;padding:12px}
+  .wx2-hero{justify-self:stretch;padding:16px 18px;position:relative}
+  .wx2-ic{position:absolute;right:14px;top:12px}.wx2-ic .wi{width:60px}
+  .wx2-t{font-size:60px}.wx2-d{font-size:16px}
+  .wx2-facts{gap:6px 18px}.wx2-facts dd{font-size:15px}
+  .wx2-hours span.x{display:none}
+  .wx2-days{grid-template-columns:1fr}
+  .wx2-days>div{display:grid;grid-template-columns:58px 30px 34px minmax(40px,1fr) 34px;align-items:center;justify-items:start;gap:10px;padding:7px 0;border-left:0;border-top:.5px solid var(--hp-line)}
+  .wx2-days>div:first-child{border-top:0}
+  .wx2-days .dn{text-align:left}.wx2-days .wi{width:30px;height:30px;margin:0}
+  .wx2-days .lo{margin:0;order:3}
+  .wx2-days .rng{display:block;order:4;justify-self:stretch;height:4px;border-radius:2px;background:rgba(var(--c-rgb),.18);position:relative}
+  .wx2-days .rng i{position:absolute;top:0;bottom:0;border-radius:2px;background:linear-gradient(90deg,rgba(var(--c-rgb),.9),rgba(var(--a-rgb),.9))}
+  .wx2-days .hi{order:5;justify-self:end}
+}
+@media(prefers-reduced-motion:reduce){.wx2-hero,.wx2-sec,.wx2-days>div{animation:none}}`;
+  document.head.append(st);
+  const dirName = d => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(((+d || 0) % 360) / 45) % 8];
+  const R0 = v => Math.round(+v || 0);
+
   UI.registerPanel('weather', (b, d, h) => {
     const day = d.isDay !== false && d.isDay !== 0;
     const hr = (d.hourly || []).slice(0, 24);
     let curve = '';
     if (hr.length > 1) {
-      const ts = hr.map(x => +x.temp), mn = Math.min(...ts), mx = Math.max(...ts), sp = mx - mn || 1;
-      const pts = ts.map((v, i) => [i / (ts.length - 1) * 100, 34 - (v - mn) / sp * 26]);
+      const ts = hr.map(x => +x.temp), mn = Math.min(...ts), mx = Math.max(...ts), sp = mx - mn || 1, n = hr.length - 1;
+      const X = i => i / n * 100;
+      const pts = ts.map((v, i) => [X(i), 30 - (v - mn) / sp * 24]);
       const path = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(2) + ',' + p[1].toFixed(2)).join('');
-      curve = `<div class="wx-curve"><svg viewBox="0 0 100 44" preserveAspectRatio="none">
-        ${hr.map((x, i) => x.pop ? `<rect x="${(i / (hr.length - 1) * 100 - .9).toFixed(2)}" y="${44 - x.pop / 100 * 12}" width="1.8" height="${x.pop / 100 * 12}" class="pop" style="--i:${i}"/>` : '').join('')}
-        <path d="${path} L100,44 L0,44Z" class="area"/><path d="${path}" class="line"/></svg>
-        <div class="wx-hours">${hr.filter((_, i) => i % 3 === 0).map(x => `<span><b>${Math.round(x.temp)}°</b>${esc(x.t)}</span>`).join('')}</div></div>`;
+      const step = hr.length > 12 ? 4 : hr.length > 6 ? 2 : 1; // on a narrow panel every other label hides (.x)
+      const lab = hr.map((x, i) => i % step === 0 || i === n ? i : -1).filter(i => i >= 0 && !(i === n && n % step && n % step < step / 2 + 1));
+      const rain = Math.max(...hr.map(x => +x.pop || 0));
+      curve = `<section class="wx2-sec hp-plate"><div class="wx2-h"><b>Next ${hr.length} hours</b><span>${rain >= 20 ? `Rain chance up to ${Math.round(rain)}%` : `${Math.round(mn)}° to ${Math.round(mx)}°`}</span></div>
+        <div class="wx2-curve"><svg viewBox="0 0 100 44" preserveAspectRatio="none">
+        ${hr.map((x, i) => x.pop ? `<rect x="${(X(i) - .8).toFixed(2)}" y="${(44 - x.pop / 100 * 12).toFixed(2)}" width="1.6" height="${(x.pop / 100 * 12).toFixed(2)}" class="pop"/>` : '').join('')}
+        <path d="${path} L100,44 L0,44Z" class="area"/><path d="${path}" class="line"/><line x1="0" y1="0" x2="0" y2="44" class="now"/></svg></div>
+        <div class="wx2-hours">${lab.map(i => `<span${i && i !== n && i % (step * 2) ? ' class="x"' : ''} style="left:${X(i).toFixed(2)}%"><b>${R0(hr[i].temp)}°</b><small>${i ? esc(hr[i].t) : 'Now'}</small></span>`).join('')}</div></section>`;
     }
-    b.innerHTML = `<div class="wxp wx-${cat(d.code)}"><canvas class="wx-sky"></canvas><div class="wx-fg">
-      <div class="wx-now"><div class="wx-ic">${icon(d.code, day)}</div><div><div class="wx-t" data-t="${Math.round(+d.temp || 0)}">${Math.round(+d.temp || 0)}°</div><div class="wx-d">${esc(d.desc || '')}</div><div class="wx-p">${esc(d.place || '')}</div></div></div>
-      <div class="wx-chips">${d.feels != null ? `<span>Feels <b>${Math.round(d.feels)}°</b></span>` : ''}${d.humidity != null ? `<span>Humidity <b>${Math.round(d.humidity)}%</b></span>` : ''}${d.wind != null ? `<span>Wind <b>${Math.round(d.wind)} km/h</b> <i class="wx-arrow" style="--r:${(+d.windDir || 0) + 180}deg">↑</i></span>` : ''}</div>
-      ${curve}
-      <div class="wx-days">${(d.daily || []).map((x, i) => `<div style="--i:${i}"><b>${esc(x.day)}</b>${icon(x.code, true)}<span>${Math.round(x.max)}° <small>${Math.round(x.min)}°</small></span></div>`).join('')}</div>
+    const daily = d.daily || [], lo = Math.min(...daily.map(x => +x.min)), hi = Math.max(...daily.map(x => +x.max)), span = hi - lo || 1;
+    const days = daily.length ? `<section class="wx2-sec hp-plate"><div class="wx2-h"><b>${daily.length}-day forecast</b></div><div class="wx2-days" style="--n:${daily.length}">${daily.map((x, i) => `<div style="--i:${i}"><span class="dn">${i ? esc(x.day) : 'Today'}</span>${icon(x.code, true)}<span class="lo">${R0(x.min)}°</span><span class="rng"><i style="left:${((x.min - lo) / span * 100).toFixed(1)}%;right:${((hi - x.max) / span * 100).toFixed(1)}%"></i></span><span class="hi">${R0(x.max)}°</span></div>`).join('')}</div></section>` : '';
+    const facts = [d.feels != null && ['Feels like', R0(d.feels) + '°'], d.humidity != null && ['Humidity', R0(d.humidity) + '%'],
+      d.wind != null && ['Wind', `${R0(d.wind)} km/h ${d.windDir != null ? dirName(d.windDir) + `<i style="--r:${(+d.windDir || 0) + 180}deg">↑</i>` : ''}`]].filter(Boolean);
+    b.innerHTML = `<div class="wxp wx2 wx-${cat(d.code)}"><canvas class="wx-sky"></canvas><div class="wx2-fg">
+      <div class="wx2-hero hp-plate"><div class="wx2-ic">${icon(d.code, day)}</div><div class="wx2-main">
+        <span class="hp-kicker wx2-kick">Weather now</span><h2 class="hp-title hp-own-title wx2-place">${esc(d.place || 'Weather')}</h2>
+        <div class="wx2-row"><div class="wx2-t" data-t="${R0(d.temp)}">${R0(d.temp)}°</div><div class="wx2-d">${esc(d.desc || '')}</div></div>
+        ${facts.length ? `<dl class="wx2-facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}
+      </div></div>
+      ${curve}${days}
     </div></div>`;
     h.cleanup.push(scene(b.querySelector('.wx-sky'), d));
-    const el = b.querySelector('.wx-t'), n = +el.dataset.t, t0 = performance.now();
+    const el = b.querySelector('.wx2-t'), n = +el.dataset.t, t0 = performance.now();
     const f = now => { const k = Math.min(1, (now - t0) / 1100), e = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(n * e) + '°'; if (k < 1) requestAnimationFrame(f) }; requestAnimationFrame(f);
   });
 })();

@@ -52,16 +52,26 @@
   const SAFE = new Set(['text', 'cards', 'image', 'browser', 'slides', 'table', 'tasks', 'list', 'map', 'globe', 'stats', 'weather']);
 
   R.html = (b, d) => { b.innerHTML = d.html || '' };
-  R.text = (b, d) => { b.innerHTML = `<div class="pad ui-text">${d.heading ? `<h3>${esc(d.heading)}</h3>` : ''}${String(d.text || '').split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('')}</div>` };
-  R.image = (b, d) => { const u = safeUrl(d.src); b.innerHTML = `<figure class="ui-img"><img src="${esc(u)}" alt="${esc(d.alt || d.caption || '')}">${d.caption ? `<figcaption>${esc(d.caption)}</figcaption>` : ''}</figure>` };
+  const kick = (d, fb) => { const t = String(d.kicker || d.title || fb || ''); return t ? `<div class="hp-kicker ui-kick">${esc(t)}</div>` : '' };
+  R.text = (b, d) => { b.innerHTML = `<div class="pad ui-text">${d.heading ? `${kick(d)}<h3 class="hp-own-title">${esc(d.heading)}</h3>` : ''}${String(d.text || '').split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('')}</div>` };
+  R.image = (b, d) => {
+    const u = safeUrl(d.src); b.innerHTML = `<figure class="ui-img"><img src="${esc(u)}" alt="${esc(d.alt || d.caption || '')}">${d.caption ? `<figcaption class="hp-plate">${esc(d.caption)}</figcaption>` : ''}</figure>`;
+    const im = b.querySelector('img'); im.onerror = () => { im.replaceWith(Object.assign(document.createElement('div'), { className: 'ui-img-err hp-meta', textContent: 'The picture did not load.' })) };
+  };
   R.cards = (b, d, h) => {
-    b.innerHTML = `<div class="pad"><div class="ui-cards">${(d.items || []).map((it, i) => `<article style="--i:${i}" data-i="${i}" ${it.action || it.url ? 'tabindex="0" role="button"' : ''}>${it.img ? `<img src="${esc(safeUrl(it.img))}" alt="" loading="lazy">` : ''}<div>${it.tag ? `<small>${esc(it.tag)}</small>` : ''}<b>${esc(it.title)}</b>${it.text ? `<p>${esc(it.text)}</p>` : ''}${it.meta ? `<em>${esc(it.meta)}</em>` : ''}</div></article>`).join('')}</div></div>`;
+    b.innerHTML = `<div class="pad"><div class="ui-cards">${(d.items || []).map((it, i) => `<article style="--i:${i}" data-i="${i}" ${it.action || it.url ? 'tabindex="0" role="button"' : ''}>${it.img ? `<img src="${esc(safeUrl(it.img))}" alt="" loading="lazy" onerror="this.remove()">` : ''}<div>${it.tag ? `<small>${esc(it.tag)}</small>` : ''}<b>${esc(it.title)}</b>${it.text ? `<p>${esc(it.text)}</p>` : ''}${it.meta ? `<em>${esc(it.meta)}</em>` : ''}</div></article>`).join('')}</div></div>`;
     b.querySelectorAll('article[role=button]').forEach(a => { const it = d.items[+a.dataset.i]; const go = () => { if (it.action) emit('action', { panel: h.id, action: it.action, item: it }); else if (it.url) UI.open({ type: 'browser', url: it.url, title: it.title }) }; a.onclick = go; a.onkeydown = e => { if (e.key === 'Enter') go() } });
   };
-  R.list = (b, d) => R.cards(b, { items: (d.items || []).map(x => typeof x === 'string' ? { title: x } : x) });
+  R.list = (b, d, h) => {
+    const items = (d.items || []).map(x => typeof x === 'string' ? { title: x } : x);
+    if (items.some(it => it.img || it.action || it.url)) return R.cards(b, { items }, h);
+    b.innerHTML = `<div class="pad"><ol class="ui-list${d.numbered === false ? ' plain' : ''}">${items.map((it, i) => `<li style="--i:${i}"><div><b>${esc(it.title || it.label || '')}</b>${it.text ? `<span>${esc(it.text)}</span>` : ''}</div>${it.meta ? `<em>${esc(it.meta)}</em>` : ''}</li>`).join('')}</ol></div>`;
+  };
   R.table = (b, d) => {
     const cols = d.columns || Object.keys((d.rows || [])[0] || {});
-    b.innerHTML = `<div class="pad"><table class="ui-table"><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${(d.rows || []).map((r, i) => `<tr style="--i:${i}">${cols.map((c, j) => `<td>${esc(Array.isArray(r) ? r[j] : r[c])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    const rows = (d.rows || []).map(r => cols.map((c, j) => Array.isArray(r) ? r[j] : r[c]));
+    const num = cols.map((c, j) => rows.length && rows.every(r => r[j] == null || r[j] === '' || /^[-+−]?[^\d\s]{0,3}\s?[\d.,]+\s?[%a-zA-Z฿$€£¥]{0,4}$/.test(String(r[j]).trim())));
+    b.innerHTML = `<div class="pad"><table class="ui-table"><thead><tr>${cols.map((c, j) => `<th${num[j] ? ' class="n"' : ''}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr style="--i:${i}">${r.map((v, j) => `<td data-l="${esc(cols[j])}"${num[j] ? ' class="n"' : ''}>${esc(v ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   };
   // live task / agent board: update(handle, {items}) as work progresses
   R.tasks = (b, d) => {
@@ -82,7 +92,7 @@
     const deck = (d.slides || d.deck || []).filter(Boolean);
     b.innerHTML = `<div class="deck" tabindex="0" aria-roledescription="slideshow">
       <div class="prog">${deck.map(() => '<i><b></b></i>').join('')}</div>
-      ${deck.map((s, i) => { const img = safeUrl(s.img || ''); return `<section class="sl${img ? ' has-img' : ''}" aria-label="Slide ${i + 1} of ${deck.length}"><div class="ghost">${String(i + 1).padStart(2, '0')}</div><div class="sl-in">${img ? `<div class="sl-img"><img src="${esc(img)}" alt=""></div>` : ''}<div class="sl-txt"><div class="sl-k">${esc(d.kicker || d.title || 'BRIEFING')} · ${String(i + 1).padStart(2, '0')}</div><h3>${esc(s.h || s.title)}</h3>${s.text ? `<p>${esc(s.text)}</p>` : ''}<ul>${(s.b || s.bullets || []).map((x, j) => `<li style="--j:${j}">${esc(x)}</li>`).join('')}</ul></div></div></section>` }).join('')}
+      ${deck.map((s, i) => { const img = safeUrl(s.img || ''); return `<section class="sl${img ? ' has-img' : ''}" aria-label="Slide ${i + 1} of ${deck.length}"><div class="ghost">${String(i + 1).padStart(2, '0')}</div><div class="sl-in">${img ? `<div class="sl-img"><img src="${esc(img)}" alt=""></div>` : ''}<div class="sl-txt"><div class="sl-k hp-kicker">${esc(d.kicker || d.title || 'BRIEFING')} · ${String(i + 1).padStart(2, '0')}</div><h3${i === 0 ? ' class="hp-own-title"' : ''}>${esc(s.h || s.title)}</h3>${s.text ? `<p>${esc(s.text)}</p>` : ''}<ul>${(s.b || s.bullets || []).map((x, j) => `<li style="--j:${j}">${esc(x)}</li>`).join('')}</ul></div></div></section>` }).join('')}
       <button type="button" class="nav prev" aria-label="Previous slide">‹</button><button type="button" class="nav next" aria-label="Next slide">›</button>
       <div class="cnt"></div></div>`;
     const el = b.firstElementChild, sl = [...el.querySelectorAll('.sl')], bars = [...el.querySelectorAll('.prog i')];
@@ -284,6 +294,8 @@
       else if (n === 2) rs = [{ x: 0, y: 0, w: (W - g) / 2, h: H - 20 }, { x: (W + g) / 2, y: 0, w: (W - g) / 2, h: H - 20 }];
       else if (n === 3) rs = [{ x: 0, y: 0, w: W * .5 - g / 2, h: H - 20 }, { x: W * .5 + g / 2, y: 0, w: W * .5 - g / 2, h: (H - 20 - g) / 2 }, { x: W * .5 + g / 2, y: (H - 20 + g) / 2, w: W * .5 - g / 2, h: (H - 20 - g) / 2 }];
       else { const w = (W - g) / 2, h = (H - 20 - g) / 2; rs = [0, 1, 2, 3].map(i => ({ x: (i % 2) * (w + g), y: (i >> 1) * (h + g), w, h })) }
+      // keep the right-hand column clear of the docked orb and its caption so text never runs under them
+      const clear = H - os - 18; rs.forEach(r => { if (r.x + r.w > W - os - 20 && r.y + r.h > clear) r.h = Math.max(120, clear - r.y) });
       list.forEach((p, i) => rects.set(p, rs[i]));
       shown.filter(p => !list.includes(p)).forEach(p => rects.set(p, { x: 0, y: 0, w: 10, h: 10, hidden: true }));
       return { rects, orb };

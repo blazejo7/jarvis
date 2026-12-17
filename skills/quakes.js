@@ -9,38 +9,54 @@
   const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})` };
   const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago` };
   const short = p => (p || 'Unknown location').replace(/^\d+\s?km\s[NSEW]{1,3}\sof\s/, '');
+  // tag text: "Rat Islands, Aleutian Islands, Alaska" -> "Rat Islands, Alaska"
+  const brief = p => { const s = short(p), a = s.split(/,\s*/); return s.length > 26 && a.length > 2 ? a[0] + ', ' + a[a.length - 1] : s.length > 32 ? s.slice(0, 31) + '…' : s };
 
   const css = document.createElement('style');
   css.textContent = `
-.qk{position:absolute;inset:0}
+.qk{position:absolute;inset:0;font-family:var(--hp-font)}
 .qk .fill{position:absolute;inset:0}
-.qk-list{position:absolute;left:10px;top:10px;bottom:52px;width:min(270px,42%);overflow-y:auto;background:rgba(2,12,20,.8);border:1px solid color-mix(in srgb,var(--c) 35%,transparent);z-index:1000;scrollbar-width:thin}
-.qk-list button{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid color-mix(in srgb,var(--c) 15%,transparent);padding:7px 10px;cursor:pointer;min-height:44px}
-.qk-list button:hover,.qk-list button.on{background:color-mix(in srgb,var(--c) 16%,transparent)}
-.qk-list b{font:700 17px Orbitron;text-align:center}
-.qk-list span{font-size:13px;line-height:1.25}.qk-list small{opacity:.65}
-.qk-stats{position:absolute;left:10px;right:10px;bottom:8px;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;z-index:1000;background:rgba(2,12,20,.72);border:1px solid color-mix(in srgb,var(--c) 30%,transparent);padding:6px 12px}
-.qk-stats b{font:700 15px Orbitron;color:#fff;margin-right:4px}
-.qk-legend{position:absolute;right:10px;top:10px;z-index:1000;display:flex;gap:8px;font:600 11px Orbitron;background:rgba(2,12,20,.72);padding:6px 10px;border:1px solid color-mix(in srgb,var(--c) 30%,transparent)}
-.qk-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
-.qtag{pointer-events:auto;cursor:pointer;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;transition:opacity .3s}
-.qtag .box{background:rgba(2,12,20,.88);border:1px solid var(--qc);box-shadow:0 0 14px var(--qc);padding:3px 8px;white-space:nowrap;font-size:11px;line-height:1.25;color:#e8fbff;transition:transform .3s}
-.qtag .box b{font:700 15px Orbitron;color:var(--qc);margin-right:5px}
-.qtag .stem{width:1px;height:26px;background:linear-gradient(var(--qc),transparent)}
-.qtag.on .box{transform:scale(1.25);box-shadow:0 0 26px var(--qc)}
+.qk-side{position:absolute;left:12px;top:12px;bottom:12px;width:min(320px,40%);z-index:1000;display:flex;flex-direction:column;overflow:hidden}
+.qk-head{padding:16px 18px 12px;border-bottom:.5px solid var(--hp-line)}
+.qk-head .hp-title{margin:4px 0 10px}
+.qk-sum{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:4px 12px;margin:0}
+.qk-sum div{display:grid;gap:1px;min-width:0}
+.qk-sum dd{margin:0;font:600 16px/1.2 var(--hp-font);color:var(--hp-hi);font-variant-numeric:tabular-nums;white-space:nowrap}
+.qk-sum dt{font:500 12px/1.2 var(--hp-font);color:var(--hp-dim);white-space:nowrap}
+.qk-list{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;padding:4px 0}
+.qk-list button{display:grid;grid-template-columns:50px minmax(0,1fr);gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;border-left:2px solid transparent;padding:8px 16px 8px 14px;cursor:pointer;min-height:50px;font-family:var(--hp-font);color:var(--hp-ink)}
+.qk-list button+button{box-shadow:inset 0 .5px 0 rgba(var(--c-rgb),.16)}
+.qk-list button:hover,.qk-list button.on{background:rgba(var(--c-rgb),.12);border-left-color:var(--qc)}
+.qk-mag{display:grid;place-items:center;height:32px;border-radius:8px;font:600 16px/1 var(--hp-font);font-variant-numeric:tabular-nums;color:var(--qc);background:color-mix(in srgb,var(--qc) 14%,transparent);box-shadow:inset 0 0 0 .5px var(--qc)}
+.qk-list button>span{display:grid;gap:2px;min-width:0}
+.qk-list button>span b{font:500 14.5px/1.3 var(--hp-font);color:var(--hp-hi);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qk-list small{font:500 12.5px/1.3 var(--hp-font);color:var(--hp-dim)}
+.qk-ts{display:inline-block;vertical-align:1px;margin-left:6px;padding:1px 6px;border-radius:4px;background:#e0283a;color:#fff;font:600 11px/1.4 var(--hp-font);letter-spacing:.02em}
+.qk-legend{position:absolute;right:12px;top:12px;z-index:1000;display:flex;gap:12px;align-items:center;padding:8px 12px;border-radius:10px;font:500 12.5px/1 var(--hp-font);color:var(--hp-ink)}
+.qk-legend span{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.qk-legend i{display:inline-block;width:9px;height:9px;border-radius:50%}
+.qtag{pointer-events:auto;cursor:pointer;width:0;height:0;position:relative}
+.qtag .tg{position:absolute;left:0;top:0;transform:translate(-50%,calc(-100% - 8px));display:flex;flex-direction:column;align-items:center;transition:opacity .3s}
+.qtag .box{background:var(--hp-plate);border:.5px solid var(--hp-line);border-left:2px solid var(--qc);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.55);padding:5px 10px 6px;white-space:nowrap;font:600 13px/1.3 var(--hp-font);color:var(--hp-hi);transition:transform .3s}
+.qtag .box b{font:600 14px/1 var(--hp-font);color:var(--qc);margin-right:6px;font-variant-numeric:tabular-nums}
+.qtag .box small{display:block;font:500 12px/1.35 var(--hp-font);color:var(--hp-dim)}
+.qtag .stem{width:1px;height:18px;background:linear-gradient(var(--qc),transparent)}
+.qtag.on .box{transform:scale(1.08)}
 .qpin{position:relative;width:0;height:0}
-.qpin i{position:absolute;left:0;top:0;border:2px solid var(--qc);border-radius:50%;transform:translate(-50%,-50%) scale(.1);animation:qwave 2.4s ease-out infinite;opacity:0}
+.qpin i{position:absolute;left:0;top:0;border:1px solid var(--qc);border-radius:50%;transform:translate(-50%,-50%) scale(.1);animation:qwave 2.4s ease-out infinite;opacity:0}
 .qpin i:nth-child(2){animation-delay:.8s}.qpin i:nth-child(3){animation-delay:1.6s}
-.qpin s{position:absolute;left:0;top:0;width:8px;height:8px;border-radius:50%;background:var(--qc);box-shadow:0 0 10px var(--qc);transform:translate(-50%,-50%)}
+.qpin s{position:absolute;left:0;top:0;width:9px;height:9px;border-radius:50%;background:var(--qc);box-shadow:0 0 0 1.5px rgba(3,13,26,.9),0 0 10px var(--qc);transform:translate(-50%,-50%)}
 @keyframes qwave{0%{transform:translate(-50%,-50%) scale(.1);opacity:1}100%{transform:translate(-50%,-50%) scale(1);opacity:0}}
-.leaflet-tooltip.qtip{background:rgba(2,12,20,.9);color:#e8fbff;border:1px solid var(--qc);box-shadow:0 0 12px var(--qc);font:12px Rajdhani;padding:3px 8px}
-.leaflet-tooltip.qtip b{font:700 14px Orbitron;color:var(--qc);margin-right:4px}
-.leaflet-tooltip.qtip:before{border-top-color:var(--qc)}
-.qk.narrow .qk-list{top:auto;left:10px;right:10px;bottom:auto;width:auto;height:auto;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory}
-.qk.narrow .qk-list button{flex:0 0 auto;width:auto;max-width:210px;border-bottom:0;border-right:1px solid color-mix(in srgb,var(--c) 15%,transparent);grid-template-columns:40px minmax(0,1fr);scroll-snap-align:start}
-.qk.narrow .qk-list span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.qk.narrow .qk-stats{font-size:12px;gap:4px 12px}.qk.narrow .qk-legend{font-size:10px;gap:5px}
-.qk.narrow .qtag .box{font-size:10px}.qk.narrow .qtag .box b{font-size:13px}
+.leaflet-tooltip.qtip{background:var(--hp-plate);color:var(--hp-hi);border:.5px solid var(--hp-line);border-left:2px solid var(--qc);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.55);font:600 13px/1.3 var(--hp-font);padding:5px 10px 6px}
+.leaflet-tooltip.qtip b{font:600 14px/1 var(--hp-font);color:var(--qc);margin-right:6px}
+.leaflet-tooltip.qtip small{display:block;font:500 12px/1.35 var(--hp-font);color:var(--hp-dim)}
+.leaflet-tooltip.qtip:before{border-top-color:var(--hp-plate)}
+.qk.narrow .qk-side{top:auto;left:10px;right:10px;bottom:10px;width:auto;max-height:min(46%,330px)}
+.qk.narrow .qk-head{padding:12px 14px 10px}
+.qk.narrow .qk-head .hp-title{font-size:19px;margin:2px 0 8px}
+.qk.narrow .qk-sum dd{font-size:15px}
+.qk.narrow .qk-list button{min-height:46px;padding:6px 14px 6px 12px;grid-template-columns:46px minmax(0,1fr)}
+.qk.narrow .qk-legend{left:10px;right:auto;top:10px;gap:10px;padding:7px 10px}
 @media(prefers-reduced-motion:reduce){.qpin i{animation:none;opacity:.6}}`;
   document.head.append(css);
 
@@ -57,15 +73,18 @@
 
   // pick the strongest quakes for permanent labels, skipping ones crowded by a stronger neighbour
   const declutter = (q, n, deg) => { const out = []; for (const x of q) { if (out.length >= n) break; if (!out.some(o => Math.hypot(o.lat - x.lat, (o.lng - x.lng) * Math.cos(x.lat * Math.PI / 180)) < deg)) out.push(x) } return out };
-  const tagHTML = x => `<div class="box"><b>M${x.mag}</b>${esc(short(x.place))}<br><small>${ago(x.time)} · ${x.depth} km deep${x.tsunami ? ' · <span style="color:#ff2d3d">TSUNAMI WATCH</span>' : ''}</small></div><div class="stem"></div>`;
+  const tsu = x => x.tsunami ? '<span class="qk-ts">Tsunami alert</span>' : '';
+  const tagHTML = x => `<div class="tg"><div class="box"><b>M${x.mag}</b>${esc(brief(x.place))}<small>${ago(x.time)} · ${x.depth} km deep${tsu(x)}</small></div><div class="stem"></div></div>`;
   const chrome = (q, title) => `<div class="qk"><div class="fill"></div>
-    <div class="qk-legend"><span><i style="background:#5df2c9"></i>&lt;4</span><span><i style="background:#ffd23f"></i>4+</span><span><i style="background:#ff7a1a"></i>5+</span><span><i style="background:#ff2d3d"></i>6+</span></div>
-    <div class="qk-list">${q.map((x, i) => `<button type="button" data-i="${i}"><b style="color:${col(x.mag)}">${x.mag}</b><span>${esc(short(x.place))}<br><small>${ago(x.time)} · ${x.depth} km</small></span></button>`).join('')}</div>
-    <div class="qk-stats"><span><b>${q.length}</b>quakes</span><span><b>M${q[0].mag}</b>strongest</span><span><b>${Math.max(...q.map(x => x.depth))} km</b>deepest</span><span><b>${ago(Math.max(...q.map(x => x.time)))}</b>latest</span>${q.some(x => x.tsunami) ? '<span style="color:#ff2d3d"><b>!</b>tsunami alerts</span>' : ''}</div></div>`;
+    <div class="qk-legend hp-plate"><span><i style="background:#5df2c9"></i>under 4</span><span><i style="background:#ffd23f"></i>4+</span><span><i style="background:#ff7a1a"></i>5+</span><span><i style="background:#ff2d3d"></i>6+</span></div>
+    <div class="qk-side hp-plate"><div class="qk-head"><span class="hp-kicker">Earthquakes · USGS live</span><h2 class="hp-title hp-own-title">${esc(title)}</h2>
+      <dl class="qk-sum"><div><dd>${q.length}</dd><dt>quakes</dt></div><div><dd>M${q[0].mag}</dd><dt>strongest</dt></div><div><dd>${Math.max(...q.map(x => x.depth))} km</dd><dt>deepest</dt></div><div><dd>${ago(Math.max(...q.map(x => x.time))).replace(' ago', '')}</dd><dt>since latest</dt></div></dl></div>
+    <div class="qk-list">${q.map((x, i) => `<button type="button" data-i="${i}" style="--qc:${col(x.mag)}"><i class="qk-mag">${x.mag}</i><span><b>${esc(short(x.place))}</b><small>${ago(x.time)} · ${x.depth} km deep${tsu(x)}</small></span></button>`).join('')}</div></div></div>`;
+  // rectangles of the plates, relative to the visual, so tags can stay clear of them
+  const plates = (root, box) => { const b = box.getBoundingClientRect(); return [...root.querySelectorAll('.qk-side,.qk-legend')].map(el => { const r = el.getBoundingClientRect(); return [r.left - b.left, r.top - b.top, r.right - b.left, r.bottom - b.top] }) };
 
   function layout(root) {
-    const list = root.querySelector('.qk-list'), stats = root.querySelector('.qk-stats');
-    const fit = () => { const n = root.clientWidth < 620; root.classList.toggle('narrow', n); list.style.bottom = n ? (stats.offsetHeight + 14) + 'px' : '' };
+    const fit = () => root.classList.toggle('narrow', root.clientWidth < 620);
     new ResizeObserver(fit).observe(root); fit(); return () => root.classList.contains('narrow');
   }
 
@@ -90,7 +109,18 @@
       // always-visible info tags on the strongest quakes
       .htmlElementsData(labelled).htmlAltitude(.02)
       .htmlElement(x => { const el = document.createElement('div'); el.className = 'qtag'; el.style.setProperty('--qc', col(x.mag)); el.innerHTML = tagHTML(x); el.onclick = () => focus(q.indexOf(x)); x._el = el; return el });
-    if (typeof g.htmlElementVisibilityModifier === 'function') g.htmlElementVisibilityModifier((el, vis) => { el.style.opacity = vis ? 1 : 0 });
+    if (typeof g.htmlElementVisibilityModifier === 'function') g.htmlElementVisibilityModifier((el, vis) => { el.dataset.vis = vis ? 1 : 0 });
+    // tags never sit under the list or legend, off the edge, or on top of each other (the focused / stronger one wins)
+    const sep = setInterval(() => {
+      if (!root.isConnected) return clearInterval(sep);
+      const b = box.getBoundingClientRect(), taken = plates(root, box);
+      [...labelled].sort((a, c) => (c._el?.classList.contains('on') ? 1 : 0) - (a._el?.classList.contains('on') ? 1 : 0) || c.mag - a.mag).forEach(x => {
+        const tg = x._el?.querySelector('.tg'); if (!tg) return;
+        const r0 = tg.getBoundingClientRect(), r = [r0.left - b.left, r0.top - b.top, r0.right - b.left, r0.bottom - b.top];
+        const hit = x._el.dataset.vis === '0' || r[0] < 4 || r[1] < 4 || r[2] > b.width - 4 || r[3] > b.height - 4 || taken.some(o => r[0] < o[2] + 4 && r[2] > o[0] - 4 && r[1] < o[3] + 4 && r[3] > o[1] - 4);
+        tg.style.opacity = hit ? 0 : 1; if (!hit) taken.push(r);
+      });
+    }, 250);
     g.controls().autoRotate = false;
     new ResizeObserver(() => g.width(box.clientWidth).height(box.clientHeight)).observe(box);
 
@@ -125,7 +155,7 @@
     const markers = q.map((x, i) => {
       const size = Math.round(Math.min(160, 14 * Math.pow(1.55, x.mag - 2)));
       const m = L.marker([x.lat, x.lng], { icon: L.divIcon({ className: '', iconSize: [0, 0], html: `<div class="qpin" style="--qc:${col(x.mag)}"><i style="width:${size}px;height:${size}px"></i><i style="width:${size}px;height:${size}px"></i><i style="width:${size}px;height:${size}px"></i><s></s></div>` }) }).addTo(map);
-      const tip = `<b>M${x.mag}</b>${esc(short(x.place))}<br>${ago(x.time)} · ${x.depth} km deep`;
+      const tip = `<b>M${x.mag}</b>${esc(brief(x.place))}<small>${ago(x.time)} · ${x.depth} km deep${tsu(x)}</small>`;
       m.bindTooltip(tip, { permanent: true, direction: 'top', offset: [0, -8], className: 'qtip', opacity: 1 });
       m.getTooltip().getElement?.()?.style.setProperty('--qc', col(x.mag));
       m.on('tooltipopen', e => e.tooltip.getElement().style.setProperty('--qc', col(x.mag)));
@@ -136,17 +166,16 @@
     // show permanent tags on the strongest quakes that fit on screen without overlapping each other or the panels
     let picked = -1;
     function relabel() { 
-      const W = box.clientWidth, H = box.clientHeight, taken = [];
-      for (const el of root.querySelectorAll('.qk-stats,.qk-legend')) { const r = el.getBoundingClientRect(), b = box.getBoundingClientRect(); taken.push([r.left - b.left, r.top - b.top, r.right - b.left, r.bottom - b.top]) }
-      const lr = root.querySelector('.qk-list').getBoundingClientRect(), br = box.getBoundingClientRect(), L0 = narrow() ? 0 : lr.right - br.left, B0 = narrow() ? lr.top - br.top : H;
+      const W = box.clientWidth, H = box.clientHeight, taken = plates(root, box);
+      const lr = root.querySelector('.qk-side').getBoundingClientRect(), br = box.getBoundingClientRect(), L0 = narrow() ? 0 : lr.right - br.left, B0 = narrow() ? lr.top - br.top : H;
       const max = narrow() ? 5 : 10; let n = 0;
       q.forEach((x, i) => {
         const t = markers[i].getTooltip(), el = t.getElement(); if (!el) return;
-        const p = map.latLngToContainerPoint([x.lat, x.lng]), w = Math.min(230, 60 + short(x.place).length * 5.6), h = 42;
-        const r = [p.x - w / 2, p.y - h - 12, p.x + w / 2, p.y - 6];
-        const ok = i === picked || (n < max && p.x > L0 + 20 && r[2] < W + 40 && r[1] > 0 && p.y < B0 && !taken.some(o => r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1]));
+        el.style.display = ''; const p = map.latLngToContainerPoint([x.lat, x.lng]), w = el.offsetWidth || 220, h = el.offsetHeight || 46;
+        const r = [p.x - w / 2, p.y - h - 14, p.x + w / 2, p.y - 6];
+        const ok = i === picked || (n < max && r[0] > L0 + 4 && r[2] < W - 4 && r[1] > 4 && p.y < B0 - 8 && !taken.some(o => r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1]));
         if (ok) { taken.push(r); n++ }
-        el.style.display = ok ? '' : 'none';
+        el.style.display = ok ? '' : 'none'; if (ok) t.update(); // Leaflet placed it while hidden (width 0): re-centre
       });
     }
     markers.forEach(m => { m.on('mouseover', () => { const el = m.getTooltip().getElement(); el.style.display = ''; el.style.zIndex = 9999 }); m.on('mouseout', () => { m.getTooltip().getElement().style.zIndex = ''; relabel() }) });
@@ -160,7 +189,7 @@
     new ResizeObserver(() => { map.invalidateSize(); relabel() }).observe(box);
     setTimeout(() => {
       map.invalidateSize(); relabel();
-      const list = root.querySelector('.qk-list'), pad = narrow() ? { paddingTopLeft: [20, 50], paddingBottomRight: [20, list.offsetHeight + 70] } : { paddingTopLeft: [list.offsetWidth + 30, 50], paddingBottomRight: [30, 60] };
+      const list = root.querySelector('.qk-side'), pad = narrow() ? { paddingTopLeft: [20, 50], paddingBottomRight: [20, list.offsetHeight + 70] } : { paddingTopLeft: [list.offsetWidth + 30, 50], paddingBottomRight: [30, 60] };
       if (q.length > 1) map.flyToBounds(L.latLngBounds(q.map(x => [x.lat, x.lng])), { duration: 1.8, maxZoom: 6, ...pad });
     }, 400);
   }
@@ -170,7 +199,7 @@
     const q = await load(region && range === 'day' ? 'week' : range, region);
     const span = { day: 'last 24 hours', week: 'past week', month: 'past month, significant only' }[region && range === 'day' ? 'week' : range];
     if (!q.length) return say(region ? `No recorded earthquakes near ${region} in the ${span}.` : 'No recorded earthquakes right now.');
-    const title = `SEISMIC ACTIVITY · ${region ? region.toUpperCase() + ' · ' : ''}${span.toUpperCase()}`;
+    const title = (region ? region.replace(/\b\w/g, c => c.toUpperCase()) + ', ' : '') + span.replace(/^./, c => c.toUpperCase());
     await (view === 'map' ? onMap(q, title) : onGlobe(q, title));
     const top = q[0];
     return say(`${q.length} earthquakes in the ${span}${region ? ' near ' + region : ''}. The strongest was magnitude ${top.mag}, ${top.place}, ${ago(top.time).replace('ago', 'ago')}${top.tsunami ? ', with a tsunami alert' : ''}.`);
