@@ -23,6 +23,17 @@ const ASKS = [
   ['money', ['how much is 5000 baht in pounds?']],
   ['markets', ["how's the FTSE doing today?"]],
   ['lists', ["what's on my shopping list?"]],
+  ['cinema', ["what's on at the cinema tonight?"]],
+  ['best time', ["when's the best time for a run today?"]],
+  ['spending', ['how much have I spent this week?']],
+  ['parcels', ['where are my parcels?']],
+  ['visa', ['how many days are left on my visa?']],
+  ['dates', ['any birthdays coming up?']],
+  ['translate', ['how do I say thank you very much in Thai?']],
+  ['trips', ['what trips have I got coming up?']],
+  ['reminders', ['what reminders have I got?']],
+  ['home', ['is anything left on at home?']],
+  ['memory', ['what do you know about me?']],
 ];
 
 export async function runSelfTest({ force = false } = {}) {
