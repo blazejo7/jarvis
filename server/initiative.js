@@ -156,12 +156,14 @@ export async function ackAlarm(id, action = 'stop', minutes = 9) {
   finish(a, 'stopped'); saveAlarms(list);
   const st = state(); st.wokeAt = Date.now(); st.day = today(); saveState(st);
   // the moment you stop the alarm, Jarvis briefs you (mornings only)
-  const b = parts(Date.now()).h < 13 ? await morningBriefing().catch(() => null) : null;
+  const b = settings().brief && parts(Date.now()).h < 13 ? await morningBriefing().catch(() => null) : null;
   return { ok: true, stopped: true, say: b?.brief ? null : b?.text, brief: b?.brief || null };
 }
 
 /* ---------- initiative: check-ins, questions, briefings ---------- */
-const DEFAULTS = { on: true, quietFrom: '22:30', quietTo: '07:30', perDay: 5, minGap: 90, city: process.env.HOME_CITY || '', evening: '21:30' };
+// Szymon (2026-12-17): no briefings or chat out of nowhere. Morning brief and evening wrap only if he turns them on;
+// otherwise Jarvis speaks up only for things that are genuinely time-sensitive.
+const DEFAULTS = { on: true, quietFrom: '22:30', quietTo: '07:30', perDay: 3, minGap: 120, city: process.env.HOME_CITY || '', evening: '21:30', brief: false, wrap: false };
 export const settings = () => ({ ...DEFAULTS, ...(kv.get('initiative') || {}) });
 const today = () => { const p = parts(Date.now()); return `${p.y}-${p.mo}-${p.d}` };
 function state() { const s = kv.get('initiativeState') || {}; return s.day === today() ? s : { day: today(), count: 0, last: s.last || 0, sent: (s.sent || []).slice(-12), briefed: false, evening: false } }
@@ -207,7 +209,7 @@ async function todayLine() {
 
 export async function decide(force = false) {
   const s = settings(), st = state();
-  const sys = `You are the initiative of Jarvis, a personal AI assistant like the one in Iron Man. Every few minutes you decide whether Jarvis should message its user unprompted. Be genuinely useful and a little proactive, never spammy: a check-in, a question that helps you learn about them, a nudge about something scheduled, or a useful update. Questions should be short and specific, one at a time. Never repeat or rephrase something already sent today. Reply with ONLY a JSON object: {"act": true|false, "kind": "question"|"update"|"nudge", "text": "what Jarvis says, max 2 sentences, spoken style"}.`;
+  const sys = `You are the initiative of Jarvis, a personal AI assistant. Every few minutes you decide whether Jarvis should speak up unprompted. The user dislikes being interrupted: act ONLY when something is genuinely time-sensitive right now, such as something scheduled soon that needs preparing or leaving for, a deadline or payment due today, or something they promised someone that is now due. Never brief them, never make small talk, never check in just to check in, never ask questions to get to know them. When in doubt, act: false. Reply with ONLY a JSON object: {"act": true|false, "kind": "question"|"update"|"nudge", "text": "what Jarvis says, max 2 sentences, spoken style"}.`;
   const ctx = `Local time: ${new Date().toLocaleString('en-GB', { timeZone: TZ(), dateStyle: 'full', timeStyle: 'short' })}.
 ${force ? 'The user asked you to check in now, so act: true.' : `Unprompted messages sent today: ${st.count} of ${s.perDay}.`}
 Already sent today: ${st.sent.filter(x => x.day === today()).map(x => '"' + x.text + '"').join(' ') || 'none'}
@@ -215,7 +217,6 @@ Scheduled: ${upcoming()}
 Today (calendar and tasks): ${await todayLine()}
 Known facts about the user: ${facts().slice(-40).join('; ') || 'almost nothing yet'}
 People and things in their life (bring one up if something is owed, promised or due): ${peopleDigest(10) || 'none yet'}
-Things you would like to learn (ask about ones not in the facts): ${CURIOUS.join('; ')}
 Recent activity (oldest first):
 ${recent(18).map(e => `${e.at.slice(11, 16)} ${e.kind}: ${e.text.slice(0, 160)}`).join('\n')}`;
   const raw = await askTier('free', { system: sys, messages: [{ role: 'user', content: ctx }], maxTokens: 300 });
@@ -231,8 +232,8 @@ export async function initiativeTick(force = false) {
     const s = settings(), st = state(), now = Date.now();
     if (!force && (!s.on || quiet(s))) return null;
     // morning briefing on the first waking tick if no alarm already did it
-    if (!force && !st.briefed && nowHM() >= toMin(s.quietTo) && nowHM() < 13 * 60) { await morningBriefing(); return 'briefing' }
-    if (!force && !st.evening && nowHM() >= toMin(s.evening)) {
+    if (!force && s.brief && !st.briefed && nowHM() >= toMin(s.quietTo) && nowHM() < 13 * 60) { await morningBriefing(); return 'briefing' }
+    if (!force && s.wrap && !st.evening && nowHM() >= toMin(s.evening)) {
       st.evening = true; saveState(st);
       const text = await compose(`It's evening. In under 35 words, check in with the user like Jarvis: ${publicAlarms().length ? 'mention their next alarm (' + publicAlarms()[0].at + ')' : 'offer to set a wake-up alarm for tomorrow'}, and ask if there is anything to remember or prepare for tomorrow. Scheduled: ${upcoming()}`);
       await deliver({ kind: 'question', text }); return 'evening';
@@ -299,6 +300,7 @@ function saveSettings(b) {
   for (const k of ['quietFrom', 'quietTo', 'evening']) if (hm(b[k])) s[k] = b[k];
   if (Number.isFinite(+b.perDay) && b.perDay !== '' && +b.perDay >= 0) s.perDay = Math.min(20, Math.round(+b.perDay));
   if (Number.isFinite(+b.minGap) && +b.minGap >= 15) s.minGap = Math.min(600, Math.round(+b.minGap));
+  for (const k of ['brief', 'wrap']) if (typeof b[k] === 'boolean') s[k] = b[k];
   if (typeof b.city === 'string' && b.city.trim()) s.city = b.city.trim().slice(0, 80);
   kv.set('initiative', s); broadcast({ type: 'settings', settings: s });
   return s;
@@ -317,9 +319,9 @@ registerTools([
   { name: 'cancel_alarm', strict: true, description: 'Cancel alarms. match is "all", a time like "07:00", or words from the label.', input_schema: obj({ match: { type: 'string' } }), run: i => cancelAlarms(i.match) },
   {
     name: 'checkin_settings', strict: true,
-    description: 'Change how Jarvis checks in by itself: on (true/false), per_day (max unprompted messages a day, -1 to keep), quiet_from / quiet_to (HH:MM, "" to keep), city for weather in briefings ("" to keep). Use for "stop checking in", "don\'t message me after 10pm", "I live in London".',
-    input_schema: obj({ on: { type: 'boolean' }, per_day: { type: 'number' }, quiet_from: { type: 'string' }, quiet_to: { type: 'string' }, city: { type: 'string' } }),
-    run: i => saveSettings({ on: i.on, perDay: i.per_day >= 0 ? i.per_day : undefined, quietFrom: i.quiet_from, quietTo: i.quiet_to, city: i.city }),
+    description: 'Change how Jarvis checks in by itself: on (true/false), per_day (max unprompted messages a day, -1 to keep), quiet_from / quiet_to (HH:MM, "" to keep), city for weather in briefings ("" to keep), morning_brief / evening_wrap ("on", "off" or "" to keep; both off unless the user asks). Use for "stop checking in", "don\'t message me after 10pm", "I live in London", "brief me every morning".',
+    input_schema: obj({ on: { type: 'boolean' }, per_day: { type: 'number' }, quiet_from: { type: 'string' }, quiet_to: { type: 'string' }, city: { type: 'string' }, morning_brief: { type: 'string', enum: ['on', 'off', ''] }, evening_wrap: { type: 'string', enum: ['on', 'off', ''] } }),
+    run: i => saveSettings({ on: i.on, perDay: i.per_day >= 0 ? i.per_day : undefined, quietFrom: i.quiet_from, quietTo: i.quiet_to, city: i.city, brief: i.morning_brief ? i.morning_brief === 'on' : undefined, wrap: i.evening_wrap ? i.evening_wrap === 'on' : undefined }),
   },
 ]);
 

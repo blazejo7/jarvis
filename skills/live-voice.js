@@ -32,7 +32,7 @@
 
   /* ---------------- session state ---------------- */
   let st = 'off'; // off | connecting | live | closing
-  let pc = null, dc = null, mic = null, audioEl = null, prov = null, kick = null;
+  let pc = null, dc = null, mic = null, audioEl = null, prov = null, kick = null, voiceChanged = false;
   let lastActivity = 0, busy = 0, idleT = 0, closeT = 0, opener = null;
   let turns = [], saved = 0, delegated = 0; // conversation transcript; index of the last user turn handed to the brain
   let lastUserDelta = 0, sink = null; // sink: collects what skills say while the brain works, to send back as one result
@@ -172,6 +172,7 @@
         const line = buf.slice(0, i).replace(/^data: /, ''); buf = buf.slice(i + 2);
         let ev; try { ev = JSON.parse(line) } catch { continue }
         if (ev.type === 'say') said += ev.text + ' ';
+        else if (ev.type === 'voice_changed') voiceChanged = true;
         else if (ev.type !== 'done') { try { window.brain?.event?.(ev) } catch (e) { console.warn(e) } } // panels, approvals, badges
       }
       touch();
@@ -212,6 +213,10 @@
       if (prov === 'gemini') send({ event_type: 'function_result', call_id: id, name: 'ask_jarvis', is_error: false, result: { say: result } });
       else send({ type: 'session.commentary.append', event_id: 'res_' + Date.now().toString(36), delegation_id: id, content: result.slice(0, 1800) });
       turns.push({ role: 'assistant', text: '', done: true }); // keep the next user words separate
+      if (voiceChanged) { // a voice is fixed per session: reconnect with the new one and let it speak
+        voiceChanged = false;
+        setTimeout(() => { close('voice change'); const t0 = Date.now(); const again = () => st === 'off' ? open({ say: 'This is my new voice. Better?' }) : Date.now() - t0 < 8000 && setTimeout(again, 200); setTimeout(again, 300) }, 2500);
+      }
     } finally { busy = Math.max(0, busy - 1); touch() }
   }
 
