@@ -35,16 +35,21 @@ async function askServer(text) {
       const line = buf.slice(0, i).replace(/^data: /, ''); buf = buf.slice(i + 2);
       let ev; try { ev = JSON.parse(line) } catch { continue }
       if (ev.type === 'say') { J.queueSpeak(ev.text); said += ev.text + ' ' }
-      else if (ev.type === 'show' && ev.tool === 'approval') showApproval(ev.input)
-      else if (ev.type === 'show' && ev.tool === 'booking_options') showBooking(ev.input)
-      else if (ev.type === 'show' && ev.tool === 'morning_brief') window.dispatchEvent(new CustomEvent('jarvis:brief', { detail: { brief: ev.input } })) // skills/brief.js plays and reads it
-      else if (ev.type === 'show') { runTool(SERVER_TOOL_MAP[ev.tool] || ev.tool, ev.input) }
-      else if (ev.type === 'tier') showTier(ev)
-      else if (ev.type === 'recall') dispatchEvent(new CustomEvent('jarvis:recall', { detail: ev })) // long-term memory spark
-      else if (ev.type === 'panel') { window.JarvisUI?.show(ev.panel || ev) } // rich panels: map, globe, slides, cards, table, tasks, stats...
+      else onServerEvent(ev);
     }
   }
   if (said.trim()) J.log('j', said.trim());
+}
+// Everything the server brain streams besides speech: panels, approvals, model badge, memory sparks.
+// Also used by the live voice (skills/live-voice.js) for requests it hands to the brain.
+function onServerEvent(ev) {
+  if (ev.type === 'show' && ev.tool === 'approval') showApproval(ev.input)
+  else if (ev.type === 'show' && ev.tool === 'booking_options') showBooking(ev.input)
+  else if (ev.type === 'show' && ev.tool === 'morning_brief') window.dispatchEvent(new CustomEvent('jarvis:brief', { detail: { brief: ev.input } })) // skills/brief.js plays and reads it
+  else if (ev.type === 'show') { runTool(SERVER_TOOL_MAP[ev.tool] || ev.tool, ev.input) }
+  else if (ev.type === 'tier') showTier(ev)
+  else if (ev.type === 'recall') dispatchEvent(new CustomEvent('jarvis:recall', { detail: ev })) // long-term memory spark
+  else if (ev.type === 'panel') { window.JarvisUI?.show(ev.panel || ev) } // rich panels: map, globe, slides, cards, table, tasks, stats...
 }
 const SERVER_TOOL_MAP = {};
 
@@ -164,6 +169,7 @@ async function runTool(name, input) {
     else if (name === 'show_panel' && window.JarvisUI) window.JarvisUI.show(input);
     else if (name === 'show_home' && J.home) await J.home.show(input);
     else if (name === 'show_memory') window.JarvisMemory?.show(input.focus || '');
+    else if (name === 'panel_command') return await J.panelCommand(input.command);
     return { ok: true };
   } catch (e) { return { ok: false, error: String(e.message || e) } }
 }
@@ -232,7 +238,7 @@ async function ask(text) {
   while (history.length && (history[0].role !== 'user' || typeof history[0].content !== 'string')) history.shift();
 }
 
-window.brain = { ready: () => !!(server && getTok()) || !!client, ask: async t => { try { return server && getTok() ? await askServer(t) : await ask(t) } catch (e) { console.error(e); history.length = 0; return window.J.say('My brain link failed: ' + (e.status === 401 ? 'that API key was rejected.' : (e.message || 'unknown error'))) } } };
+window.brain = { event: onServerEvent, server: () => server, ready: () => !!(server && getTok()) || !!client, ask: async t => { try { return server && getTok() ? await askServer(t) : await ask(t) } catch (e) { console.error(e); history.length = 0; return window.J.say('My brain link failed: ' + (e.status === 401 ? 'that API key was rejected.' : (e.message || 'unknown error'))) } } };
 
 // Link a device to the brain by voice (no typing the token): see server/pair.js.
 const WORDS = { zero: 0, oh: 0, o: 0, nought: 0, one: 1, won: 1, two: 2, to: 2, too: 2, three: 3, four: 4, for: 4, five: 5, six: 6, seven: 7, eight: 8, ate: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };

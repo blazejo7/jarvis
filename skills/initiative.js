@@ -157,8 +157,10 @@
       else if (r.say) say(r.say); else say(`Good ${new Date().getHours() < 12 ? 'morning' : 'day'}, ${J.name()}.`);
     } catch { say('Alarm stopped.') }
   }
-  J.addIntent(/^(?:stop(?: the)? alarm|turn off(?: the)? alarm|i'?m up|i'?m awake|alarm off)$/, () => ringing ? ack('stop') : say('No alarm is ringing.'));
-  J.addIntent(/^snooze(?: the alarm)?(?: for (\d+) minutes?)?$/, () => ringing ? ack('snooze') : say('Nothing to snooze.'));
+  // Only while an alarm rings, so they answer instantly on this screen even with the brain linked.
+  const whileRinging = re => ({ [Symbol.match]: t => ringing ? String(t).match(re) : null });
+  J.addIntent(whileRinging(/^(?:(?:ok |okay |alright )?(?:stop(?: the)? alarm|turn (?:it |the alarm )?off|turn off(?: the)? alarm|i'?m up|i'?m awake|alarm off|stop(?: it)?))$/), () => ack('stop'));
+  J.addIntent(whileRinging(/^snooze(?: the alarm| it)?(?: for (\d+) minutes?)?$/), () => ack('snooze'));
 
   /* ---------------- nightstand mode ---------------- */
   const night = document.createElement('div'); night.id = 'nightX';
@@ -278,7 +280,7 @@
     const x = card.querySelector('.x'); x.innerHTML = '<i></i>';
     card.classList.add('on');
     let i = 0; const txt = e.text, iv = setInterval(() => { i += 2; x.innerHTML = esc(txt.slice(0, i)) + (i < txt.length ? '<i></i>' : ''); if (i >= txt.length) clearInterval(iv) }, 22);
-    setTimeout(() => say(txt), 350); // spoken + in the comms log
+    setTimeout(() => (window.JLive && window.JLive.speakFirst(txt, e.at + ':' + txt.slice(0, 24))) || say(txt), 350); // the live voice opens a conversation; else spoken + in the comms log
     cardT = setTimeout(() => card.classList.remove('on'), 45000);
   }
   J.addIntent(/^(?:check in(?: with me)?(?: now)?|ask me (?:something|a question)|what(?:'s| is) on your mind|anything for me)$/, async () => {

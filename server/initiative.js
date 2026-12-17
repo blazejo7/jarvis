@@ -9,7 +9,7 @@ import { digest as peopleDigest } from './people.js';
 import { registerTools, setNotifier, getWeather } from './tools.js';
 import { sendTelegram } from './telegram.js';
 import { canCallMe as phoneReady, callMe } from './phone.js';
-import { buildBrief } from './brief.js';
+import { buildBrief, briefDay } from './brief.js';
 
 const TZ = () => process.env.TZ || 'Asia/Bangkok';
 const MIN = 60000;
@@ -196,6 +196,15 @@ What you know about them: ${facts().slice(-30).join('; ') || 'not much yet'}`);
 const CURIOUS = ['their usual wake-up time and whether to set a daily alarm', 'their home city (for weather)', 'what they are working on this week', 'the people they deal with most (business partner, accountant, suppliers)', 'what a great day looks like for them', 'habits they want to keep (gym, reading, sleep)', 'upcoming trips, deadlines or bills'];
 
 /** Ask the model whether Jarvis should say something right now. Returns {act, kind, text}. */
+const hhmm = ms => new Date(ms).toLocaleTimeString('en-GB', { timeZone: TZ(), hour: '2-digit', minute: '2-digit' });
+async function todayLine() {
+  const d = await Promise.race([briefDay().catch(() => null), new Promise(r => setTimeout(() => r(null), 4000))]);
+  if (!d) return 'unknown';
+  const left = d.items.filter(x => x.start >= Date.now() - 30 * MIN).map(x => `${x.allDay ? 'all day' : hhmm(x.start)} ${x.title}`);
+  const tasks = d.tasks.map(t => `${t.title}${t.overdue ? ' (overdue)' : ''}`);
+  return [left.length ? left.join('; ') : d.calendar ? 'nothing else in the calendar' : 'calendar not connected', tasks.length ? 'tasks due: ' + tasks.join('; ') : ''].filter(Boolean).join('. ');
+}
+
 export async function decide(force = false) {
   const s = settings(), st = state();
   const sys = `You are the initiative of Jarvis, a personal AI assistant like the one in Iron Man. Every few minutes you decide whether Jarvis should message its user unprompted. Be genuinely useful and a little proactive, never spammy: a check-in, a question that helps you learn about them, a nudge about something scheduled, or a useful update. Questions should be short and specific, one at a time. Never repeat or rephrase something already sent today. Reply with ONLY a JSON object: {"act": true|false, "kind": "question"|"update"|"nudge", "text": "what Jarvis says, max 2 sentences, spoken style"}.`;
@@ -203,6 +212,7 @@ export async function decide(force = false) {
 ${force ? 'The user asked you to check in now, so act: true.' : `Unprompted messages sent today: ${st.count} of ${s.perDay}.`}
 Already sent today: ${st.sent.filter(x => x.day === today()).map(x => '"' + x.text + '"').join(' ') || 'none'}
 Scheduled: ${upcoming()}
+Today (calendar and tasks): ${await todayLine()}
 Known facts about the user: ${facts().slice(-40).join('; ') || 'almost nothing yet'}
 People and things in their life (bring one up if something is owed, promised or due): ${peopleDigest(10) || 'none yet'}
 Things you would like to learn (ask about ones not in the facts): ${CURIOUS.join('; ')}
@@ -238,6 +248,23 @@ export async function initiativeTick(force = false) {
     return d;
   } catch (e) { console.error('initiative failed', e.message); return null }
   finally { busy = false }
+}
+
+/* ---------- heads-up shortly before anything in the calendar ---------- */
+// Not counted against the daily check-in limit: it's what an assistant who knows your day would do.
+export async function headsUp(now = Date.now(), day) {
+  const s = settings();
+  if (!s.on || quiet(s)) return null;
+  if (day === undefined) day = await briefDay(now).catch(() => null);
+  const lead = (+s.lead || 15) * MIN;
+  const seen = Object.fromEntries(Object.entries(kv.get('headsUp') || {}).filter(([, t]) => now - t < 36 * 3600e3));
+  const x = (day?.items || []).find(i => i.kind === 'event' && !i.allDay && i.start > now && i.start - now <= lead && !seen[i.title + '@' + i.start]);
+  if (!x) return null;
+  seen[x.title + '@' + x.start] = now; kv.set('headsUp', seen);
+  const mins = Math.max(1, Math.round((x.start - now) / MIN));
+  const text = `Heads up: ${x.title}${x.location ? ' at ' + x.location : ''} starts in ${mins} minute${mins === 1 ? '' : 's'}, at ${hhmm(x.start)}.`;
+  await deliver({ kind: 'nudge', text, title: 'COMING UP' });
+  return { title: x.title, start: x.start, text };
 }
 
 /* ---------- HTTP ---------- */
@@ -300,4 +327,5 @@ export function startInitiative() {
   setNotifier(async text => (await deliver({ kind: 'reminder', text: text.replace(/^Reminder:\s*/, ''), urgent: true })).length > 0);
   setInterval(tickAlarms, 5000);
   setTimeout(() => { initiativeTick(); setInterval(() => initiativeTick(), 10 * MIN) }, 2 * MIN);
+  setInterval(() => headsUp().catch(e => console.error('heads-up failed', e.message)), 2 * MIN);
 }

@@ -249,6 +249,22 @@ Any other server: `MCP_SERVERS='[{"id":"name","url":"https://…/mcp","headers":
 | "Plot sin x and cos x" / "Graph x squared" | Glowing, zoomable function plots |
 | "Record my screen" / "Stop recording" | Screen recording with a REC badge and a save button |
 | "Play something to focus to" (or calm, energy, dark) / "Stop the music" | Endless generative ambient music with a live audio ring |
+## Live voice: talk to him like a person
+
+Say "Jarvis" and a real-time speech-to-speech model takes the conversation: replies start in about half a second, you can interrupt him mid-sentence, and he remembers what was said earlier today.
+
+- **One brain.** The voice model only talks. Whenever something needs doing (a panel, places, weather, email, alarms, bookings, memory, the house, the business), it hands the request to Jarvis's own brain on the server, the same one with every tool and skill, which opens the panels on screen and passes the result back for the voice to say. No keyword commands sit in between.
+- **Speaks first.** Check-ins, briefings and a heads-up 15 minutes before anything in your calendar open a live conversation on the screen you're using, and Jarvis starts talking. Other screens show the card quietly; with no screen open it goes to push, Telegram, then a call.
+- **Pay only while talking.** The session opens on the wake word (or a tap on the orb) and closes after 40 seconds of quiet. Say "that's all" to end it sooner, "live voice off/on" to switch.
+
+| Setting | What it does |
+| --- | --- |
+| `OPENAI_API_KEY` | Turns it on with OpenAI GPT-Live (`gpt-live-1.1`, $0.05 per active minute). |
+| `GEMINI_API_KEY` + `LIVE_PROVIDER=gemini` | Uses Google Gemini Live 1 instead (billed per token). Used automatically if it's the only key. |
+| `LIVE_VOICE` | GPT-Live voice, default `vesper` (British). `LIVE_MODEL` overrides the model. |
+
+Without either key, Jarvis keeps the browser voice and works exactly as before. Code: `server/voice.js` (sessions, day context, hand-over to the brain), `skills/live-voice.js` (WebRTC, transcripts, delegation).
+
 ## Neural voice and interrupting
 
 | Say | What happens |

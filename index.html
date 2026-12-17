@@ -256,18 +256,19 @@ let muted=false;
 let lastCap='';function capAt(text,i){if(i==null)return;const ss=text.match(/[^.!?]+[.!?]*\s*/g)||[text];let n=0;for(const x of ss){if(i<n+x.length){const c=x.trim();if(c&&c!==lastCap){lastCap=c;UI.caption(c)}return}n+=x.length}}
 function say(text,{silent=false}={}){
  log('j',text);setStatus('');
+ if(!silent&&!muted&&window.JLive&&window.JLive.speak(text))return Promise.resolve(); // live voice says it in its own voice
  if(muted||silent||!('speechSynthesis' in window))return Promise.resolve();
  return new Promise(res=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text.replace(/J\.A\.R\.V\.I\.S\./g,'Jarvis'));if(voice)u.voice=voice;u.rate=1.02;u.pitch=.92;u.onboundary=e=>{UI.orb.pulse();capAt(text,e&&e.charIndex)};
   u.onstart=()=>{mode='speak';setStatus('SPEAKING');pauseRec()};u.onend=u.onerror=()=>{mode='idle';setStatus(wake?'LISTENING FOR "JARVIS"':'STANDBY');resumeRec();res()};speechSynthesis.speak(u)});
 }
 /* streaming speech queue: speak sentences as they arrive, no dead air */
 const q=[];let qBusy=false;
-function queueSpeak(text){if(!text.trim())return;q.push(text);if(!qBusy)nextQ()}
+function queueSpeak(text){if(!text.trim())return;if(!muted&&window.JLive&&window.JLive.speak(text))return;q.push(text);if(!qBusy)nextQ()}
 function nextQ(){const t=q.shift();if(!t){qBusy=false;mode='idle';setStatus(wake?'LISTENING FOR "JARVIS"':'STANDBY');resumeRec();return}qBusy=true;
  if(muted||!('speechSynthesis' in window)){nextQ();return}
  const u=new SpeechSynthesisUtterance(t);if(voice)u.voice=voice;u.rate=1.05;u.pitch=.92;u.onboundary=()=>UI.orb.pulse();u.onstart=()=>{UI.caption(t);mode='speak';setStatus('SPEAKING');pauseRec()};u.onend=u.onerror=()=>nextQ();speechSynthesis.speak(u)}
 const fillers=['On it.','One moment.','Right away.','Let me check.','Working on it.','Give me a second.','Looking into it now.'];
-function filler(){let f=fillers[Math.random()*fillers.length|0];if(Math.random()<.4)f=f.replace(/\.$/,', '+userName+'.');speechSynthesis.cancel();q.length=0;queueSpeak(f);return f}
+function filler(){if(window.JLive&&window.JLive.on())return'';let f=fillers[Math.random()*fillers.length|0];if(Math.random()<.4)f=f.replace(/\.$/,', '+userName+'.');speechSynthesis.cancel();q.length=0;queueSpeak(f);return f}
 function setStatus(s){if(s)$('#status').textContent=s}
 
 /* ---------- holo window manager (ui/wm.js): panels tile, the orb docks in the corner ---------- */
@@ -511,7 +512,10 @@ async function run(raw,fromClick,depth=0){
   const brainUp=!!(window.brain&&window.brain.ready());
   let pk=false;
   for(const it of intents){
-   if(!pk&&CORE_INTENTS.has(it)){pk=true;const p=window.plugins&&window.plugins.match(clean);if(p)return await window.plugins.exec(p,text)}
+   // With the brain linked, only follow-ups for a panel that is open (context-gated matchers) run locally;
+   // everything else goes to the one brain, which picks the skill, panel or tool itself.
+   if(brainUp&&(it[0] instanceof RegExp))continue;
+   if(!pk&&CORE_INTENTS.has(it)){pk=true;const p=!brainUp&&window.plugins&&window.plugins.match(clean);if(p)return await window.plugins.exec(p,text)}
    if(it[2]===OFF&&brainUp)continue;
    const m=clean.match(it[0]);if(m)return await it[1](m)}
   if(brainUp){setStatus('THINKING');mode='think';return await window.brain.ask(text)}
@@ -541,7 +545,7 @@ function commandIn(f){
 // Speed: browsers take up to a second to finalise speech. Short instant phrases ("hi Jarvis", "what time is it")
 // are answered from the half-heard words once they hold still for a moment.
 let earlyT=0,fired=null,firedAt=0;
-function early(interim){clearTimeout(earlyT);const cmd=commandIn(interim);if(cmd==null)return;const c=norm(cmd).replace(/^(?:hey |ok |okay )?jarvis\s*/,'');
+function early(interim){clearTimeout(earlyT);if(window.JLive&&window.JLive.ready())return;const cmd=commandIn(interim);if(cmd==null)return;const c=norm(cmd).replace(/^(?:hey |ok |okay )?jarvis\s*/,'');
  if(!c||!isInstant(c)||mode==='speak')return;
  earlyT=setTimeout(()=>{if(fired!=null&&Date.now()-firedAt<8000)return;fired=c;firedAt=Date.now();sfx.listen();if(!c){once=true;mode='listen';setStatus('LISTENING');say(`Yes, ${userName}?`)}else run(c)},c?300:350)}
 function mkRec(){
@@ -555,6 +559,7 @@ function mkRec(){
    // Already answered from the half-heard words? Only run what was said after them.
    if(fired!=null&&Date.now()-firedAt<8000){const done=fired;fired=null;const rest=norm(cmd).startsWith(done)?norm(cmd).slice(done.length).trim():norm(cmd)===done?'':norm(cmd);if(!rest||isInstant(rest))return;return run(rest)}
    fired=null;
+   if(window.JLive&&window.JLive.wake(cmd)){sfx.listen();once=false;return} // live voice: talk to the brain directly, no keyword routing
    if(!cmd){sfx.listen();once=true;mode='listen';setStatus('LISTENING');say(`Yes, ${userName}?`);return}
    if(wake&&!once)sfx.listen();once=false;run(cmd)}};
  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){wake=false;$('#wake').checked=false;say('I need microphone permission to hear you. Check your browser settings.',{silent:false})}};
@@ -563,7 +568,7 @@ function mkRec(){
 let vuOn=false;
 async function startVU(){if(vuOn||!navigator.mediaDevices||/Mobi|Android|iPhone/.test(navigator.userAgent))return;vuOn=true;
  try{const st=await navigator.mediaDevices.getUserMedia({audio:true});UI.orb.attachStream(st)}catch{vuOn=false}}
-function listenOnce(){startVU();dispatchEvent(new Event('jarvis:listen'));
+function listenOnce(){if(window.JLive&&window.JLive.ready()){if(window.JLive.on())window.JLive.end();else{sfx.listen();window.JLive.wake('')}return}startVU();dispatchEvent(new Event('jarvis:listen'));
  if(!SR){say('Voice input is not supported in this browser. Chrome, Edge or Safari work best. You can still type.');return}
  speechSynthesis.cancel();sfx.listen();
  if(wake){once=true;mode='listen';setStatus('LISTENING');return}
@@ -590,7 +595,13 @@ function start(){if(booted)return;booted=true;sfx.open();const b=$('#boot');b.st
  // unlock speech on iOS with an immediate utterance
  setTimeout(()=>say(document.documentElement.classList.contains('glass')?(SR?`${greet()}, ${userName}. Just say Jarvis when you need me.`:`${greet()}, ${userName}. This browser can't hear the wake word. Press slash to type to me.`):`${greet()}, ${userName}. Jarvis online. Tap the core or the microphone to talk, or type below.`),400);
  if((document.documentElement.classList.contains('glass')||store.get('wake',!/Mobi|Android|iPhone/.test(navigator.userAgent)))&&SR){wake=true;$('#wake').checked=true;mkRec();try{rec.start()}catch{}}}
-window.J={ui:UI,roomContext,store,holo,lib,getJSON,esc,sfx,run,addIntent:(re,fn)=>intents.unshift([re,fn]),addTry:t=>{tries.unshift(t);renderChips()},browse,openSite,slides,define,crypto,fx,iss,lookup,showMap,showGlobe,weather,closeHolo,say,setStatus,log,setMode:m=>mode=m,name:()=>userName,queueSpeak,filler,setName:n=>{userName=n;store.set('name',n)}};
+// The brain's panel_command: run a skill's own voice command (e.g. "next", "make it sliding") for an open panel.
+async function panelCommand(raw,gatedOnly){const t=String(raw||'').toLowerCase().replace(/^(hey |ok |okay )?jarvis[,.!]?\s*/,'').replace(/[.!?]+$/,'').replace(/\s+/g,' ').trim();
+ for(const it of intents){if(CORE_INTENTS.has(it)||(gatedOnly&&it[0] instanceof RegExp))continue;const m=t.match(it[0]);if(m){await it[1](m);return{handled:true}}}
+ return{handled:false,note:'No open panel understood that.'}}
+// Same, synchronous and limited to context-gated matchers: true if something on screen took the words.
+function panelCommandSync(t){for(const it of intents){if(CORE_INTENTS.has(it)||it[0] instanceof RegExp)continue;const m=String(t).match(it[0]);if(m){Promise.resolve(it[1](m)).catch(e=>console.error(e));return true}}return false}
+window.J={ui:UI,panelCommand,panelCommandSync,pauseRec,resumeRec,wakeOn:()=>wake,roomContext,store,holo,lib,getJSON,esc,sfx,run,addIntent:(re,fn)=>intents.unshift([re,fn]),addTry:t=>{tries.unshift(t);renderChips()},browse,openSite,slides,define,crypto,fx,iss,lookup,showMap,showGlobe,weather,closeHolo,say,setStatus,log,setMode:m=>mode=m,name:()=>userName,queueSpeak,filler,setName:n=>{userName=n;store.set('name',n)}};
 $('#boot').onclick=start;$('#boot').onkeydown=e=>{if(e.key==='Enter'||e.key===' ')start()};
 }
 </script>
@@ -609,6 +620,7 @@ $('#boot').onclick=start;$('#boot').onkeydown=e=>{if(e.key==='Enter'||e.key===' 
 <script src="skills/memory.js" defer></script>
 <script src="skills/gate.js" defer></script>
 <script src="skills/life.js" defer></script>
+<script src="skills/live-voice.js" defer></script>
 <script type="module" src="swarm-client.js"></script>
 </body>
 </html>
