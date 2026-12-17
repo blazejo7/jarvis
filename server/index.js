@@ -57,6 +57,16 @@ function auth(req, res, next) {
   return ok ? next() : res.status(401).json({ error: 'unauthorized' });
 }
 
+// Re-run the everyday-asks self-test on demand (at most every 10 minutes: each run costs a few model calls).
+let lastSelfTestRun = 0;
+app.post('/api/selftest/run', (req, res) => {
+  if (selfTest.running) return res.json({ ok: false, running: true });
+  if (Date.now() - lastSelfTestRun < 10 * 60e3) return res.status(429).json({ ok: false, retryInSec: Math.ceil((lastSelfTestRun + 10 * 60e3 - Date.now()) / 1000) });
+  lastSelfTestRun = Date.now();
+  runSelfTest({ force: true }).catch(e => console.error('selftest failed', e.message));
+  res.json({ ok: true, started: true });
+});
+app.get('/api/selftest', (req, res) => res.json({ ...selfTest, results: selfTest.results.map(r => r.ok ? { ...r, said: undefined } : r) })); // public: no reply text for passes
 app.get('/api/health', (req, res) => {
   const b = brains();
   res.json({ ok: true, brain: !!(b.claude || b.free.length), claude: b.claude, free: b.free, ais: b.ais, phone: canCallMe() ? (blandReady() ? 'bland' : 'twilio') : phoneReady(), phoneLast: phoneStatus.last ? { note: phoneStatus.last, minutesAgo: Math.round((Date.now() - phoneStatus.at) / 60000), webhook: !!phoneStatus.webhook } : null, telegram: telegramReady() ? (telegramPaired() ? 'paired' : 'unpaired') : false, desktop: !!desktopInfo(), voice: liveProvider(), voiceLast: voiceStatus.lastError ? { error: voiceStatus.lastError, minutesAgo: Math.round((Date.now() - voiceStatus.at) / 60000), okSince: voiceStatus.lastOk > voiceStatus.at } : null, connected: connectedSummary(), selfTest: selfTest.at ? { at: new Date(selfTest.at).toISOString(), commit: selfTest.commit, failed: selfTest.results.filter(r => !r.ok), passed: selfTest.results.filter(r => r.ok).map(r => r.name + ' ' + Math.round(r.ms / 100) / 10 + 's' + (r.shown.length ? ' [' + r.shown.join(',') + ']' : '')) } : (selfTest.running ? 'running' : null), needsToken: true });

@@ -175,8 +175,9 @@ async function runTool(name, input, ctx) {
   if (DISPLAY_TOOLS.some(t => t.name === name)) { ctx.onDisplay(name, input); logAction({ channel: ctx.channel, tool: name, args: input, result: 'shown' }); return { shown: true } }
   if (!hasTool(name)) return { error: 'unknown tool ' + name };
   ctx.emit?.({ type: 'tool', name }); // lets the live voice say what's happening while it runs
-  let out;
+  let out; const t0 = Date.now();
   try { out = await runRegistered(name, input, ctx) } catch (e) { out = { error: String(e.message || e) } }
+  ctx.onToolDone?.({ name, ms: Date.now() - t0, error: out?.error ? String(out.error).slice(0, 160) : '' });
   // A tool can open a panel on the web display (e.g. ride options) without the model calling a display tool.
   if (out?.show) { if (ctx.channel === 'web') ctx.onDisplay(out.show.tool, out.show.input); const { show, ...rest } = out; out = rest }
   if (out?.pending && out.say) { ctx.approval = out; ctx.onDisplay('approval', { id: out.id, say: out.say }) } // held for the user's yes
@@ -301,7 +302,7 @@ async function claudeLoop(h, ctx, sp, model, system, tools) {
  * when the web app should open a panel, and onTier({tier, provider, model}) when a model takes it.
  * `context` is optional recent room conversation (always-listen mode), used for this turn only.
  */
-export async function converse({ sessionId, text, channel = 'web', live = false, name, context = '', where = {}, onSentence = () => {}, onDisplay = () => {}, onTier = () => {}, onEvent = () => {} }) {
+export async function converse({ sessionId, text, channel = 'web', live = false, name, context = '', where = {}, onSentence = () => {}, onDisplay = () => {}, onTier = () => {}, onEvent = () => {}, onToolDone }) {
   const sp = speaker(onSentence, false);
   noteWhere(where);
   logEvent(channel, 'user: ' + text);
@@ -322,7 +323,7 @@ export async function converse({ sessionId, text, channel = 'web', live = false,
   else r = route(text, have);
 
   const h = cleanHistory(historyFor(sessionId));
-  const ctx = { sessionId, channel, live, name, where: { tz: validTz(where.tz), city: String(where.city || '').slice(0, 60), lat: num(where.lat), lon: num(where.lon), panels: String(where.panels || '').slice(0, 200) }, onDisplay, emit: onEvent, onTier: t => onTier({ ...t, why: r.why }), approval: null };
+  const ctx = { sessionId, channel, live, name, where: { tz: validTz(where.tz), city: String(where.city || '').slice(0, 60), lat: num(where.lat), lon: num(where.lon), panels: String(where.panels || '').slice(0, 200) }, onDisplay, emit: onEvent, onToolDone, onTier: t => onTier({ ...t, why: r.why }), approval: null };
   // If Jarvis spoke up by itself recently (a question, check-in or briefing), the user is probably answering it.
   const pro = kv.get('lastProactive');
   if (pro && Date.now() - pro.at < 3 * 3600e3) { kv.set('lastProactive', null); text = `(You messaged the user unprompted a little earlier: "${pro.text}". If this answers it, save anything worth knowing with remember.)\n${text}` }
