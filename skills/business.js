@@ -1,7 +1,7 @@
-// Live business hologram: Steel and Sap sales (Shopify), Bylo signups (Supabase) and unpaid invoices.
+// Live business hologram for Steel and Sap: sales (Shopify), recent orders, money owed to us and bills to pay.
 // Data comes from the server (/api/business, accounts on the Connections page). Without a server it shows
-// labelled demo data. While open it refreshes every 45 s and pings each new order on the radar.
-// Voice: "how's business", "business dashboard", "show sales", "Bylo signups", "unpaid invoices", "who owes us".
+// labelled demo data. While open it refreshes every 45 s and flashes each new order.
+// Voice: "how's business", "business dashboard", "show sales", "any new orders", "who owes us", "what bills are due".
 (() => {
   const J = window.J, UI = window.JarvisUI; if (!J || !UI) return;
   const esc = UI.esc;
@@ -15,119 +15,94 @@
     return new Intl.NumberFormat('en-GB', { style: 'currency', currency: c, maximumFractionDigits: 0 }).format(n);
   };
   const int = v => Math.round(+v || 0).toLocaleString('en-GB');
-  const ago = t => { const m = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + 'd ago' };
+  const ago = t => { const m = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60000)); return !isFinite(m) ? '' : m < 1 ? 'just now' : m < 60 ? m + 'm ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + 'd ago' };
   const dshort = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-  const delta = v => v == null ? '' : `<span class="bz-d ${v >= 0 ? 'up' : 'dn'}">${v >= 0 ? '▲' : '▼'} ${Math.abs(v)}%</span>`;
-  const demoTag = (s, label) => s?.demo ? `<i class="bz-demo" title="${esc(s.source || '')}">DEMO</i>` : `<i class="bz-src" title="${esc(s?.source || '')}">${esc(label || 'LIVE')}</i>`;
+  const delta = v => v == null || !isFinite(v) ? '' : `<span class="bz-d ${v >= 0 ? 'up' : 'dn'}">${v >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(v * 10) / 10)}%</span>`;
+  const tag = (s, label) => s?.demo ? `<i class="bz-tag demo" title="${esc(s.source || '')}">Demo</i>` : s?.stale ? `<i class="bz-tag demo">Stale</i>` : `<i class="bz-tag" title="${esc(s?.source || '')}">${esc(label || 'Live')}</i>`;
+  // nice axis steps: 0, 1k, 2k... so the scale reads at a glance
+  const nice = max => { const p = Math.pow(10, Math.floor(Math.log10(max || 1))), f = max / p; const s = (f <= 1.5 ? .5 : f <= 3 ? 1 : f <= 6 ? 2 : 5) * p; return { step: s, top: Math.ceil(max / s) * s } };
 
-  /* ---------- styles: borderless hologram, fades into black ---------- */
+  /* ---------- styles: calm hologram, thin lines, one accent ---------- */
   const css = document.createElement('style');
   css.textContent = `
-.bz{--bzf:var(--hp-font);font-family:var(--bzf);font-variant-numeric:tabular-nums;position:absolute;inset:0;overflow:auto;padding:14px 6% 26px;display:grid;gap:20px 34px;grid-template-columns:1.25fr 1.25fr 1fr;grid-template-rows:auto auto minmax(190px,1fr) auto;grid-template-areas:"hd hd hd" "k k k" "rev rev rad" "sig inv inv";scrollbar-width:none;color:var(--hp-ink);-webkit-font-smoothing:antialiased}
+.bz{--bzf:var(--hp-font);font-family:var(--bzf);font-variant-numeric:tabular-nums;position:absolute;inset:0;overflow:auto;scrollbar-width:none;color:var(--hp-ink);-webkit-font-smoothing:antialiased;
+  padding:14px 5% 64px;display:grid;gap:26px 48px;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);grid-template-rows:auto auto minmax(210px,1.15fr) minmax(150px,1fr);grid-template-areas:"hd hd" "k k" "rev ord" "owe bill"}
 .bz::-webkit-scrollbar{display:none}
-.bz h3{margin:0 0 12px;font:600 12px/1.2 var(--bzf);letter-spacing:.16em;color:rgba(var(--c2-rgb),1);display:flex;align-items:center;gap:10px;white-space:nowrap}
-.bz h3::after{content:"";flex:1;height:.5px;background:linear-gradient(90deg,rgba(var(--c-rgb),.5),transparent)}
-.bz-demo,.bz-src{font:600 11px/1 var(--bzf);letter-spacing:.1em;padding:3px 7px;border-radius:20px;border:.5px solid rgba(var(--a-rgb),.7);color:rgba(var(--a-rgb),1);font-style:normal;cursor:help}
-.bz-src{border-color:rgba(var(--c-rgb),.45);color:var(--hp-dim)}
-.bz-hd{grid-area:hd;display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;font:600 var(--hp-t-title)/1.2 var(--bzf);letter-spacing:.01em;color:var(--hp-hi)}
-.bz-hd .bz-sl{color:var(--hp-dim);font-weight:400}.bz-hd .live{display:flex;align-items:center;gap:7px;font:600 12px/1 var(--bzf);letter-spacing:.14em;color:rgba(var(--c2-rgb),1);padding:5px 10px;border:.5px solid rgba(var(--c-rgb),.45);border-radius:20px}
-.bz-hd .live b{width:8px;height:8px;border-radius:50%;background:rgba(var(--c-rgb),1);box-shadow:0 0 10px rgba(var(--c-rgb),1);animation:bzpulse 1.6s infinite}
-.bz-hd small{margin-left:auto;font:500 var(--hp-t-meta) var(--bzf);letter-spacing:.02em;color:var(--hp-dim)}
-.bz-k{grid-area:k;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 26px}
-.bz-kpi{display:flex;align-items:center;gap:14px;min-width:0;animation:bzin .8s var(--ease) both;animation-delay:calc(var(--i)*.12s)}
-.bz-kpi svg{flex:none;width:52px;height:52px;transform:rotate(-90deg);overflow:visible}
-.bz-kpi circle{fill:none;stroke-width:1.5}
-.bz-kpi .bg{stroke:rgba(var(--c-rgb),.16)}
-.bz-kpi .fg{stroke:rgba(var(--c-rgb),1);stroke-linecap:round;filter:drop-shadow(0 0 6px rgba(var(--c-rgb),1));transition:stroke-dashoffset 1.6s var(--ease)}
-.bz-kpi.warn .fg{stroke:#ff3b4e;filter:drop-shadow(0 0 8px #ff3b4e)}
-.bz-kpi .tx{min-width:0}
-.bz-kpi small{display:block;font:600 11px/1.3 var(--bzf);letter-spacing:.12em;color:var(--hp-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bz-kpi b{display:block;font:300 clamp(34px,2.7vw,42px)/1.12 var(--bzf);letter-spacing:-.015em;color:var(--hp-hi);margin:2px 0 3px;white-space:nowrap}
-.bz-kpi em{display:block;font:400 13.5px/1.35 var(--bzf);font-style:normal;color:var(--hp-ink)}.bz-kpi em .od{color:#ff8a8a;font-weight:600}
-.bz-d{font:600 12.5px var(--bzf);margin-left:6px;white-space:nowrap}.bz-d.up{color:#6ff0a8}.bz-d.dn{color:#ff7b7b}
-.bz-rev{grid-area:rev;position:relative;min-height:0;display:flex;flex-direction:column}
-.bz-chart{position:relative;flex:1;min-height:150px;overflow:clip;overflow-clip-margin:14px}
-.bz-chart svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.bz-chart svg.plot{clip-path:inset(0 100% 0 0);animation:bzreveal 2.2s var(--ease) forwards}
-.bz-chart .line{fill:none;stroke:rgba(var(--c2-rgb),1);stroke-width:1.5;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 5px rgba(var(--c-rgb),1))}
-.bz-chart .ghost{fill:none;stroke:rgba(var(--c-rgb),.35);stroke-width:1;stroke-dasharray:4 5;vector-effect:non-scaling-stroke}
-.bz-chart .area{opacity:.85}
-.bz-chart .grid{stroke:rgba(var(--c-rgb),.1);vector-effect:non-scaling-stroke}
-.bz-beam{position:absolute;top:0;bottom:0;width:80px;background:linear-gradient(90deg,transparent,rgba(var(--c-rgb),.1),transparent);animation:bzbeam 6s linear infinite;pointer-events:none}
-.bz-dot{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#fff;box-shadow:0 0 12px rgba(var(--c-rgb),1),0 0 0 0 rgba(var(--c-rgb),.7);animation:bzping 1.8s infinite;pointer-events:none}
-.bz-ax{display:flex;justify-content:space-between;gap:10px;font:500 var(--hp-t-meta) var(--bzf);color:var(--hp-dim);margin-top:8px;white-space:nowrap}
-.bz-ymax{position:absolute;left:0;top:-4px;font:600 12px/1 var(--bzf);color:var(--hp-dim);padding:3px 6px 3px 0;background:var(--hp-plate-soft);border-radius:4px}
-.bz-tip{position:absolute;pointer-events:none;transform:translate(-50%,-120%);white-space:nowrap;font:500 12.5px var(--bzf);color:var(--hp-dim);padding:5px 10px;background:var(--hp-plate);border:.5px solid var(--hp-line);border-radius:8px;opacity:0;transition:opacity .15s}
+.bz h3{margin:0 0 14px;font:600 11.5px/1.2 var(--bzf);letter-spacing:.16em;text-transform:uppercase;color:rgba(var(--c2-rgb),.95);display:flex;align-items:center;gap:10px;white-space:nowrap}
+.bz h3::after{content:"";flex:1;height:.5px;background:linear-gradient(90deg,rgba(var(--c-rgb),.45),transparent)}
+.bz h3 .r{order:2;font:500 12px var(--bzf);letter-spacing:.02em;text-transform:none;color:var(--hp-dim)}
+.bz-tag{font:600 10.5px/1 var(--bzf);letter-spacing:.08em;text-transform:uppercase;font-style:normal;padding:3px 7px;border-radius:20px;border:.5px solid rgba(var(--c-rgb),.45);color:var(--hp-dim)}
+.bz-tag.demo{border-color:rgba(var(--a-rgb),.7);color:rgba(var(--a-rgb),1)}
+.bz-hd{grid-area:hd;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.bz-hd b{font:600 26px/1.1 var(--bzf);letter-spacing:-.01em;color:var(--hp-hi)}
+.bz-hd .st{margin-left:auto;display:flex;align-items:center;gap:8px;font:500 12.5px var(--bzf);color:var(--hp-dim)}
+.bz-hd .st i{width:7px;height:7px;border-radius:50%;background:#5fe3a1;box-shadow:0 0 10px #5fe3a1;animation:bzpulse 2s infinite}
+.bz-hd .st i.demo{background:rgba(var(--a-rgb),1);box-shadow:0 0 10px rgba(var(--a-rgb),1)}
+.bz-k{grid-area:k;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.bz-kpi{padding:2px 22px 4px;border-left:.5px solid rgba(var(--c-rgb),.3);min-width:0;animation:bzin .8s var(--ease) both;animation-delay:calc(var(--i)*.1s)}
+.bz-kpi:first-child{padding-left:0;border-left:0}
+.bz-kpi small{display:block;font:600 11px/1.3 var(--bzf);letter-spacing:.14em;text-transform:uppercase;color:var(--hp-dim)}
+.bz-kpi b{display:block;font:300 clamp(32px,2.8vw,42px)/1.1 var(--bzf);letter-spacing:-.02em;color:var(--hp-hi);margin:6px 0 4px;white-space:nowrap}
+.bz-kpi.warn b{color:#ff8a8a}
+.bz-kpi em .od{color:#ff8a8a;font-weight:600}
+.bz-kpi em{display:block;font:400 13.5px/1.4 var(--bzf);font-style:normal;color:var(--hp-ink)}
+.bz-d{font:600 12.5px var(--bzf);margin-left:6px;white-space:nowrap}.bz-d.up{color:#6ff0a8}.bz-d.dn{color:#ff8a8a}
+.bz-rev{grid-area:rev;display:flex;flex-direction:column;min-height:0}
+.bz-plot{position:relative;flex:1;min-height:150px;display:grid;grid-template-columns:52px 1fr;grid-template-rows:1fr auto}
+.bz-y{position:relative}.bz-y span{position:absolute;right:10px;transform:translateY(-50%);font:500 11.5px var(--bzf);color:var(--hp-dim)}
+.bz-area{position:relative}
+.bz-area .gl{position:absolute;left:0;right:0;height:0;border-top:.5px solid rgba(var(--c-rgb),.14)}
+.bz-area .gl.z{border-top-color:rgba(var(--c-rgb),.4)}
+.bz-bars{position:absolute;inset:0;display:flex;align-items:flex-end;gap:3px}
+.bz-bars i{flex:1;min-width:2px;height:var(--h);background:linear-gradient(to top,rgba(var(--c-rgb),.18),rgba(var(--c-rgb),.75));border-radius:2px 2px 0 0;transform-origin:bottom;transform:scaleY(0);animation:bzgrow .9s var(--ease) forwards;animation-delay:calc(var(--i)*.02s)}
+.bz-bars i.today{background:linear-gradient(to top,rgba(var(--c2-rgb),.35),#fff);box-shadow:0 0 14px rgba(var(--c2-rgb),.6)}
+.bz-bars i.on{background:rgba(var(--c2-rgb),1)}
+.bz-avg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.bz-avg path{fill:none;stroke:rgba(var(--a-rgb),1);stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-dasharray:2000;stroke-dashoffset:2000;animation:bzdraw 1.8s .6s var(--ease) forwards}
+.bz-x{grid-column:2;display:flex;justify-content:space-between;margin-top:8px;font:500 11.5px var(--bzf);color:var(--hp-dim)}
+.bz-leg{display:flex;gap:16px;margin-top:10px;font:500 12px var(--bzf);color:var(--hp-dim)}
+.bz-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px;background:rgba(var(--c-rgb),.7)}
+.bz-leg i.l{height:2px;border-radius:2px;background:rgba(var(--a-rgb),1);vertical-align:3px;width:14px}
+.bz-tip{position:absolute;pointer-events:none;transform:translate(-50%,calc(-100% - 8px));white-space:nowrap;font:500 12.5px var(--bzf);color:var(--hp-dim);padding:6px 10px;background:var(--hp-plate);border:.5px solid var(--hp-line);border-radius:8px;opacity:0;transition:opacity .15s}
 .bz-tip b{font:600 14px var(--bzf);color:var(--hp-hi);margin-right:6px}
-.bz-tip:empty{display:none}
-.bz-guide{position:absolute;top:0;bottom:0;width:1px;background:rgba(var(--c2-rgb),.6);opacity:0;pointer-events:none}
-.bz-chart:hover .bz-tip,.bz-chart:hover .bz-guide{opacity:1}
-.bz-rad{grid-area:rad;display:flex;flex-direction:column;min-height:0}
-.bz-radar{position:relative;flex:1;min-height:190px;container-type:size}.bz-radar .sq{position:absolute;left:50%;top:50%;width:min(100cqw,100cqh);height:min(100cqw,100cqh);transform:translate(-50%,-50%)}
-.bz-radar svg{position:absolute;inset:0;width:100%;height:100%}
-.bz-radar .ring{fill:none;stroke:rgba(var(--c-rgb),.45);stroke-width:.5;stroke-dasharray:1 3}
-.bz-radar .axis{stroke:rgba(var(--c-rgb),.15);stroke-width:.5}
-.bz-radar .sweep{transform-origin:100px 100px;animation:bzspin 6s linear infinite}
-.bz-radar .blip{fill:rgba(var(--c2-rgb),1);animation:bzblip 6s linear infinite;filter:drop-shadow(0 0 4px rgba(var(--c-rgb),1))}
-.bz-radar .blip.today{fill:#fff}
-.bz-radar .hq{fill:rgba(var(--c-rgb),1)}
-.bz-radar .lb{position:absolute;transform:translate(7px,-50%);font:500 12px/1 var(--bzf);color:var(--hp-ink);white-space:nowrap;padding:3px 6px;border-radius:5px;background:var(--hp-plate-soft);pointer-events:none}.bz-radar .lb.hq{color:var(--hp-hi);font-weight:600}.bz-radar .lb.km{transform:translate(-50%,0);color:var(--hp-dim);background:none;font-size:11.5px}.bz-radar .lb.l{transform:translate(calc(-100% - 7px),-50%)}
-.bz-radar .burst{fill:none;stroke:#fff;stroke-width:1.5;transform-box:fill-box;transform-origin:center;animation:bzburst 1.4s ease-out 3}
-.bz-feed{list-style:none;margin:10px 0 0;padding:0;font:400 14px/1.35 var(--bzf);flex:none}
-.bz-feed li{display:flex;align-items:baseline;gap:10px;padding:6px 0;border-bottom:.5px solid rgba(var(--c-rgb),.2);animation:bzin .6s var(--ease) both;animation-delay:calc(var(--i)*.08s)}
-.bz-feed li b{font:600 14px var(--bzf);color:var(--hp-hi);min-width:58px}
-.bz-feed li span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--hp-ink)}
-.bz-feed li small{font:500 var(--hp-t-meta) var(--bzf);color:var(--hp-dim);white-space:nowrap}
-.bz-feed li.new{background:linear-gradient(90deg,rgba(var(--c-rgb),.35),transparent);animation:bzin .6s var(--ease) both,bzflash 1.2s 3}
-.bz-sig{grid-area:sig;display:flex;flex-direction:column;min-height:0}
-.bz-sig .big{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;font:400 14px var(--bzf);color:var(--hp-ink)}.bz-sig .big .tot{margin-left:auto;color:var(--hp-dim);font-size:var(--hp-t-meta);font-weight:500}
-.bz-sig .big b{font:300 36px/1 var(--bzf);color:var(--hp-hi)}
-.bz-bars{flex:1;display:flex;align-items:flex-end;gap:4px;min-height:90px;margin-top:12px;position:relative}
-.bz-bars i{flex:1;min-width:2px;background:linear-gradient(to top,rgba(var(--c-rgb),.12),rgba(var(--c2-rgb),.7));transform-origin:bottom;transform:scaleY(0);animation:bzgrow .9s var(--ease) forwards;animation-delay:calc(var(--i)*.03s);border-radius:2px 2px 0 0}
-.bz-bars i.today{background:linear-gradient(to top,rgba(var(--c-rgb),.3),#fff);animation:bzgrow .9s var(--ease) forwards,bzglow 1.6s 1.2s infinite}
-.bz-bars i:hover{background:#fff}
-.bz-inv{grid-area:inv;display:flex;flex-direction:column;min-height:0}
-.bz-inv .sum{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 24px;font:500 var(--hp-t-meta) var(--bzf);color:var(--hp-dim);margin-bottom:8px}
-.bz-inv .sum b{font:400 24px var(--bzf);color:var(--hp-hi);margin-right:6px}
-.bz-inv .sum .od b{color:#ff7080}
-.bz-rows{list-style:none;margin:0;padding:0;overflow:auto;scrollbar-width:none;flex:1}
-.bz-rows li{display:grid;grid-template-columns:minmax(0,1.6fr) 84px 92px minmax(40px,1fr);gap:14px;align-items:center;padding:8px 0;font:400 15px var(--bzf);border-bottom:.5px solid rgba(var(--c-rgb),.2);animation:bzin .6s var(--ease) both;animation-delay:calc(var(--i)*.09s)}
-.bz-rows li span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bz-rows li span small{color:var(--hp-dim);margin-right:10px;font:500 12px var(--bzf);letter-spacing:.02em}
-.bz-rows li b{font:600 15px var(--bzf);color:var(--hp-hi);text-align:right}
-.bz-age{height:2px;background:rgba(var(--c-rgb),.12);position:relative;overflow:hidden;border-radius:2px}
-.bz-age i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--ac);box-shadow:0 0 8px var(--ac);transition:width 1.4s var(--ease)}
-.bz-rows li em{font-style:normal;font:600 12.5px var(--bzf);text-align:left;color:var(--ac);white-space:nowrap}
-.bz-rows li.late{animation:bzin .6s var(--ease) both,bzlate 2.4s 1s infinite}
-.bz-mail{margin:10px 0 0;padding:0;list-style:none;font:500 var(--hp-t-meta)/1.5 var(--bzf);color:var(--hp-dim)}
-.bz-mail li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bz-mail li::before{content:"✉ ";color:rgba(var(--c-rgb),1)}
-.bz.fx-sales .bz-rev,.bz.fx-signups .bz-sig,.bz.fx-invoices .bz-inv{animation:bzfocus 1.6s 1s 2}
-.bz-err{grid-column:1/-1;font:500 var(--hp-t-meta) var(--bzf);color:rgba(var(--a-rgb),1)}
-.bz.narrow{display:flex;flex-direction:column;gap:26px;padding:6px 18px 40px}
+.bz-area:hover .bz-tip{opacity:1}
+.bz-ord{grid-area:ord;display:flex;flex-direction:column;min-height:0}
+.bz-list{list-style:none;margin:0;padding:0;overflow:auto;scrollbar-width:none;flex:1;min-height:0}
+.bz-list::-webkit-scrollbar{display:none}
+.bz-list li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 14px;align-items:baseline;padding:8px 0;border-bottom:.5px solid rgba(var(--c-rgb),.18);animation:bzin .6s var(--ease) both;animation-delay:calc(var(--i)*.07s)}
+.bz-list li:last-child{border-bottom:0}
+.bz-list li.nob{grid-template-columns:minmax(0,1fr) auto}.bz-list li.nob b{display:none}
+.bz-list li b{font:600 15px var(--bzf);color:var(--hp-hi);min-width:62px}
+.bz-list li span{font:400 14.5px/1.35 var(--bzf);color:var(--hp-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bz-list li span small{display:block;font:500 12.5px var(--bzf);color:var(--hp-dim)}
+.bz-list li em{font:500 12.5px var(--bzf);font-style:normal;color:var(--hp-dim);white-space:nowrap}
+.bz-list li.new{background:linear-gradient(90deg,rgba(var(--c-rgb),.28),transparent);animation:bzin .6s var(--ease) both,bzflash 1.2s 3}
+.bz-list li.late em{color:#ff8a8a;font-weight:600}.bz-list li.soon em{color:#ffc46b}
+.bz-empty{display:flex;align-items:center;gap:10px;padding:12px 0;font:400 15px var(--bzf);color:var(--hp-ink)}
+.bz-empty::before{content:"";width:8px;height:8px;border-radius:50%;background:#5fe3a1;box-shadow:0 0 10px #5fe3a1;flex:none}
+.bz-sum{display:flex;flex-wrap:wrap;gap:6px 26px;margin:-4px 0 8px;font:500 12.5px var(--bzf);color:var(--hp-dim)}
+.bz-sum b{font:400 22px var(--bzf);color:var(--hp-hi);margin-right:6px}.bz-sum .od b{color:#ff8a8a}
+.bz-owe{grid-area:owe;display:flex;flex-direction:column;min-height:0}
+.bz-bill{grid-area:bill;display:flex;flex-direction:column;min-height:0}
+.bz.fx-sales .bz-rev,.bz.fx-orders .bz-ord,.bz.fx-invoices .bz-owe,.bz.fx-bills .bz-bill{animation:bzfocus 1.4s .9s 2}
+.bz-err{grid-column:1/-1;font:500 12.5px var(--bzf);color:rgba(var(--a-rgb),1)}
+.bz.narrow{display:flex;flex-direction:column;gap:30px;padding:6px 18px 110px}
 .bz.narrow>*{flex:none}
-.bz.narrow .bz-k{grid-template-columns:1fr 1fr}
-.bz.narrow .bz-kpi svg{display:none}.bz.narrow .bz-kpi{padding-left:12px;border-left:1px solid rgba(var(--c-rgb),.55)}.bz.narrow .bz-kpi.warn{border-left-color:#ff5b6b}.bz.narrow .bz-kpi b{font-size:28px;font-weight:400}.bz.narrow .bz-kpi small{letter-spacing:.08em;white-space:normal}.bz.narrow .bz-kpi em{font-size:13px}.bz.narrow .bz-hd{font-size:19px}
-.bz.narrow .bz-hd small{display:none}
-.bz.narrow .bz-rev{height:250px}.bz.narrow .bz-rad{height:420px}.bz.narrow .bz-sig{height:210px}
-.bz.narrow .bz-rows li{grid-template-columns:minmax(0,1fr) auto 76px;gap:10px}.bz.narrow .bz-rows li em{text-align:right}.bz.narrow .bz-rows li span small{display:block;margin:0 0 2px}.bz.narrow .bz-rows li .bz-age{display:none}
+.bz.narrow .bz-hd b{font-size:22px}
+.bz.narrow .bz-k{grid-template-columns:1fr 1fr;row-gap:20px}
+.bz.narrow .bz-kpi{padding:0 0 0 14px;border-left:.5px solid rgba(var(--c-rgb),.35)}
+.bz.narrow .bz-kpi:first-child{padding-left:14px;border-left:.5px solid rgba(var(--c-rgb),.35)}
+.bz.narrow .bz-kpi b{font-size:30px;font-weight:400}
+.bz.narrow .bz-plot{height:220px;flex:none;grid-template-columns:44px 1fr}
+.bz.narrow .bz-bars{gap:2px}
 @keyframes bzin{from{opacity:0;transform:translateY(10px);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
-@keyframes bzreveal{to{clip-path:inset(0 0 0 0)}}
-@keyframes bzfade{to{opacity:1}}
-@keyframes bzbeam{from{left:-60px}to{left:100%}}
-@keyframes bzping{0%{box-shadow:0 0 12px rgba(var(--c-rgb),1),0 0 0 0 rgba(var(--c-rgb),.7)}100%{box-shadow:0 0 12px rgba(var(--c-rgb),1),0 0 0 18px rgba(var(--c-rgb),0)}}
-@keyframes bzpulse{50%{opacity:.25}}
-@keyframes bzspin{to{transform:rotate(360deg)}}
-@keyframes bzblip{0%{opacity:1;r:3.2}25%{opacity:.35;r:2}100%{opacity:.12;r:1.6}}
-@keyframes bzburst{from{r:2;opacity:1}to{r:22;opacity:0}}
+@keyframes bzpulse{50%{opacity:.35}}
 @keyframes bzgrow{to{transform:scaleY(1)}}
-@keyframes bzglow{50%{box-shadow:0 0 22px #fff}}
-@keyframes bzlate{50%{background:rgba(255,59,78,.1)}}
-@keyframes bzflash{50%{background:rgba(var(--c-rgb),.55)}}
-@keyframes bzfocus{50%{filter:brightness(1.8) drop-shadow(0 0 12px rgba(var(--c-rgb),.9))}}
+@keyframes bzdraw{to{stroke-dashoffset:0}}
+@keyframes bzflash{50%{background:rgba(var(--c-rgb),.45)}}
+@keyframes bzfocus{50%{filter:brightness(1.6) drop-shadow(0 0 12px rgba(var(--c-rgb),.8))}}
 @media(prefers-reduced-motion:reduce){.bz *{animation-duration:.01s!important;animation-iteration-count:1!important}}`;
   document.head.append(css);
-  if (!document.querySelector('link[href*="family=Inter"]')) { const f = document.createElement('link'); f.rel = 'stylesheet'; f.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap'; document.head.append(f) }
 
   /* ---------- data ---------- */
   async function fetchData(fresh) {
@@ -139,145 +114,126 @@
     } catch { return demo() }
   }
   // Same shape as the server's data, for GitHub Pages or before a token is set.
+  // Same shape as the server's data, for GitHub Pages or before a token is set.
   function demo() {
     const now = Date.now(), days = [...Array(30)].map((_, i) => new Date(now - (29 - i) * 864e5).toLocaleDateString('en-CA'));
     let s = [...days.at(-1)].reduce((h, c) => h * 31 + c.charCodeAt(0) >>> 0, 7); const r = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
-    const cities = [['London', 51.51, -0.13], ['Leeds', 53.8, -1.55], ['Bristol', 51.45, -2.59], ['Manchester', 53.48, -2.24], ['Brighton', 50.82, -0.14], ['Oxford', 51.75, -1.26], ['Edinburgh', 55.95, -3.19], ['Norwich', 52.63, 1.3]];
+    const cities = ['London', 'Leeds', 'Bristol', 'Manchester', 'Brighton', 'Oxford', 'Edinburgh', 'Norwich'];
     const items = ['Oak driveway gate', 'Steel swing gate', 'Sliding steel gate', 'Pedestrian gate', 'Gate automation kit'];
     const sd = days.map((d, i) => ({ d, v: Math.round((1.2 + r() * 3) * (900 + r() * 1500) * (1 + i / 60)) }));
-    const recent = [...Array(12)].map((_, i) => { const c = cities[Math.floor(r() * cities.length)]; return { name: '#' + (2190 - i), at: new Date(now - (i * 5 + r() * 4) * 3600e3).toISOString(), total: Math.round(500 + r() * 3500), item: items[Math.floor(r() * items.length)], city: c[0], lat: c[1], lon: c[2] } });
-    const sg = days.map((d, i) => ({ d, v: Math.round(4 + i / 8 + r() * 9) }));
-    const last30 = sd.reduce((a, x) => a + x.v, 0), week = sg.slice(-7).reduce((a, x) => a + x.v, 0), lw = sg.slice(-14, -7).reduce((a, x) => a + x.v, 0);
-    const inv = [['INV-1042', 'Hartley Estates', 4820, 41], ['INV-1051', 'Greenway Builders', 2150, 18], ['INV-1057', 'M. Okafor', 1380, 6], ['INV-1060', 'Brookside Farm', 3960, -4], ['INV-1063', 'Kensal Lofts', 6200, -12]].map(([ref, who, amount, late]) => ({ ref, who, amount, currency: 'GBP', daysOverdue: late, source: 'Steel and Sap' }));
+    const recent = [...Array(8)].map((_, i) => ({ name: '#' + (2190 - i), at: new Date(now - (i * 5 + r() * 4) * 3600e3).toISOString(), total: Math.round(500 + r() * 3500), item: items[Math.floor(r() * items.length)], city: cities[Math.floor(r() * cities.length)] }));
+    const last30 = sd.reduce((a, x) => a + x.v, 0);
+    const inv = [['INV-1042', 'Hartley Estates', 4820, 41], ['INV-1051', 'Greenway Builders', 2150, 18], ['INV-1057', 'M. Okafor', 1380, 6], ['INV-1060', 'Brookside Farm', 3960, -4]].map(([ref, who, amount, late]) => ({ ref, who, amount, currency: 'GBP', daysOverdue: late }));
     const od = inv.filter(x => x.daysOverdue > 0);
     const src = 'Demo data: connect the Jarvis server and your accounts';
     return {
-      updated: new Date(now).toISOString(), hq: [51.507, -0.128], demo: true, errors: [], invoiceEmails: [],
-      sales: { demo: true, source: src, currency: 'GBP', today: sd.at(-1).v, todayOrders: 2, avgDay: Math.round(last30 / 30), last30, prev30: Math.round(last30 * .88), delta: 13.6, orders30: 61, aov: Math.round(last30 / 61), daily: sd, prevDaily: sd.map(x => Math.round(x.v * (.7 + r() * .4))), recent },
-      signups: { demo: true, source: src, total: 2214, today: sg.at(-1).v, week, lastWeek: lw, weekDelta: lw ? Math.round((week - lw) / lw * 1000) / 10 : null, last30: sg.reduce((a, x) => a + x.v, 0), daily: sg },
+      updated: new Date(now).toISOString(), demo: true, errors: [],
+      invoiceEmails: [{ from: 'SheCounts Accountancy', subject: 'Invoice INV-0017 is due', date: new Date(now - 2 * 864e5).toISOString() }],
+      sales: { demo: true, source: src, currency: 'GBP', today: sd.at(-1).v, todayOrders: 2, avgDay: Math.round(last30 / 30), last30, prev30: Math.round(last30 * .88), delta: 13.6, orders30: 61, aov: Math.round(last30 / 61), daily: sd, recent },
       invoices: { demo: true, source: src, items: inv, count: inv.length, total: inv.reduce((a, x) => a + x.amount, 0), overdueCount: od.length, overdueTotal: od.reduce((a, x) => a + x.amount, 0) },
     };
   }
+  // the server may still send Bylo fields or miss some; never let that break the panel
+  function norm(d) {
+    d = d || {}; const s = d.sales = d.sales || {}, i = d.invoices = d.invoices || {};
+    s.daily = Array.isArray(s.daily) ? s.daily : []; s.recent = Array.isArray(s.recent) ? s.recent : [];
+    i.items = (Array.isArray(i.items) ? i.items : []).filter(x => !/bylo/i.test(x.source || ''));
+    i.count = i.items.length; i.total = i.items.reduce((a, x) => a + (+x.amount || 0), 0);
+    const od = i.items.filter(x => x.daysOverdue > 0); i.overdueCount = od.length; i.overdueTotal = od.reduce((a, x) => a + (+x.amount || 0), 0);
+    d.invoiceEmails = Array.isArray(d.invoiceEmails) ? d.invoiceEmails : [];
+    d.errors = (d.errors || []).filter(e => !/bylo|supabase|signup/i.test(e));
+    return d;
+  }
 
   /* ---------- pieces ---------- */
-  const ring = (frac, warn) => { const C = 2 * Math.PI * 28, f = Math.max(0, Math.min(1, frac || 0)); return `<svg viewBox="0 0 64 64"><circle class="bg" cx="32" cy="32" r="28"/><circle class="fg" cx="32" cy="32" r="28" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${C * (1 - f)}"/></svg>` };
   function kpis(d) {
-    const s = d.sales, u = d.signups, i = d.invoices, c = s.currency || 'GBP';
+    const s = d.sales, i = d.invoices, c = s.currency || 'GBP';
     const k = [
-      { label: 'SALES TODAY', val: s.today, fmt: v => money(v, c, true), sub: `${s.todayOrders} order${s.todayOrders === 1 ? '' : 's'} · avg ${money(s.avgDay, c, true)}/day`, frac: s.avgDay ? s.today / s.avgDay / 1.5 : 0 },
-      { label: '30-DAY REVENUE', val: s.last30, fmt: v => money(v, c, true), sub: `${s.orders30} orders · ${money(s.aov, c)} avg` + delta(s.delta), frac: s.prev30 ? s.last30 / s.prev30 / 1.5 : .6 },
-      { label: 'BYLO SIGNUPS · 7 DAYS', val: u.week, fmt: int, sub: `${int(u.today)} today · ${int(u.total)} users` + delta(u.weekDelta), frac: u.lastWeek ? u.week / u.lastWeek / 1.5 : .6 },
-      { label: 'UNPAID INVOICES', val: i.total, fmt: v => money(v, c, true), sub: `${i.count} open · <span class="od">${i.overdueCount} overdue</span>`, frac: i.total ? i.overdueTotal / i.total : 0, warn: i.overdueCount > 0 },
+      { label: 'Sales today', val: s.today, sub: `${int(s.todayOrders)} order${s.todayOrders === 1 ? '' : 's'} · usually ${money(s.avgDay, c, true)}` },
+      { label: 'Last 30 days', val: s.last30, sub: `vs ${money(s.prev30, c, true)} before` + delta(s.delta) },
+      { label: 'Average order', val: s.aov, sub: `${int(s.orders30)} orders in 30 days` },
+      { label: 'Owed to us', val: i.total, sub: i.count ? `${i.count} open${i.overdueCount ? ` · <span class="od">${i.overdueCount} overdue</span>` : ''}` : 'Nothing outstanding', warn: i.overdueCount > 0 },
     ];
-    return k.map((x, n) => `<div class="bz-kpi${x.warn ? ' warn' : ''}" style="--i:${n}">${ring(x.frac, x.warn)}<div class="tx"><small>${x.label}</small><b data-to="${x.val}" data-k="${n}">${x.fmt(0)}</b><em>${x.sub}</em></div></div>`).join('');
+    return k.map((x, n) => `<div class="bz-kpi${x.warn ? ' warn' : ''}" style="--i:${n}"><small>${x.label}</small><b data-to="${+x.val || 0}" data-k="${n}">${money(0, c)}</b><em>${x.sub}</em></div>`).join('');
   }
 
+  // Daily revenue as bars with a 7-day average line on top, and a readable £ scale.
   function chart(host, s) {
-    const pts = s.daily.map(x => x.v), prev = (s.prevDaily || []).slice(-pts.length);
-    const max = Math.max(1, ...pts, ...prev) * 1.12, n = pts.length;
-    const X = i => i / (n - 1) * 100, Y = v => 100 - v / max * 100;
-    const line = pts.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(2)},${Y(v).toFixed(2)}`).join('');
-    const ghost = prev.length === n ? prev.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(2)},${Y(v).toFixed(2)}`).join('') : '';
-    const gid = 'bzg' + Math.random().toString(36).slice(2, 7);
-    host.innerHTML = `<div class="bz-chart"><svg class="plot" viewBox="0 0 100 100" preserveAspectRatio="none">
-      <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(var(--c-rgb),.55)" style="stop-color:rgb(var(--c-rgb));stop-opacity:.5"/><stop offset="1" style="stop-color:rgb(var(--c-rgb));stop-opacity:0"/></linearGradient></defs>
-      ${[25, 50, 75].map(y => `<line class="grid" x1="0" x2="100" y1="${y}" y2="${y}"/>`).join('')}
-      ${ghost ? `<path class="ghost" d="${ghost}"/>` : ''}
-      <path class="area" d="${line}L100,100L0,100Z" fill="url(#${gid})"/>
-      <path class="line" d="${line}"/></svg>
-      <div class="bz-beam"></div><span class="bz-ymax">${money(max / 1.12, s.currency, true)}</span>
-      <div class="bz-dot" style="left:100%;top:${Y(pts.at(-1))}%"></div><div class="bz-guide"></div><div class="bz-tip"></div></div>
-      <div class="bz-ax"><span>${dshort(s.daily[0].d)}</span><span>${ghost ? '- - previous 30 days' : ''}</span><span>${dshort(s.daily[Math.floor(n / 2)].d)}</span><span>today</span></div>`;
-    const box = host.querySelector('.bz-chart'), tip = box.querySelector('.bz-tip'), guide = box.querySelector('.bz-guide');
-    box.onpointermove = e => {
-      const r = box.getBoundingClientRect(), i = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (n - 1));
-      guide.style.left = X(i) + '%'; tip.style.left = X(i) + '%'; tip.style.top = Y(pts[i]) + '%';
-      tip.innerHTML = `<b>${money(pts[i], s.currency)}</b>${dshort(s.daily[i].d)}`;
+    const c = s.currency || 'GBP', pts = s.daily.map(x => +x.v || 0), n = pts.length;
+    if (n < 2) { host.innerHTML = '<div class="bz-empty">No sales history yet.</div>'; return }
+    const avg = pts.map((_, i) => { const w = pts.slice(Math.max(0, i - 6), i + 1); return w.reduce((a, v) => a + v, 0) / w.length });
+    const { step, top } = nice(Math.max(...pts, 1)), ticks = [...Array(Math.round(top / step) + 1)].map((_, k) => k * step);
+    const Y = v => 100 - v / top * 100, X = i => (i + .5) / n * 100;
+    const line = avg.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(2)},${Y(v).toFixed(2)}`).join('');
+    const marks = [0, Math.round(n / 3), Math.round(2 * n / 3)];
+    host.innerHTML = `<div class="bz-plot"><div class="bz-y">${ticks.map(t => `<span style="top:${Y(t)}%">${money(t, c, true)}</span>`).join('')}</div>
+      <div class="bz-area">${ticks.map(t => `<div class="gl${t ? '' : ' z'}" style="top:${Y(t)}%"></div>`).join('')}
+        <div class="bz-bars">${pts.map((v, i) => `<i style="--i:${i};--h:${Math.max(.6, v / top * 100)}%"${i === n - 1 ? ' class="today"' : ''}></i>`).join('')}</div>
+        <svg class="bz-avg" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${line}"/></svg><div class="bz-tip"></div></div>
+      <div class="bz-x">${marks.map(i => `<span>${dshort(s.daily[i].d)}</span>`).join('')}<span>Today</span></div></div>
+      <div class="bz-leg"><span><i></i>Daily sales</span><span><i class="l"></i>7-day average</span></div>`;
+    const area = host.querySelector('.bz-area'), tip = area.querySelector('.bz-tip'), bars = [...area.querySelectorAll('.bz-bars i')];
+    area.onpointermove = e => {
+      const r = area.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.floor((e.clientX - r.left) / r.width * n)));
+      bars.forEach((b, k) => b.classList.toggle('on', k === i));
+      tip.style.left = X(i) + '%'; tip.style.top = Y(pts[i]) + '%'; tip.innerHTML = `<b>${money(pts[i], c)}</b>${dshort(s.daily[i].d)}`;
     };
+    area.onpointerleave = () => bars.forEach(b => b.classList.remove('on'));
   }
 
-  // Radar: orders plotted by distance and bearing from the workshop; the sweep lights each blip as it passes.
-  function radar(host, d, fresh = new Set()) {
-    const [hl, ho] = d.hq || [51.507, -0.128], rad = x => x * Math.PI / 180;
-    const geo = (d.sales.recent || []).filter(o => Number.isFinite(+o.lat) && Number.isFinite(+o.lon) && Date.now() - Date.parse(o.at) < 14 * 864e5);
-    const km = o => 6371 * 2 * Math.asin(Math.sqrt(Math.sin(rad(o.lat - hl) / 2) ** 2 + Math.cos(rad(hl)) * Math.cos(rad(o.lat)) * Math.sin(rad(o.lon - ho) / 2) ** 2));
-    const brg = o => (Math.atan2(Math.sin(rad(o.lon - ho)) * Math.cos(rad(o.lat)), Math.cos(rad(hl)) * Math.sin(rad(o.lat)) - Math.sin(rad(hl)) * Math.cos(rad(o.lat)) * Math.cos(rad(o.lon - ho))) * 180 / Math.PI + 360) % 360;
-    const maxKm = Math.max(50, ...geo.map(km)), R = d => 8 + 80 * Math.log1p(d) / Math.log1p(maxKm);
-    const today = new Date().toLocaleDateString('en-CA');
-    const labelled = new Set(), labels = [{ x: 100, y: 100 }]; // HQ label sits at the centre
-    const blips = geo.map(o => {
-      const a = brg(o), r = R(km(o)), x = 100 + r * Math.sin(rad(a)), y = 100 - r * Math.cos(rad(a));
-      // city names go on small plates in HTML (real pixels, not a 200-unit SVG), skipping ones that would collide
-      if (o.city && !labelled.has(o.city) && labelled.size < 6 && !labels.some(l => Math.abs(l.y - y) < 13 && Math.abs(l.x - x) < 52)) { labelled.add(o.city); labels.push({ x, y, t: o.city }) }
-      return `<circle class="blip${new Date(o.at).toLocaleDateString('en-CA') === today ? ' today' : ''}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2" style="animation-delay:${(a / 360 * 6 - 6).toFixed(2)}s"><title>${esc(o.name)} · ${money(o.total, d.sales.currency)} · ${esc(o.city)}</title></circle>`
-        + (fresh.has(o.name) ? `<circle class="burst" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2"/>` : '');
-    }).join('');
-    const pc = v => (v / 2).toFixed(2) + '%';
-    const lbls = labels.slice(1).map(l => `<span class="lb${l.x > 135 ? ' l' : ''}" style="left:${pc(l.x)};top:${pc(l.y)}">${esc(l.t)}</span>`).join('')
-      + `<span class="lb hq" style="left:${pc(100)};top:${pc(100)}">HQ</span><span class="lb km" style="left:50%;top:${pc(189)}">${Math.round(maxKm)} km</span>`;
-    const feed = (d.sales.recent || []).slice(0, 3).map((o, i) => `<li style="--i:${i}" class="${fresh.has(o.name) ? 'new' : ''}"><b>${money(o.total, d.sales.currency)}</b><span>${esc(o.item || o.name)}${o.city ? ' · ' + esc(o.city) : ''}</span><small>${ago(o.at)}</small></li>`).join('');
-    host.innerHTML = `<h3>ORDER RADAR · 14 DAYS ${demoTag(d.sales)}</h3><div class="bz-radar"><div class="sq"><svg viewBox="0 0 200 200" preserveAspectRatio="xMidYMid meet">
-      <defs><linearGradient id="bzsw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" style="stop-color:rgb(var(--c-rgb));stop-opacity:0"/><stop offset="1" style="stop-color:rgb(var(--c-rgb));stop-opacity:.4"/></linearGradient></defs>
-      ${[30, 58, 88].map(r => `<circle class="ring" cx="100" cy="100" r="${r}"/>`).join('')}
-      <line class="axis" x1="100" y1="10" x2="100" y2="190"/><line class="axis" x1="10" y1="100" x2="190" y2="100"/>
-      <g class="sweep"><path d="M100,100 L100,12 A88,88 0 0,1 162.2,37.8 Z" fill="url(#bzsw)" transform="rotate(-45 100 100)"/><line x1="100" y1="100" x2="100" y2="12" stroke="rgb(var(--c2-rgb))" stroke-width=".8"/></g>
-      ${blips}<circle class="hq" cx="100" cy="100" r="3"/></svg>${lbls}</div></div><ul class="bz-feed">${feed || '<li>No orders yet</li>'}</ul>`;
+  function orders(host, d, fresh) {
+    const s = d.sales, c = s.currency || 'GBP';
+    const rows = s.recent.slice(0, 4).map((o, i) => `<li style="--i:${i}" class="${fresh.has(o.name) ? 'new' : ''}"><b>${money(o.total, c)}</b><span>${esc(o.item || o.name || 'Order')}<small>${[o.name, o.city].filter(Boolean).map(esc).join(' · ')}</small></span><em>${ago(o.at)}</em></li>`).join('');
+    host.innerHTML = `<h3>Recent orders ${tag(s, 'Shopify')}</h3><ul class="bz-list">${rows || '<div class="bz-empty">No orders yet.</div>'}</ul>`;
   }
 
-  function signups(host, u) {
-    const max = Math.max(1, ...u.daily.map(x => x.v));
-    host.innerHTML = `<h3>BYLO SIGNUPS · 30 DAYS ${demoTag(u)}</h3>
-      <div class="big"><b data-to="${u.last30}">0</b> <span>new this month</span>${delta(u.prev30 ? Math.round((u.last30 - u.prev30) / u.prev30 * 1000) / 10 : null)} <span class="tot">${int(u.total)} total users</span></div>
-      <div class="bz-bars">${u.daily.map((x, i) => `<i style="--i:${i};height:${Math.max(2, x.v / max * 100)}%" class="${i === u.daily.length - 1 ? 'today' : ''}" title="${dshort(x.d)}: ${x.v} signups"></i>`).join('')}</div>`;
+  function owed(host, inv, c) {
+    const when = x => x.daysOverdue == null ? (x.due ? 'due ' + new Date(x.due).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '') : x.daysOverdue > 0 ? `${x.daysOverdue} days late` : x.daysOverdue === 0 ? 'due today' : `due in ${-x.daysOverdue} days`;
+    const rows = inv.items.slice(0, 6).map((x, i) => `<li style="--i:${i}" class="${x.daysOverdue > 0 ? 'late' : x.daysOverdue > -7 ? 'soon' : ''}"><b>${money(x.amount, x.currency || c)}</b><span>${esc(x.who || 'Customer')}<small>${esc(x.ref || '')}</small></span><em>${when(x)}</em></li>`).join('');
+    host.innerHTML = `<h3>Owed to Steel and Sap ${tag(inv)}</h3>${inv.count ? `<div class="bz-sum"><span><b>${money(inv.total, c)}</b>outstanding</span>${inv.overdueCount ? `<span class="od"><b>${money(inv.overdueTotal, c)}</b>overdue</span>` : ''}</div><ul class="bz-list">${rows}</ul>` : '<div class="bz-empty">Nobody owes you anything right now.</div>'}`;
   }
 
-  function invoices(host, inv, emails, c) {
-    const col = x => x.daysOverdue > 30 ? '#ff3b4e' : x.daysOverdue > 0 ? '#ffb347' : 'rgba(var(--c2-rgb),.6)';
-    const when = x => x.daysOverdue == null ? '' : x.daysOverdue > 0 ? `${x.daysOverdue}d late` : x.daysOverdue === 0 ? 'due today' : `due in ${-x.daysOverdue}d`;
-    host.innerHTML = `<h3>UNPAID INVOICES ${demoTag(inv, 'LIVE')}</h3>
-      <div class="sum"><span><b>${money(inv.total, c)}</b>outstanding</span><span class="od"><b>${money(inv.overdueTotal, c)}</b>overdue</span><span><b>${inv.count}</b>open</span></div>
-      <ul class="bz-rows">${inv.items.slice(0, 12).map((x, i) => `<li style="--i:${i};--ac:${col(x)}" class="${x.daysOverdue > 30 ? 'late' : ''}"><span><small>${esc(x.ref)}</small>${esc(x.who)}</span><b>${money(x.amount, x.currency || c)}</b><em>${when(x)}</em><div class="bz-age"><i data-w="${Math.max(4, Math.min(100, ((x.daysOverdue || 0) + 14) / 74 * 100))}"></i></div></li>`).join('') || '<li><span>Nothing outstanding. Lovely.</span></li>'}</ul>
-      ${emails?.length ? `<ul class="bz-mail" title="Invoice reminders in Gmail">${emails.slice(0, 3).map(e => `<li>${esc(e.subject)} · ${esc(e.from)}</li>`).join('')}</ul>` : ''}`;
+  // Bills we have to pay, spotted in Gmail (subjects only). Amounts are read from the subject when it has one.
+  const amountIn = t => { const m = String(t).match(/([£$€])\s?(\d[\d,]*(?:\.\d\d)?)/); return m ? m[1] + m[2] : '' };
+  function bills(host, emails) {
+    const rows = emails.slice(0, 5).map((e, i) => `<li style="--i:${i}" class="${amountIn(e.subject) ? '' : 'nob'}"><b>${esc(amountIn(e.subject))}</b><span>${esc(e.from || 'Unknown sender')}<small>${esc(e.subject || '')}</small></span><em>${e.date ? ago(e.date) : ''}</em></li>`).join('');
+    host.innerHTML = `<h3>Bills to pay <span class="r">from your inbox</span></h3>${rows ? `<ul class="bz-list">${rows}</ul>` : '<div class="bz-empty">No bills waiting in your inbox.</div>'}`;
   }
 
   // Numbers count up from where they were, so a refresh feels alive instead of jumping.
-  function animateNumbers(root, prevVals, fmts) {
+  function animateNumbers(root, prevVals, f) {
     root.querySelectorAll('b[data-to]').forEach(el => {
-      const to = +el.dataset.to, key = el.dataset.k ?? 'x' + [...root.querySelectorAll('b[data-to]')].indexOf(el);
-      const from = prevVals[key] ?? 0, f = fmts[key] || int, t0 = performance.now();
+      const to = +el.dataset.to, key = el.dataset.k, from = prevVals[key] ?? 0, t0 = performance.now();
       prevVals[key] = to;
       const step = now => { const k = Math.min(1, (now - t0) / 1400), e = 1 - Math.pow(1 - k, 3); el.textContent = f(from + (to - from) * e); if (k < 1 && el.isConnected) requestAnimationFrame(step) };
       requestAnimationFrame(step);
     });
-    requestAnimationFrame(() => setTimeout(() => {
-      root.querySelectorAll('circle.fg').forEach(c => c.style.strokeDashoffset = c.dataset.off);
-      root.querySelectorAll('.bz-age i').forEach(i => i.style.width = i.dataset.w + '%');
-    }, 60));
   }
 
   /* ---------- the panel ---------- */
   UI.registerPanel('business', async (b, spec, h) => {
-    b.innerHTML = `<div class="bz${spec.focus && spec.focus !== 'all' ? ' fx-' + esc(spec.focus) : ''}"><div class="bz-hd hp-own-title"></div><div class="bz-k"></div><div class="bz-rev"></div><div class="bz-rad"></div><div class="bz-sig"></div><div class="bz-inv"></div></div>`;
+    b.innerHTML = `<div class="bz${spec.focus && spec.focus !== 'all' ? ' fx-' + esc(spec.focus) : ''}"><div class="bz-hd hp-own-title"></div><div class="bz-k"></div><div class="bz-rev"></div><div class="bz-ord"></div><div class="bz-owe"></div><div class="bz-bill"></div></div>`;
     const root = b.firstChild, $ = s => root.querySelector(s);
     const prevVals = {}, seen = new Set();
     let first = true, timer;
-    const fit = () => root.classList.toggle('narrow', root.clientWidth < 720);
+    const fit = () => root.classList.toggle('narrow', root.clientWidth < 760);
     const ro = new ResizeObserver(fit); ro.observe(root); fit();
 
-    function render(d) {
-      const c = d.sales.currency || 'GBP';
-      const fresh = new Set(first ? [] : (d.sales.recent || []).filter(o => !seen.has(o.name)).map(o => o.name));
-      (d.sales.recent || []).forEach(o => seen.add(o.name));
-      $('.bz-hd').innerHTML = `<span>Steel and Sap</span><span class="bz-sl">/</span><span>Bylo</span><span class="live"><b></b>${d.demo ? 'DEMO' : 'LIVE'}</span><small>updated ${new Date(d.updated).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small>`;
+    function render(raw) {
+      const d = norm(raw), c = d.sales.currency || 'GBP';
+      const fresh = new Set(first ? [] : d.sales.recent.filter(o => !seen.has(o.name)).map(o => o.name));
+      d.sales.recent.forEach(o => seen.add(o.name));
+      const t = d.updated ? new Date(d.updated).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+      $('.bz-hd').innerHTML = `<b>Steel and Sap</b><span class="st"><i class="${d.demo ? 'demo' : ''}"></i>${d.demo ? 'Demo figures' : 'Live'}${t ? ' · updated ' + t : ''}</span>`;
       $('.bz-k').innerHTML = kpis(d);
-      $('.bz-rev').innerHTML = `<h3>STEEL AND SAP · REVENUE ${demoTag(d.sales, 'SHOPIFY')}</h3><div style="flex:1;display:flex;flex-direction:column;min-height:0"></div>`;
+      $('.bz-rev').innerHTML = `<h3>Revenue · last 30 days ${tag(d.sales, 'Shopify')}</h3><div style="flex:1;display:flex;flex-direction:column;min-height:0"></div>`;
       chart($('.bz-rev > div'), d.sales);
-      radar($('.bz-rad'), d, fresh);
-      signups($('.bz-sig'), d.signups);
-      invoices($('.bz-inv'), d.invoices, d.invoiceEmails, c);
+      orders($('.bz-ord'), d, fresh);
+      owed($('.bz-owe'), d.invoices, c);
+      bills($('.bz-bill'), d.invoiceEmails);
       root.querySelector('.bz-err')?.remove();
-      if (d.errors?.length) root.insertAdjacentHTML('beforeend', `<div class="bz-err">⚠ ${d.errors.map(esc).join(' · ')}</div>`);
-      animateNumbers(root, prevVals, { 0: v => money(v, c, true), 1: v => money(v, c, true), 2: int, 3: v => money(v, c, true) });
+      if (d.errors.length) root.insertAdjacentHTML('beforeend', `<div class="bz-err">${d.errors.map(esc).join(' · ')}</div>`);
+      animateNumbers(root, prevVals, v => money(v, c, true));
       if (fresh.size) {
         const o = d.sales.recent.find(x => fresh.has(x.name));
         J.sfx?.open?.();
@@ -288,7 +244,7 @@
 
     render(spec.data || await fetchData());
     // on a phone the dashboard scrolls: bring the part that was asked about into view (voice-only, nobody scrolls)
-    const sec = { sales: '.bz-rev', signups: '.bz-sig', invoices: '.bz-inv' }[spec.focus];
+    const sec = { sales: '.bz-rev', orders: '.bz-ord', invoices: '.bz-owe', bills: '.bz-bill' }[spec.focus];
     if (sec && root.classList.contains('narrow')) setTimeout(() => { const el = $(sec); if (el) root.scrollTo({ top: el.offsetTop - 8, behavior: 'smooth' }) }, 700);
     const tick = async () => { if (!root.isConnected) return; try { render(await fetchData()) } catch (e) { console.error(e) } timer = setTimeout(tick, REFRESH) };
     timer = setTimeout(tick, REFRESH);
@@ -297,22 +253,26 @@
   }, { safe: true });
 
   /* ---------- voice ---------- */
-  function spoken(d) {
-    const s = d.sales, u = d.signups, i = d.invoices, c = s.currency || 'GBP';
-    return `${money(s.today, c)} in sales today, ${money(s.last30, c)} this month${s.delta != null ? `, ${s.delta >= 0 ? 'up' : 'down'} ${Math.round(Math.abs(s.delta))} percent` : ''}. Bylo has ${u.week} new signups this week. ${i.overdueCount ? `${i.overdueCount} invoice${i.overdueCount === 1 ? ' is' : 's are'} overdue, ${money(i.overdueTotal, c)} in total.` : 'No overdue invoices.'}${d.demo ? ' These are demo figures until your accounts are connected.' : ''}`;
+  function spoken(raw) {
+    const d = norm(raw), s = d.sales, i = d.invoices, c = s.currency || 'GBP';
+    return `${money(s.today, c)} in sales today, ${money(s.last30, c)} over the last 30 days${s.delta != null ? `, ${s.delta >= 0 ? 'up' : 'down'} ${Math.round(Math.abs(s.delta))} percent` : ''}. ${i.overdueCount ? `${i.overdueCount} invoice${i.overdueCount === 1 ? ' is' : 's are'} overdue, ${money(i.overdueTotal, c)} in total.` : i.count ? `${money(i.total, c)} is owed to you, nothing overdue.` : 'Nobody owes you anything.'}${d.invoiceEmails.length ? ` There ${d.invoiceEmails.length === 1 ? 'is one bill' : `are ${d.invoiceEmails.length} bills`} to pay in your inbox.` : ''}${d.demo ? ' These are demo figures until your accounts are connected.' : ''}`;
   }
   async function open(focus = 'all') {
-    const d = await fetchData(true);
+    const d = norm(await fetchData(true)), c = d.sales.currency || 'GBP';
     const existing = UI.get?.('business');
-    if (existing) existing.update({ data: d, focus }); else UI.show({ type: 'business', id: 'business', title: 'Business', kind: 'business', size: 'max', focus, data: d });
-    const s = spoken(d);
-    J.say(focus === 'invoices' ? (d.invoices.overdueCount ? `${d.invoices.overdueCount} overdue, ${money(d.invoices.overdueTotal, d.sales.currency)}. The oldest is ${d.invoices.items[0].who}.` : 'Nobody is overdue.') : focus === 'signups' ? `Bylo: ${d.signups.today} signups today, ${d.signups.week} this week.` : s);
+    if (existing) existing.update({ data: d, focus }); else UI.show({ type: 'business', id: 'business', title: 'Steel and Sap', kind: 'business', size: 'max', focus, data: d });
+    const i = d.invoices, e = d.invoiceEmails;
+    J.say(focus === 'invoices' ? (i.overdueCount ? `${i.overdueCount} overdue, ${money(i.overdueTotal, c)}. The oldest is ${i.items.slice().sort((a, b) => (b.daysOverdue || 0) - (a.daysOverdue || 0))[0].who}.` : i.count ? `${money(i.total, c)} outstanding, none of it overdue.` : 'Nobody owes you anything right now.')
+      : focus === 'bills' ? (e.length ? `${e.length} bill${e.length === 1 ? '' : 's'} in your inbox. The latest is from ${e[0].from}.` : 'No bills waiting in your inbox.')
+      : focus === 'orders' ? (d.sales.recent.length ? `${d.sales.todayOrders || 0} order${d.sales.todayOrders === 1 ? '' : 's'} today. The latest is ${money(d.sales.recent[0].total, c)}${d.sales.recent[0].city ? ' from ' + d.sales.recent[0].city : ''}, ${ago(d.sales.recent[0].at)}.` : 'No orders yet.')
+      : spoken(d));
   }
   window.JarvisBusiness = { open, fetchData, spoken };
 
-  J.addIntent(/^(?:show (?:me )?|open |pull up )?(?:the |my )?(?:business|biz|company)(?: dashboard| hologram| numbers| stats)?$|^how(?:'s| is| are)(?: the)? business(?:es)?(?: doing)?\??$|^(?:show (?:me )?|open )?(?:the |my )?(?:business |sales )?dashboard$/i, () => open('all'));
-  J.addIntent(/^(?:show (?:me )?|how are |what are )?(?:the |my |our )?(?:sales|revenue|shopify sales|steel and sap sales)(?: today| this month| looking| doing)?\??$|^any (?:new )?orders(?: today)?\??$/i, () => open('sales'));
-  J.addIntent(/^(?:show (?:me )?|how many )?(?:the )?(?:bylo )?(?:sign ?-?ups|new users)(?: on bylo| today| this week)?\??$|^any new (?:bylo )?(?:sign ?-?ups|users)\??$/i, () => open('signups'));
+  J.addIntent(/^(?:show (?:me )?|open |pull up )?(?:the |my )?(?:business|biz|company|steel and sap)(?: dashboard| hologram| numbers| stats)?$|^how(?:'s| is| are)(?: the)? (?:business(?:es)?|steel and sap)(?: doing)?\??$|^(?:show (?:me )?|open )?(?:the |my )?(?:business |sales )?dashboard$/i, () => open('all'));
+  J.addIntent(/^(?:show (?:me )?|how are |what are )?(?:the |my |our )?(?:sales|revenue|shopify sales|steel and sap sales)(?: today| this month| looking| doing)?\??$/i, () => open('sales'));
+  J.addIntent(/^any (?:new )?orders(?: today)?\??$|^(?:show (?:me )?)?(?:the |my |our )?(?:latest |recent |new )?orders\??$/i, () => open('orders'));
   J.addIntent(/^(?:show (?:me )?)?(?:the |my |our )?(?:unpaid|overdue|outstanding) invoices\??$|^who owes (?:me|us)(?: money)?\??$/i, () => open('invoices'));
+  J.addIntent(/^(?:what |which |any )?bills?(?: are| do i have)?(?: to pay| due| waiting)?\??$|^what do (?:i|we) owe\??$/i, () => open('bills'));
   J.addTry?.("How's business?");
 })();

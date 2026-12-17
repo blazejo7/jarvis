@@ -28,7 +28,7 @@
   const emit = (ev, d) => { (subs[ev] || []).forEach(f => { try { f(d) } catch (e) { console.error(e) } }); window.dispatchEvent(new CustomEvent('jarvis:panel-' + ev, { detail: d })) };
 
   /* ---------- state ---------- */
-  const MAX = 6, GAP = 10;
+  const MAX = 6, GAP = 10, REPLACE_MS = 6000;
   // panels tidy themselves away after this long without being touched (pin one to keep it)
   let ttlMin = store.get('panelTTL', 8);
   const KIND_TTL = { browser: 3, slides: 3, python: 3, diagram: 3, plot: 3, tasks: 0, timers: 0, alarms: 0, music: 0, recording: 0, home: 2 }; // multipliers; 0 = never
@@ -121,7 +121,7 @@
   /* ---------- panel lifecycle ---------- */
   const ICON = { browser: '◎', map: '⌖', globe: '◍', slides: '▤', search: '⌕', wx: '☁', tasks: '≣', cards: '▦', image: '▣', stats: '◔', mkt: '◔', fx: '¤', def: '¶', home: '⌂' };
   function make(spec) {
-    const p = { last: Date.now(), pinned: !!spec.pinned, id: spec.id || 'p' + (++nid), kind: spec.kind || spec.type || 'panel', title: spec.title || (spec.type || 'PANEL').toUpperCase(), big: spec.size === 'focus', max: spec.size === 'max', min: false, cleanup: [], free: null, spec };
+    const p = { born: Date.now(), last: Date.now(), pinned: !!spec.pinned, id: spec.id || 'p' + (++nid), kind: spec.kind || spec.type || 'panel', title: spec.title || (spec.type || 'PANEL').toUpperCase(), big: spec.size === 'focus', max: spec.size === 'max', min: false, cleanup: [], free: null, spec };
     const el = document.createElement('div'); el.className = 'win enter'; el.dataset.kind = p.kind; el.id = 'win-' + p.id;
     el.innerHTML = `<div class="top"><span class="ic">${ICON[p.kind] || '◇'}</span><span class="ttl"></span><div class="ctl"><button type="button" data-a="pin" aria-label="Pin (keep open)" title="Pin: never auto-close">⊙</button><button type="button" data-a="min" aria-label="Minimise" title="Minimise">–</button><button type="button" data-a="focus" aria-label="Focus" title="Focus">◱</button><button type="button" data-a="max" aria-label="Full screen" title="Full screen">⤢</button><button type="button" data-a="x" aria-label="Close" title="Close">✕</button></div></div><div class="life"></div><div class="wb"></div><div class="rz" aria-hidden="true"></div><i class="cb tl"></i><i class="cb br"></i>`;
     el.querySelector('.ttl').textContent = p.title;
@@ -152,8 +152,13 @@
     if (typeof spec === 'string') spec = { type: 'text', text: spec };
     if (!spec.type) spec.type = spec.html != null ? 'html' : 'text';
     const ex = spec.id && panels.find(p => p.id === spec.id && !p.closing);
-    if (ex) { if (spec.title) ex.handle.setTitle(spec.title); ex.min = false; ex.handle.update(spec); focus(ex.id); return ex.handle }
+    // The screen always shows what Jarvis is talking about: a new answer replaces the panels from earlier asks
+    // (pinned ones stay). Panels opened together within a few seconds (one answer, several panels) still tile.
+    const replace = keep => vis().filter(o => o !== keep && !o.pinned && o.id !== spec.id && Date.now() - o.born > REPLACE_MS).forEach(o => close(o.id, true));
+    if (ex) { if (spec.title) ex.handle.setTitle(spec.title); ex.min = false; replace(ex); panels.forEach(o => { if (o !== ex) o.max = false }); ex.born = Date.now(); ex.handle.update(spec); focus(ex.id); return ex.handle }
     if (PS === 'stage') vis().filter(o => !o.pinned && o.id !== spec.id).forEach(o => close(o.id, true));
+    else replace(null);
+    panels.forEach(o => { o.max = false; o.big = false });
     const live = vis(); if (live.length >= MAX) close(live.find(p => p.min)?.id || live[0].id, true);
     const p = make(spec); panels.push(p);
     const o = orbCenter(); stage.append(p.el);
