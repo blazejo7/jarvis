@@ -5,6 +5,8 @@ import { converse, endSession } from './brain.js';
 import { kv } from './memory.js';
 import { here } from './here.js';
 
+// The report is public on /api/health: no email addresses or phone numbers in it.
+const scrub = t => String(t || '').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]').replace(/\+?\d[\d\s-]{7,}\d/g, '[number]');
 export const selfTest = { at: 0, commit: '', results: [], running: false };
 const ASKS = [
   ['brief', ['give me a brief']],
@@ -13,6 +15,11 @@ const ASKS = [
   ['email', ['any important emails today?']],
   ['weather', ["what's the weather like?"]],
   ['calendar', ["what's on my calendar today?"]],
+  ['email follow-up', ['check my emails', 'read me the first one']],
+  ['shopify orders', ['how many orders did we get this week?']],
+  ['alarms', ['what alarms do I have?']],
+  ['news', ["what's in the news?"]],
+  ['time', ['what time is it?']],
 ];
 
 export async function runSelfTest({ force = false } = {}) {
@@ -25,14 +32,19 @@ export async function runSelfTest({ force = false } = {}) {
   for (const [name, turns] of ASKS) {
     const sessionId = 'selftest:' + name, t0 = Date.now();
     let ok = true, said = '', shown = [], err = '';
+    const steps = []; // per turn: how long, which model, which tools and how long each took (finds the slow part)
     try {
       for (const text of turns) {
-        said = await converse({ sessionId, text, channel: 'web', live: true, name: 'Szymon', where, onDisplay: t => shown.push(t), onEvent: e => { if (e?.type === 'show') shown.push(e.tool) } });
+        const st = { ms: Date.now(), tier: '', tools: [] }; steps.push(st);
+        said = await converse({ sessionId, text, channel: 'web', live: true, name: 'Szymon', where, onDisplay: t => shown.push(t), onEvent: e => { if (e?.type === 'show') shown.push(e.tool) },
+          onTier: t => { st.tier = t.tier }, onToolDone: t => st.tools.push(t.name + ' ' + (t.ms / 1000).toFixed(1) + 's' + (t.error ? ' ERR ' + scrub(t.error) : '')) });
+        st.ms = Date.now() - st.ms;
+        if (st.tools.some(t => t.includes(' ERR '))) ok = false;
         if (/brain (hit a problem|link failed)|glitch|something went wrong/i.test(said)) { ok = false; break }
       }
     } catch (e) { ok = false; err = (e.status ? e.status + ' ' : '') + String(e.message || e).slice(0, 240) }
     endSession(sessionId);
-    selfTest.results.push({ name, ok, ms: Date.now() - t0, said: said.slice(0, 160), shown: [...new Set(shown)].slice(0, 4), ...(err ? { err } : {}) });
+    selfTest.results.push({ name, ok, ms: Date.now() - t0, said: scrub(said).slice(0, 160), steps, shown: [...new Set(shown)].slice(0, 4), ...(err ? { err } : {}) });
   }
   Object.assign(selfTest, { at: Date.now(), commit: commit.slice(0, 7), running: false });
   kv.set('selfTest', { at: selfTest.at, commit: selfTest.commit, results: selfTest.results }); kv.set('selfTestCommit', commit);
