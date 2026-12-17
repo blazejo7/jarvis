@@ -39,6 +39,7 @@ import { mountLife } from './life.js';
 import { mountEveryday } from './everyday/index.js';
 import { mountVoice, liveProvider, voiceStatus } from './voice.js';
 import * as accounts from './integrations/accounts.js';
+import { mountImprove, startImprove } from './improve.js';
 // Which kinds of accounts are connected (counts only, no names or secrets), so setup can be checked from outside.
 const connectedSummary = () => { try { const c = {}; for (const a of accounts.all()) c[a.type] = (c[a.type] || 0) + 1; return c } catch { return {} } };
 registerTools(agentTools);
@@ -142,6 +143,7 @@ mountBrief(app, auth); // morning brief data for the animated panel: /api/brief 
 mountBusiness(app, auth); // live business dashboard: /api/business + brain tool business_dashboard
 mountVoice(app, auth); // live speech-to-speech voice (GPT-Live / Gemini Live) handing work to the brain: /api/voice
 mountLife(app, auth); // everyday picks: food, drinks, things to do, plans, takeaway: /api/life + brain tool find_places
+mountImprove(app, auth); // nightly self-improvement: turn log review -> ranked fixes: /api/improve, /api/turns
 await mountEveryday(app, auth); // everyday asks: news, markets, lists, spending, timers, visa, parcels, prices, visual answers, Thai, money (server/everyday)
 mountPair(app, auth, { token: () => TOKEN, announce: code => { const say = `A device is asking to link to me. The code is ${spoken(code)}.`; broadcast({ type: 'pair', say }); if (telegramPaired()) sendTelegram(say).catch?.(() => {}) } }); // link a device by voice: /api/pair
 
@@ -166,5 +168,6 @@ if (process.env.NODE_ENV !== 'test') {
   // Reminders and alerts go through Jarvis's initiative: open screens, phone push, Telegram, then a call.
   startInitiative();
   startReminders();
+  startImprove(); // reviews yesterday's conversations at 3 am where Szymon is
 }
 export default app;
