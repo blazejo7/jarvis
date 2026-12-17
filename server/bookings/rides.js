@@ -40,10 +40,13 @@ export function rideLink(app, pickup, drop) {
 
 const HERE = /^(here|my location|current location|me|where i am|)$/i;
 
-export async function rideOptions({ from, to, app }) {
-  const drop = await geocode(to);
-  const pickup = HERE.test(String(from || '').trim()) ? null : await geocode(from);
-  const country = (pickup || drop).country;
+// near: the device's live position {lat, lon}. "here" becomes that point (so the trip can be priced and timed),
+// and both ends are looked up near it, so "Khao Soi Khun Yai" is the one down the road, not one abroad.
+export async function rideOptions({ from, to, app }, near = null, known = null) {
+  const drop = known || await geocode(to, near);
+  const here = HERE.test(String(from || '').trim());
+  const pickup = here ? (near ? { lat: +near.lat, lng: +near.lon, name: 'Current location', address: 'your current location', country: '' } : null) : await geocode(from, near);
+  const country = pickup?.country || drop.country || '';
   const apps = app && NAMES[app.toLowerCase()] ? [app.toLowerCase()] : (BY_COUNTRY[country] || DEFAULT_RIDES);
   const trip = pickup ? await route(pickup, drop) : null;
   return {

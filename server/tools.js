@@ -7,7 +7,7 @@ import { searchKnowledge, addKnowledge } from './knowledge.js';
 import { sendToDesktop, RISKY, ACTIONS, desktopInfo } from './desktop.js';
 import { requestApproval } from './approvals.js';
 import { logAction } from './actions.js';
-import { localTz, localCity } from './here.js';
+import { localTz, localCity, nearOf } from './here.js';
 
 const obj = (props, req = Object.keys(props)) => ({ type: 'object', properties: props, required: req, additionalProperties: false });
 const str = { type: 'string' }, num = { type: 'number' };
@@ -48,13 +48,34 @@ export async function runRegistered(name, input, ctx = {}) {
 
 const WMO = { 0: 'clear sky', 1: 'mainly clear', 2: 'partly cloudy', 3: 'overcast', 45: 'fog', 48: 'fog', 51: 'light drizzle', 53: 'drizzle', 55: 'heavy drizzle', 61: 'light rain', 63: 'rain', 65: 'heavy rain', 71: 'light snow', 73: 'snow', 75: 'heavy snow', 80: 'rain showers', 81: 'rain showers', 82: 'violent showers', 95: 'thunderstorm', 96: 'thunderstorm with hail', 99: 'thunderstorm with hail' };
 
-export async function getWeather(place) {
-  const g = await getJSON('https://geocoding-api.open-meteo.com/v1/search?count=1&name=' + encodeURIComponent(place));
-  const p = g.results?.[0];
-  if (!p) return { error: 'Place not found' };
-  const w = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max&forecast_days=3&timezone=auto`);
+// Weather for a named place, or for where the user is (empty place / "here"): the device's live position first,
+// then the last reported one, then HOME_CITY. Never a fixed default city, and never a thrown error: the brain
+// reads { error } out loud, so it is one short human sentence.
+const HERE_WORDS = /^(|here|my location|current location|where i am|near me|nearby|outside|local|my area)$/i;
+async function placeFor(place) {
+  const g = await getJSON('https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name=' + encodeURIComponent(place), 6000).catch(() => null);
+  const p = g?.results?.[0];
+  if (p) return { lat: p.latitude, lon: p.longitude, name: `${p.name}, ${p.country || ''}`.replace(/, $/, '') };
+  // Open-Meteo only knows town names ("Old City, Chiang Mai" or a street finds nothing); Photon knows the rest.
+  const f = (await getJSON(`https://photon.komoot.io/api/?limit=1&lang=en&q=${encodeURIComponent(place)}`, 6000).catch(() => null))?.features?.[0];
+  return f ? { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], name: [f.properties.name, f.properties.city, f.properties.country].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(', ') } : null;
+}
+export async function getWeather(place, where = {}) {
+  place = String(place || '').trim();
+  let at = null;
+  if (HERE_WORDS.test(place)) {
+    const n = nearOf({ where });
+    if (n) at = { ...n, name: where?.city || localCity() || 'your location' };
+    else if (localCity()) place = localCity();
+    else return { error: "I don't know where you are yet. Which city should I check?" };
+  }
+  if (!at) { at = await placeFor(place); if (!at) return { error: `I couldn't find ${place} on the map.` } }
+  let w;
+  try { w = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${at.lat}&longitude=${at.lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max&forecast_days=3&timezone=auto`) }
+  catch (e) { return { error: /timeout|abort/i.test(e.name + e.message) ? 'The weather service did not answer in time.' : 'The weather service is not answering right now.' } }
+  if (!w?.current || !w?.daily?.time) return { error: 'The weather service sent nothing back.' };
   return {
-    place: `${p.name}, ${p.country || ''}`.trim(),
+    place: at.name,
     now: { temp_c: w.current.temperature_2m, feels_c: w.current.apparent_temperature, sky: WMO[w.current.weather_code] || '', wind_kmh: w.current.wind_speed_10m, humidity: w.current.relative_humidity_2m },
     next_days: w.daily.time.map((d, i) => ({ day: d, max_c: w.daily.temperature_2m_max[i], min_c: w.daily.temperature_2m_min[i], sky: WMO[w.daily.weather_code[i]] || '', rain_pct: w.daily.precipitation_probability_max[i] })),
   };
@@ -92,7 +113,7 @@ registerTools([
   { name: 'ask_other_ais', description: 'Ask the other connected AIs (free models, ChatGPT, Gemini, Grok) the same question in parallel to compare. Use for a second opinion or "ask all the AIs".', input_schema: obj({ question: str }), run: i => council(i.question) },
   { name: 'search_knowledge', description: "Search the user's knowledge dump: notes, documents, links and files they gave you. Use whenever they ask about something they told you, saved, or uploaded, or about their own business, projects or plans.", input_schema: obj({ query: str }), run: i => { const r = searchKnowledge(i.query); return r.length ? r.map(x => ({ title: x.title, saved: x.at.slice(0, 10), text: x.text })) : { note: 'Nothing in the knowledge dump matches.' } } },
   { name: 'save_note', description: 'Save a longer note, idea, plan or piece of information to the knowledge dump when the user says "note this", "remember this", "save this", or dumps information on you.', input_schema: obj({ title: str, text: str }), run: i => ({ saved: addKnowledge({ title: i.title, text: i.text, source: 'conversation' }) }) },
-  { name: 'get_weather', description: 'Current weather and a 3 day forecast for a place, as data you can speak.', input_schema: obj({ place: str }), run: i => getWeather(i.place) },
+  { name: 'get_weather', description: 'Current weather and a 3 day forecast, as data you can speak. place = a city or area, or empty for where the user is right now.', input_schema: obj({ place: str }), run: (i, ctx) => getWeather(i.place, ctx?.where) },
   { name: 'web_search', description: 'Look up facts on the web (encyclopedic, not breaking news). Use for questions you are unsure of rather than guessing.', input_schema: obj({ query: str }), run: i => webSearch(i.query) },
   {
     name: 'set_reminder', description: 'Remind the user about something later: Jarvis messages them on Telegram, or calls them. minutes_from_now is counted from the current local time.',
