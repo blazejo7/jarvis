@@ -161,6 +161,7 @@
   }
 
   /* ---------------- handing work to the brain ---------------- */
+  let onTool = null;
   async function askBrain(text, context) {
     const r = await fetch('api/voice/ask', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok() }, body: JSON.stringify({ text, context, sessionId: sid(), name: J.name(), where: where() }) });
     if (!r.ok || !r.body) throw new Error('HTTP ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 120));
@@ -173,11 +174,25 @@
         let ev; try { ev = JSON.parse(line) } catch { continue }
         if (ev.type === 'say') said += ev.text + ' ';
         else if (ev.type === 'voice_changed') voiceChanged = true;
+        else if (ev.type === 'tool') { onTool?.(ev.name); }
         else if (ev.type !== 'done') { try { window.brain?.event?.(ev) } catch (e) { console.warn(e) } } // panels, approvals, badges
       }
       touch();
     }
     return said.trim();
+  }
+
+  const PROGRESS = [
+    [/place|food|ride|route|direction/, ['checking what is good and open near them', 'pinning the best ones on the map']],
+    [/mail|inbox|gmail/, ['going through their inbox', 'pulling out what matters']],
+    [/calendar|brief|day/, ['pulling their day together', 'nearly there']],
+    [/business|shop|order|dashboard/, ['pulling the latest numbers', 'putting it on screen']],
+    [/web_search|search|news|research/, ['looking it up', 'checking a couple of sources']],
+    [/swarm|council|agent/, ['the agents are on it', 'still working through it']],
+  ];
+  function progressLine(tool, n) {
+    const hit = PROGRESS.find(([re]) => re.test(tool || ''));
+    return (hit ? hit[1] : ['still working on it', 'almost done'])[Math.min(n - 1, 1)];
   }
 
   async function delegate(id, request) {
@@ -188,7 +203,7 @@
         // GPT-Live's delegation event carries no words: take what the user said since the last hand-over,
         // after the transcript settles for a moment.
         const t0 = Date.now();
-        while (Date.now() - lastUserDelta < 350 && Date.now() - t0 < 1200) await new Promise(r => setTimeout(r, 80));
+        while (Date.now() - lastUserDelta < 200 && Date.now() - t0 < 700) await new Promise(r => setTimeout(r, 80));
         const asks = turns.slice(delegated).filter(t => t.role === 'user').map(t => t.text.trim()).filter(Boolean);
         delegated = turns.length;
         text = asks.join(' ') || [...turns].reverse().find(t => t.role === 'user')?.text.trim() || opener?.heard || '';
@@ -203,9 +218,19 @@
         try { local = await J.panelCommand?.(text, true) } catch (e) { report('panel command failed: ' + (e.message || e)) }
         if (!local?.handled) {
           // Quiet note so the voice doesn't fill the wait with guesses; the result follows as commentary.
-          if (prov !== 'gemini' && id) send({ type: 'session.thinking.append', event_id: 'wip_' + Date.now().toString(36), delegation_id: id, content: 'Jarvis is working on it now (this can take a few seconds for searches and maps). Wait for the result; do not say anything failed.' });
+          // No dead air: the voice gives its own quick acknowledgement, then if the work runs long it says what's
+          // happening ("looking through your inbox") instead of going quiet.
+          const t0 = Date.now(); let tool = '', updates = 0;
+          onTool = n => { tool = n };
+          const tick = setInterval(() => {
+            const el = Date.now() - t0;
+            if (prov === 'gemini' || !id || updates >= 2 || el < 3500 + updates * 5000) return;
+            updates++;
+            send({ type: 'session.commentary.append', event_id: 'wip_' + Date.now().toString(36), delegation_id: id, content: `Progress only, not the result: ${progressLine(tool, updates)}. Say this in a few natural words, then wait for the result.` });
+          }, 500);
           try { said = await askBrain(text, context) }
           catch (e) { report('brain request failed, retrying: ' + (e.message || e)); await new Promise(r => setTimeout(r, 600)); said = await askBrain(text, context) }
+          finally { clearInterval(tick); onTool = null }
         }
       } catch (e) { console.warn('[live] brain failed', e); report('brain request failed: ' + (e.message || e)); said = 'I could not reach my server just then. Ask again in a moment.' }
       if (sink === mine) sink = null;

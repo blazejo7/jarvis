@@ -121,6 +121,7 @@ function speaker(onSentence, fix) {
 async function runTool(name, input, ctx) {
   if (DISPLAY_TOOLS.some(t => t.name === name)) { ctx.onDisplay(name, input); logAction({ channel: ctx.channel, tool: name, args: input, result: 'shown' }); return { shown: true } }
   if (!hasTool(name)) return { error: 'unknown tool ' + name };
+  ctx.emit?.({ type: 'tool', name }); // lets the live voice say what's happening while it runs
   let out;
   try { out = await runRegistered(name, input, ctx) } catch (e) { out = { error: String(e.message || e) } }
   // A tool can open a panel on the web display (e.g. ride options) without the model calling a display tool.
@@ -251,7 +252,8 @@ export async function converse({ sessionId, text, channel = 'web', live = false,
   if (m.lastTier === 'free' && have.claude && UNHAPPY.test(text)) {
     learnEscalation(m.lastUser, 'user unhappy');
     r = { tier: 'deep', why: 'you were unhappy with the free answer' };
-  } else r = route(text, have);
+  } else if (live && have.claude) r = { tier: 'claude', why: 'live voice: straight to the tool brain' }; // the voice model already handles chit-chat
+  else r = route(text, have);
 
   const h = historyFor(sessionId);
   const ctx = { sessionId, channel, live, name, where: { tz: validTz(where.tz), city: String(where.city || '').slice(0, 60), lat: num(where.lat), lon: num(where.lon), panels: String(where.panels || '').slice(0, 200) }, onDisplay, emit: onEvent, onTier: t => onTier({ ...t, why: r.why }), approval: null };
