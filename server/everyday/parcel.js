@@ -143,7 +143,7 @@ registerTools([
     description: 'All his tracked parcels: "where are my parcels", "any deliveries coming". Refreshes the ones not yet delivered.',
     input_schema: { type: 'object', properties: {} },
     async run() {
-      const list = saved(); if (!list.length) return { error: 'No parcels saved yet. Ask for a tracking number and call track_parcel.' };
+      const list = saved(); if (!list.length) return { none: true, note: 'No parcels saved yet. Ask for a tracking number and call track_parcel.' };
       const fresh = await Promise.all(list.slice(0, 6).map(p => p.delivered || Date.now() - p.checked < 20 * 60e3 ? p : track(p).catch(() => p)));
       const moving = fresh.filter(p => !p.delivered);
       const say = moving.length ? `${moving.length === 1 ? 'One parcel' : moving.length + ' parcels'} on the way. ${moving.slice(0, 2).map(p => `${p.label || p.carrier_name} is ${p.status}${p.eta ? ', due ' + etaSay(p.eta) : ''}`).join('; ')}.` : 'Everything you tracked has been delivered.';

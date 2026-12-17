@@ -72,7 +72,7 @@ test('trip_show finds it, and a trip months away gets "typical" weather from las
 
 test('failures are spoken errors: no trips, unreadable date, nothing to Narnia', async () => {
   kv.set('trips', []);
-  assert.match((await getTool('trip_show').run({}, ctx)).error, /No trips/);
+  assert.match((await getTool('trip_show').run({}, ctx)).note, /No trips/); // nothing saved is not a failure
   assert.match((await getTool('trip_add').run({ destination: 'Paris', depart_date: 'someday' }, ctx)).error, /couldn't read/);
   geoDown = true;
   const out = await getTool('trip_add').run({ destination: 'Narnia', depart_date: iso(Date.now() + 3 * DAY) }, ctx);

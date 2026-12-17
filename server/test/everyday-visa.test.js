@@ -49,6 +49,6 @@ test('visa_set saves the stay, sets reminders and opens the panel; visa_status r
 
 test('visa_status with nothing saved / a bad date returns an error', async () => {
   kv.set('visa', null);
-  assert.ok((await getTool('visa_status').run({})).error);
+  assert.ok((await getTool('visa_status').run({})).none); // nothing saved yet is not a failure
   assert.ok((await getTool('visa_set').run({ entry_date: 'someday' })).error);
 });

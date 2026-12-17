@@ -130,7 +130,7 @@ registerTools([
     description: 'His stay/visa: "how many days have I got left on my visa", "when do I have to leave", "when\'s my 90 day report", "can I extend".',
     input_schema: { type: 'object', properties: {} },
     async run() {
-      const v = kv.get('visa'); if (!v) return { error: 'No stay saved yet. Ask when he entered and on what visa, then call visa_set.' };
+      const v = kv.get('visa'); if (!v) return { none: true, note: 'No stay saved yet. Ask when he entered and on what visa, then call visa_set.' };
       const s = stayStatus(v); if (!s) return { error: 'The saved entry date is unreadable; ask him again.' };
       return { say: s.say, ...brief(s), show: { tool: 'show_panel', input: panel(s) } };
     },
