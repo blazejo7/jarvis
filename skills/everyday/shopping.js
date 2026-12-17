@@ -46,12 +46,10 @@
       ${d.verdict ? `<div class="pr-verdict">${esc(d.verdict)}</div>` : ''}
       <div class="ev-foot">Say <b>open the cheapest</b> · <b>open number two</b> · <b>what about in the UK</b></div></div>`;
     requestAnimationFrame(() => requestAnimationFrame(() => b.querySelectorAll('.pr-bar').forEach((el, i) => { el.style.transitionDelay = (i * .12 + .2) + 's'; el.style.width = el.dataset.w + '%' })));
-    offers.forEach((o, i) => setTimeout(() => { EV.countUp(b.querySelector(`[data-p="${i}"]`), o.price, { ms: 1500 }); fmt(b, i, o) }, i * 120 + 200));
+    offers.forEach((o, i) => setTimeout(() => { const dp = o.price >= 1000 ? 0 : ['GBP', 'USD', 'EUR'].includes(o.currency) ? 2 : 0; EV.countUp(b.querySelector(`[data-p="${i}"]`), o.price, { ms: 1500, dp, prefix: EV.money(0, o.currency, 0).replace(/[\d.,]+$/, '') }) }, i * 120 + 200));
     h.cleanup.push(() => { if (cur?.h === h) cur = null });
     cur = { d, h };
   }, { safe: true });
-  // countUp writes plain numbers; put the currency symbol back once the race finishes.
-  const fmt = (b, i, o) => setTimeout(() => { const el = b.querySelector(`[data-p="${i}"]`); if (el) el.textContent = EV.money(o.price, o.currency, o.price >= 1000 ? 0 : o.currency === 'GBP' || o.currency === 'USD' || o.currency === 'EUR' ? 2 : 0) }, 1550);
 
   /* ---------- voice follow-ups while it is open ---------- */
   const N = { one: 1, first: 1, two: 2, second: 2, three: 3, third: 3, four: 4, fourth: 4, five: 5, fifth: 5, six: 6, sixth: 6 };

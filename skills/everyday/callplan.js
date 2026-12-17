@@ -122,11 +122,12 @@
   function bars(d, W, t0, anim) {
     const sp = spans(d, t0), lw = 0, x = i => lw + i / 96 * (W - lw), H1 = 40, H2 = 98, bh = 16, dl = v => anim ? v : 0;
     let s = '';
+    const max = Math.max(8, Math.floor(W / 8.6)), fit = n => n.length > max ? n.slice(0, max - 1).trimEnd() + '…' : n; // keep long names inside the bar on phones
     const row = (y, night, on, col, name) => {
       let r = `<rect x="0" y="${y}" width="${W}" height="${bh}" rx="2" fill="${col(.1)}" class="cp-fade"/>`;
       for (const [a, b] of night) r += `<rect x="${x(a)}" y="${y}" width="${x(b) - x(a)}" height="${bh}" fill="rgba(0,0,0,.35)" class="cp-fade" style="--d:${dl(.2)}s"/>`;
       for (const [a, b] of on) r += `<rect x="${x(a)}" y="${y + bh * .3}" width="${x(b) - x(a)}" height="${bh * .4}" rx="2" fill="${col(.85)}" class="cp-fade" style="--d:${dl(.5)}s"/>`;
-      return r + `<text x="0" y="${y - 6}" fill="${col(1)}" style="font:400 9px Inter;letter-spacing:.22em">${esc(String(name).toUpperCase())}</text>`;
+      return r + `<text x="0" y="${y - 6}" fill="${col(1)}" style="font:400 9px Inter;letter-spacing:.22em">${esc(fit(String(name).toUpperCase()))}</text>`;
     };
     s += row(H1, sp.nightMe, sp.me, C, d.me.label || 'You') + row(H2, sp.nightTh, sp.th, S, d.them.who ? `${d.them.who} · ${d.them.label}` : d.them.label);
     for (const [a, b] of sp.both) s += `<rect x="${x(a)}" y="${H1 - 2}" width="${x(b) - x(a)}" height="${H2 - H1 + bh + 4}" rx="3" fill="${A(.16)}" stroke="${A(1)}" stroke-width=".8" class="cp-glow cp-fade" style="--d:${dl(1)}s"/>`;

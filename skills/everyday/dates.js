@@ -53,6 +53,8 @@
   const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   const DAY = 864e5, T0 = d => Date.parse(d + 'T00:00:00Z');
   // Month boundaries inside the window, as day offsets from today.
+  // A month label is left out where a date's dot sits on it (the tick line stays).
+  const clear = (items, off) => !(items || []).some(e => Math.abs((e.days ?? 1e9) - off) < 4);
   const months = (today, days) => { const out = [], t = new Date(T0(today)); for (let y = t.getUTCFullYear(), m = t.getUTCMonth() + 1; ; m++) { const ms = Date.UTC(y, m, 1), off = Math.round((ms - T0(today)) / DAY); if (off > days) break; out.push({ off, label: MON[new Date(ms).getUTCMonth()] + (new Date(ms).getUTCMonth() === 0 ? ' ' + new Date(ms).getUTCFullYear() : '') }) } return out };
 
   /* ---------- the ring (wide) ---------- */
@@ -61,7 +63,7 @@
     const ang = off => (-90 + Math.min(off / span, .985) * 360) * Math.PI / 180;
     const P = (off, r) => [cx + Math.cos(ang(off)) * r, cy + Math.sin(ang(off)) * r];
     const C = 2 * Math.PI * R;
-    const ticks = months(d.today, span).map(m => { const [x1, y1] = P(m.off, R - 8), [x2, y2] = P(m.off, R + 8), [lx, ly] = P(m.off, R - 22); return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="rgba(var(--c-rgb),.45)" stroke-width=".5"/><text x="${lx.toFixed(1)}" y="${(ly + 3).toFixed(1)}" class="dt-mid" fill="rgba(var(--c2-rgb),.55)" style="font-size:8.5px;letter-spacing:.18em">${m.label}</text>` }).join('');
+    const ticks = months(d.today, span).map(m => { const [x1, y1] = P(m.off, R - 8), [x2, y2] = P(m.off, R + 8), [lx, ly] = P(m.off, R - 22); return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="rgba(var(--c-rgb),.45)" stroke-width=".5"/>${clear(items, m.off) ? `<text x="${lx.toFixed(1)}" y="${(ly + 3).toFixed(1)}" class="dt-mid" fill="rgba(var(--c2-rgb),.7)" style="font-size:11px;font-weight:500;letter-spacing:.16em">${m.label}</text>` : ''}` }).join('');
     // weekly dots on the track
     let dots = ''; for (let k = 7; k < span; k += 7) { const [x, y] = P(k, R); dots += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r=".9" fill="rgba(var(--c-rgb),.5)"/>` }
     // Labels in two columns, left and right, pushed apart so they never overlap.
@@ -98,7 +100,7 @@
   function lineSvg(d, items, W) {
     W = Math.max(280, Math.round(W)); const H = 190, y0 = 96, x0 = 14, x1 = W - 14, span = Math.max(d.days, 1);
     const X = off => x0 + Math.min(off / span, 1) * (x1 - x0);
-    const ticks = months(d.today, span).map(m => `<line x1="${X(m.off).toFixed(1)}" y1="${y0 - 6}" x2="${X(m.off).toFixed(1)}" y2="${y0 + 6}" stroke="rgba(var(--c-rgb),.45)" stroke-width=".5"/><text x="${(X(m.off) + 3).toFixed(1)}" y="${y0 + 16}" fill="rgba(var(--c2-rgb),.5)" style="font-size:8px;letter-spacing:.16em">${m.label}</text>`).join('');
+    const ticks = months(d.today, span).map(m => `<line x1="${X(m.off).toFixed(1)}" y1="${y0 - 6}" x2="${X(m.off).toFixed(1)}" y2="${y0 + 6}" stroke="rgba(var(--c-rgb),.45)" stroke-width=".5"/>${clear(items, m.off) ? `<text x="${(X(m.off) + 3).toFixed(1)}" y="${y0 + 16}" fill="rgba(var(--c2-rgb),.7)" style="font-size:11px;font-weight:500;letter-spacing:.14em">${m.label}</text>` : ''}`).join('');
     const near = items[0];
     // Greedy label lanes above and below the line: each label takes the nearest lane where it doesn't collide.
     const lanes = { '-1': [], '1': [], '-2': [], '2': [] }, placed = [];
