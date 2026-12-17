@@ -47,3 +47,17 @@ test('requests stay inside the API limits for strict tools (20) and their option
   for (const t of strict) walk(t.input_schema);
   assert.ok(optional <= 24, `${optional} optional strict parameters`);
 });
+
+test('old thinking blocks are dropped before replay, current turn kept', async () => {
+  const { stripOldThinking } = await import('../brain.js');
+  const h = [
+    { role: 'user', content: 'food nearby' },
+    { role: 'assistant', content: [{ type: 'thinking', thinking: 'x', signature: 's' }, { type: 'text', text: 'Try Khao Soi.' }] },
+    { role: 'user', content: 'directions' },
+    { role: 'assistant', content: [{ type: 'thinking', thinking: 'y', signature: 't' }, { type: 'tool_use', id: 'a', name: 'route', input: {} }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'a', content: 'ok' }] },
+  ];
+  stripOldThinking(h);
+  assert.deepEqual(h[1].content.map(b => b.type), ['text']);
+  assert.deepEqual(h[3].content.map(b => b.type), ['thinking', 'tool_use']);
+});

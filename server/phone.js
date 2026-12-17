@@ -7,11 +7,15 @@ import { blandReady, blandCall } from './bland.js';
 import { phoneLiveReady, streamTwiml } from './phone-live.js';
 import { registerTools } from './tools.js';
 import { kv } from './memory.js';
+import { localTz, localCity } from './here.js';
 
 const env = k => process.env[k] || '';
 const VOICE = { voice: env('TWILIO_VOICE') || 'Polly.Brian', language: 'en-GB' };
 const FILLERS = ['One moment.', 'Right away.', 'Let me check.', 'On it.', 'Give me a second.'];
 const pending = new Map(); // CallSid -> Promise<reply>
+// Last phone problem and what happened, shown on /api/health (no secrets).
+export const phoneStatus = { last: '', at: 0, webhook: '' };
+const note = msg => { phoneStatus.last = String(msg).slice(0, 300); phoneStatus.at = Date.now(); console.log('[phone]', phoneStatus.last) };
 
 // Can Jarvis ring the owner? Bland AI (natural voice) if BLAND_API_KEY is set, else the Twilio line.
 export const canCallMe = () => !!env('MY_PHONE_NUMBER') && (blandReady() || phoneReady());
@@ -40,7 +44,7 @@ export function mountPhone(app) {
     logEvent('phone', 'incoming call');
     // Live voice on the phone: same Jarvis as on screen, answers instantly and can be interrupted.
     if (phoneLiveReady()) return res.type('text/xml').send(streamTwiml());
-    const h = Number(new Date().toLocaleString('en-GB', { hour: 'numeric', hour12: false, timeZone: env('TZ') || 'Asia/Bangkok' }));
+    const h = Number(new Date().toLocaleString('en-GB', { hour: 'numeric', hour12: false, timeZone: localTz() }));
     send(res, gather(vr, `${h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'}. Jarvis here. What can I do for you?`));
   });
 
@@ -78,8 +82,10 @@ export async function callMe(message) {
   if (phoneLiveReady()) twiml = streamTwiml({ say: message });
   else { const vr = new twilio.twiml.VoiceResponse(); vr.say(VOICE, message); gather(vr, 'Anything you need?'); twiml = vr.toString() }
   const client = twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN'));
-  const call = await client.calls.create({ to: env('MY_PHONE_NUMBER'), from: env('TWILIO_PHONE_NUMBER'), twiml });
-  logEvent('phone', 'outgoing call: ' + message);
+  let call;
+  try { call = await client.calls.create({ to: env('MY_PHONE_NUMBER'), from: env('TWILIO_PHONE_NUMBER'), twiml }) }
+  catch (e) { note('call failed: ' + (e.code ? e.code + ' ' : '') + e.message); throw e }
+  logEvent('phone', 'outgoing call: ' + message); note('called you (' + call.sid + ')');
   return call.sid;
 }
 
@@ -89,7 +95,7 @@ export function scheduleBriefing(getBrief) {
   if (!at || !canCallMe()) return;
   let lastDay = '';
   setInterval(async () => {
-    const now = new Date().toLocaleString('en-GB', { timeZone: env('TZ') || 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', day: '2-digit', hour12: false });
+    const now = new Date().toLocaleString('en-GB', { timeZone: localTz(), hour: '2-digit', minute: '2-digit', day: '2-digit', hour12: false });
     const [day, hm] = now.split(', ');
     if (hm !== at || day === lastDay) return;
     lastDay = day;
@@ -104,10 +110,11 @@ export async function wireNumber() {
   try {
     const client = twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN'));
     const [num] = await client.incomingPhoneNumbers.list({ phoneNumber: env('TWILIO_PHONE_NUMBER'), limit: 1 });
-    if (!num) return console.warn('Twilio number not found on this account:', env('TWILIO_PHONE_NUMBER'));
+    if (!num) return note('Twilio number not found on this account: ' + env('TWILIO_PHONE_NUMBER'));
     const voiceUrl = base() + '/voice/incoming';
     if (num.voiceUrl !== voiceUrl) { await client.incomingPhoneNumbers(num.sid).update({ voiceUrl, voiceMethod: 'POST' }); console.log('Phone number wired to', voiceUrl) }
-  } catch (e) { console.error('Could not wire phone number:', e.message) }
+    phoneStatus.webhook = voiceUrl;
+  } catch (e) { note('could not set the number\'s webhook: ' + e.message) }
 }
 
 // "Jarvis, call me": he rings your mobile and carries on the conversation there.
@@ -121,8 +128,9 @@ registerTools([{
 
 // One test call the first time the live phone line is ready (Szymon asked for it, 2026-12-17), so the new line gets heard.
 export function firstCallTest() {
-  if (Date.now() > Date.parse('2026-12-17T09:00:00Z')) return; // one-off, in case storage doesn't survive deploys
-  if (!canCallMe() || !phoneLiveReady() || !base() || kv.get('phoneLiveTested')) return;
-  kv.set('phoneLiveTested', Date.now());
-  setTimeout(() => callMe('This is your test call on my new phone line, using my live voice. Talk to me like on the screen, and tell me how I sound.').catch(e => console.error('test call failed', e.message)), 60e3);
+  if (Date.now() > Date.parse('2026-12-17T10:00:00Z')) return; // one-off, in case storage doesn't survive deploys
+  if (!canCallMe() || !phoneLiveReady() || !base()) return note(`test call skipped: ${!env('MY_PHONE_NUMBER') ? 'MY_PHONE_NUMBER missing' : !phoneReady() ? 'Twilio vars missing' : !base() ? 'no public URL' : 'live voice off'}`);
+  if (kv.get('phoneLiveTested2')) return;
+  kv.set('phoneLiveTested2', Date.now());
+  setTimeout(() => callMe('This is your test call on my new phone line, using my live voice. Talk to me like on the screen, and tell me how I sound.').catch(e => note('test call failed: ' + (e.code ? e.code + ' ' : '') + e.message)), 60e3);
 }

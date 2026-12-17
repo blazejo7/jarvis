@@ -5,12 +5,13 @@
 import crypto from 'node:crypto';
 import { converse, endSession } from './brain.js';
 import { facts, logEvent } from './memory.js';
+import { localTz, localCity } from './here.js';
 
 const env = k => process.env[k] || '';
 const API = process.env.BLAND_API_URL || 'https://api.bland.ai/v1';
 export const blandReady = () => !!env('BLAND_API_KEY');
 const base = () => (env('PUBLIC_URL') || (env('RAILWAY_PUBLIC_DOMAIN') ? 'https://' + env('RAILWAY_PUBLIC_DOMAIN') : '')).replace(/\/$/, '');
-const TZ = () => env('TZ') || 'Asia/Bangkok';
+const TZ = () => localTz();
 // Bland can't sign requests, so the tool and webhook URLs carry a secret derived from the server token.
 const secret = () => crypto.createHash('sha256').update('bland:' + (env('JARVIS_TOKEN') || env('BLAND_API_KEY'))).digest('hex').slice(0, 32);
 const safeEq = (a, b) => typeof a === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));

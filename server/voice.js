@@ -11,8 +11,9 @@ import { converse } from './brain.js';
 import { kv, facts, logEvent } from './memory.js';
 import { briefDay } from './brief.js';
 import { getWeather, registerTools } from './tools.js';
+import { localTz, localCity, noteWhere } from './here.js';
 
-const TZ = () => process.env.TZ || 'Europe/London';
+const TZ = () => localTz();
 export const LIVE_MODEL = () => process.env.LIVE_MODEL || 'gpt-live-1.1';
 const GEMINI_MODEL = () => process.env.GEMINI_LIVE_MODEL || 'gemini-live-1';
 // Stock GPT-Live voices in English, with a one-line character each (from OpenAI's voice table).
@@ -82,7 +83,7 @@ const clock = (ms, tz) => new Date(ms).toLocaleTimeString('en-GB', { timeZone: t
 
 export async function dayContext(where = {}) {
   const tz = where.tz || TZ();
-  const city = where.city || (kv.get('initiative') || {}).city || process.env.HOME_CITY || 'London';
+  const city = where.city || localCity() || (kv.get('initiative') || {}).city || 'London';
   const [day, wx] = await Promise.all([
     Promise.race([briefDay().catch(() => null), new Promise(r => setTimeout(() => r(null), 1500))]),
     Promise.race([weatherLine(city), new Promise(r => setTimeout(() => r(''), 1200))]),
@@ -251,6 +252,7 @@ export function mountVoice(app, auth) {
     if (typeof sdp !== 'string' || !sdp.includes('v=0')) return res.status(400).json({ error: 'sdp offer required' });
     const t0 = Date.now();
     try {
+      noteWhere(where);
       const day = await dayContext({ tz: typeof where.tz === 'string' ? where.tz : '', city: typeof where.city === 'string' ? where.city.slice(0, 60) : '' });
       const opener = { heard: String(heard || '').slice(0, 600), say: String(say || '').slice(0, 800) };
       const out = provider === 'gemini' ? await geminiAnswer({ sdp, name, day, opener }) : await openaiAnswer({ sdp, name, day, opener });

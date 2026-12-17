@@ -5,6 +5,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { registerTools } from './tools.js';
 import { BY_COUNTRY, DEFAULT_RIDES, rideLink } from './bookings/rides.js';
+import { localTz, localCity } from './here.js';
 
 const client = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
 const MODEL = () => process.env.LIFE_MODEL || process.env.VOICE_MODEL || 'claude-haiku-5-5';
@@ -80,12 +81,14 @@ export async function findPlaces({ what, area = '', mode = 'picks', near = null,
     center = { lat: +near.lat, lon: +near.lon };
     const r = await reverse(center.lat, center.lon); where = r.area || r.city || home; cc = r.cc;
   }
-  if (!where) where = home || process.env.HOME_CITY || 'London';
+  // No trusted position: the city from the device's time zone (Europe/London -> London), then HOME_CITY.
+  const tzCity = /^(Europe|Asia|America|Africa|Australia|Pacific)\//.test(tz || '') ? tz.split('/').pop().replace(/_/g, ' ') : '';
+  if (!where) where = home || localCity() || tzCity || 'London';
   if (!center) { const c = await locate(where); if (c) { center = { lat: c.lat, lon: c.lon }; cc = c.cc } }
   const key = [mode, what.toLowerCase(), where.toLowerCase()].join('|');
   const hit = cache.get(key); if (hit && hit.until > Date.now()) return hit.v;
 
-  const now = new Date().toLocaleString('en-GB', { timeZone: tz || process.env.TZ || 'Europe/London', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  const now = new Date().toLocaleString('en-GB', { timeZone: tz || localTz(), weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   const task = mode === 'plan'
     ? `Plan this outing: "${what}". Area: ${where}. It is ${now}. Give 3-5 stops in order with sensible start times, close enough to walk or a short ride between them, each one a well-reviewed real place that is open at that time.`
     : mode === 'takeaway'

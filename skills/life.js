@@ -20,12 +20,14 @@
     if (here && Date.now() - hereAt < 10 * 60e3) return here;
     let ok = false;
     try { ok = (await navigator.permissions?.query({ name: 'geolocation' }))?.state !== 'denied' } catch { ok = !!navigator.geolocation }
-    const gps = ok && navigator.geolocation ? await new Promise(res => navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lon: p.coords.longitude, gps: true }), () => res(null), { timeout: 5000, maximumAge: 6e5 })) : null;
+    const gps = ok && navigator.geolocation ? await new Promise(res => navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lon: p.coords.longitude, tz: here?.tz || '', gps: true }), () => res(null), { timeout: 5000, maximumAge: 6e5 })) : null;
     if (gps) { here = gps; hereAt = Date.now(); return here }
-    try { const g = await getJSON('https://get.geojs.io/v1/ip/geo.json', 4000); here = { lat: +g.latitude, lon: +g.longitude, city: g.city, gps: false }; hereAt = Date.now() } catch {}
+    // IP location (VPNs aside, it's right far more often than the device clock, which travellers leave on home time).
+    try { const g = await getJSON('https://get.geojs.io/v1/ip/geo.json', 4000); here = { lat: +g.latitude, lon: +g.longitude, city: g.city, tz: g.timezone || '', gps: false }; hereAt = Date.now() } catch {}
     return here;
   }
-  const cached = () => here ? { lat: here.lat, lon: here.lon } : {};
+  // tz = the local time zone where you actually are (it beats the device clock's zone when you travel).
+  const cached = () => here ? { lat: here.lat, lon: here.lon, ...(here.tz ? { tz: here.tz } : {}), ...(here.city ? { city: here.city } : {}) } : {};
   locate(); // warm up quietly
 
   /* ---------- styles: borderless hologram, thin lines, light type ---------- */
