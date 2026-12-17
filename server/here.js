@@ -4,7 +4,7 @@
 // TZ / HOME_CITY in Railway are only fallbacks before any device has reported.
 import { kv } from './memory.js';
 
-const validTz = tz => { try { if (!tz) return ''; new Intl.DateTimeFormat('en-GB', { timeZone: tz }); return tz } catch { return '' } };
+export const validTz = tz => { try { if (!tz) return ''; new Intl.DateTimeFormat('en-GB', { timeZone: tz }); return tz } catch { return '' } };
 
 export function noteWhere(where = {}) {
   if (!where || typeof where !== 'object') return;
@@ -17,3 +17,5 @@ export function noteWhere(where = {}) {
 export const here = () => kv.get('here') || null;
 export const localTz = () => here()?.tz || process.env.TZ || 'Europe/London';
 export const localCity = () => here()?.city || process.env.HOME_CITY || '';
+// The asking device's own zone wins (it is live, even before a GPS fix has been stored), then the stored one.
+export const tzFor = ctx => validTz(ctx?.where?.tz) || localTz();
