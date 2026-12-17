@@ -33,53 +33,59 @@
   /* ---------- styles: borderless hologram, thin lines, light type ---------- */
   const css = document.createElement('style');
   css.textContent = `
-.lf{--lff:Inter,"Helvetica Neue",system-ui,sans-serif;position:absolute;inset:0;font-family:var(--lff);color:rgba(var(--c2-rgb),.95);overflow:hidden}
-.lf-map{position:absolute;inset:0;background:transparent;-webkit-mask:radial-gradient(ellipse 80% 85% at 42% 50%,#000 55%,transparent 100%);mask:radial-gradient(ellipse 80% 85% at 42% 50%,#000 55%,transparent 100%)}
-.lf-map .leaflet-tile-pane{filter:saturate(.4) brightness(.85) hue-rotate(var(--lfhue,0deg))}
-.lf-hd{position:absolute;left:10%;top:16px;z-index:500;pointer-events:none;max-width:52%}
-.lf-hd b{display:block;font:300 22px var(--lff);letter-spacing:.02em;color:rgba(var(--c2-rgb),1);text-shadow:0 0 14px rgba(var(--c-rgb),.9)}
-.lf-hd span{font:400 10px var(--lff);letter-spacing:.26em;text-transform:uppercase;color:rgba(var(--c-rgb),1)}
-.lf-list{position:absolute;right:3%;top:58px;bottom:16px;width:min(360px,40%);z-index:500;overflow:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:2px;padding:0 4px 30px 18px;background:linear-gradient(90deg,transparent,rgba(var(--bg-rgb,2,8,15),.55) 18%,rgba(var(--bg-rgb,2,8,15),.55));-webkit-mask:linear-gradient(#000 85%,transparent);mask:linear-gradient(#000 85%,transparent)}
+.lf{--lff:var(--hp-font,Inter,system-ui,sans-serif);position:absolute;inset:0;font-family:var(--lff);color:var(--hp-ink);overflow:hidden}
+.lf-map{position:absolute;inset:0;background:transparent}
+.lf-hd{position:absolute;left:20px;top:16px;z-index:500;pointer-events:none;max-width:min(560px,calc(100% - 440px));padding:12px 16px 13px}
+.lf-hd span{display:block;font:600 11px/1.3 var(--lff);letter-spacing:.18em;text-transform:uppercase;color:rgba(var(--c-rgb),1);margin-bottom:4px}
+.lf-hd b{display:block;font:600 var(--hp-t-title,22px)/1.22 var(--lff);color:#fff}
+.lf-list{position:absolute;right:16px;top:16px;bottom:16px;width:min(400px,38%);z-index:500;overflow:auto;scrollbar-width:none;display:flex;flex-direction:column;padding:6px 0}
 .lf-list::-webkit-scrollbar{display:none}
-.lf-c{position:relative;display:grid;grid-template-columns:30px 1fr;gap:2px 10px;padding:11px 6px 11px 0;border-bottom:.5px solid rgba(var(--c-rgb),.22);cursor:pointer;animation:lfin .7s var(--ease,ease) both;animation-delay:calc(var(--i)*.09s);transition:background .3s}
-.lf-c:hover,.lf-c.on{background:linear-gradient(90deg,rgba(var(--c-rgb),.14),transparent)}
-.lf-c.on::before{content:"";position:absolute;left:-6px;top:10%;bottom:10%;width:1.5px;background:rgba(var(--a-rgb),1);box-shadow:0 0 10px rgba(var(--a-rgb),1)}
-.lf-n{grid-row:span 3;font:200 26px/1 var(--lff);color:rgba(var(--c-rgb),1);text-shadow:0 0 12px rgba(var(--c-rgb),.8)}
-.lf-c h4{margin:0;font:500 15px var(--lff);color:#fff;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
-.lf-c h4 small{font:400 11px var(--lff);color:rgba(var(--c2-rgb),.7);letter-spacing:.04em}
-.lf-m{font:400 11px var(--lff);letter-spacing:.06em;color:rgba(var(--c-rgb),1);display:flex;gap:10px;flex-wrap:wrap}
+.lf-c{position:relative;display:grid;grid-template-columns:34px 1fr;gap:3px 12px;padding:14px 18px 14px 14px;border-bottom:.5px solid var(--hp-line,rgba(var(--c-rgb),.25));cursor:pointer;animation:lfin .6s var(--ease,ease) both;animation-delay:calc(var(--i)*.08s);transition:background .3s}
+.lf-c:last-of-type{border-bottom:0}
+.lf-c:hover,.lf-c.on{background:linear-gradient(90deg,rgba(var(--c-rgb),.16),transparent)}
+.lf-c.on::before{content:"";position:absolute;left:0;top:12%;bottom:12%;width:2px;background:rgba(var(--a-rgb),1);box-shadow:0 0 10px rgba(var(--a-rgb),1)}
+.lf-n{grid-row:span 4;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font:600 14px/1 var(--lff);color:#fff;background:rgba(var(--c-rgb),.22);border:1px solid rgba(var(--c-rgb),.9)}
+.lf-c:first-child .lf-n{background:rgba(var(--a-rgb),.28);border-color:rgba(var(--a-rgb),1)}
+.lf-c h4{margin:0;font:600 16px/1.3 var(--lff);color:#fff}
+.lf-tag{font:500 12.5px/1.4 var(--lff);color:var(--hp-dim)}
+.lf-m{font:500 12.5px/1.4 var(--lff);color:rgba(var(--c2-rgb),1);display:flex;gap:4px 12px;flex-wrap:wrap}
 .lf-m i{font-style:normal;color:rgba(var(--a-rgb),1)}
-.lf-w{font:300 13px/1.35 var(--lff);color:rgba(var(--c2-rgb),.85)}
-.lf-t{font:300 20px/1 var(--lff);color:rgba(var(--a-rgb),1);grid-row:span 3}
-.lf-foot{position:absolute;left:10%;bottom:14px;z-index:500;font:400 10px var(--lff);letter-spacing:.2em;text-transform:uppercase;color:rgba(var(--c2-rgb),.55);pointer-events:none}
-.lf-foot b{color:rgba(var(--c-rgb),1);font-weight:500}
-.lf-links{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-.lf-links a,.lf-links button{font:400 11px var(--lff);letter-spacing:.06em;color:rgba(var(--c2-rgb),1);background:none;border:0;border-bottom:.5px solid rgba(var(--c-rgb),.6);padding:3px 2px;cursor:pointer;text-decoration:none}
+.lf-w{font:400 14.5px/1.45 var(--lff);color:var(--hp-ink);margin-top:2px}
+.lf-t{grid-row:span 4;font:600 15px/1.2 var(--lff);color:rgba(var(--a-rgb),1)}
+.lf-foot{position:absolute;left:20px;bottom:16px;z-index:500;font:500 12.5px var(--lff);color:var(--hp-dim);pointer-events:none;padding:8px 14px}
+.lf-foot b{color:#fff;font-weight:600}
+.lf-links{display:flex;gap:8px;flex-wrap:wrap;margin:10px 14px}
+.lf-links a,.lf-links button{font:500 13px var(--lff);color:#fff;background:rgba(var(--c-rgb),.14);border:.5px solid rgba(var(--c-rgb),.6);border-radius:999px;padding:6px 12px;cursor:pointer;text-decoration:none}
 .lf-pin{position:relative;width:var(--s);height:var(--s)}
-.lf-pin b{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,rgba(var(--pc),1) 0 26%,rgba(var(--pc),.25) 30%,transparent 70%);box-shadow:0 0 18px rgba(var(--pc),.9)}
-.lf-pin i{position:absolute;inset:-60%;border-radius:50%;border:1px solid rgba(var(--pc),.8);animation:lfring 2.4s infinite;animation-delay:var(--d)}
+.lf-pin b{position:absolute;inset:0;border-radius:50%;display:grid;place-items:center;font:700 calc(var(--s)*.5)/1 Inter,system-ui,sans-serif;color:#fff;background:rgba(var(--pc),.9);border:1.5px solid #fff;box-shadow:0 0 0 3px rgba(0,0,0,.45),0 0 16px rgba(var(--pc),.9)}
+.lf-pin i{position:absolute;inset:-35%;border-radius:50%;border:1px solid rgba(var(--pc),.8);animation:lfring 2.4s infinite;animation-delay:var(--d);pointer-events:none}
 .lf-pin i+i{animation-delay:calc(var(--d) + 1.2s)}
-.lf-pin span{position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);white-space:nowrap;font:500 11px Inter,system-ui,sans-serif;letter-spacing:.04em;color:#fff;text-shadow:0 0 8px rgba(var(--pc),1),0 0 2px #000;pointer-events:none}
-.lf-pin span em{font-style:normal;color:rgba(var(--pc),1);margin-right:5px;font-weight:300;font-size:14px}
-.lf-pin.hot span{font-size:13px}
-.lf-pin.below span{bottom:auto;top:calc(100% + 6px)}
-.lf-me b{background:radial-gradient(circle,#fff 0 22%,rgba(255,255,255,.2) 30%,transparent 70%);box-shadow:0 0 16px #fff}
+.lf-pin span{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis;font:600 12.5px Inter,system-ui,sans-serif;color:#fff;background:var(--hp-plate,rgba(3,13,26,.88));border:.5px solid rgba(var(--pc),.7);border-radius:8px;padding:4px 9px;pointer-events:none;opacity:0;transition:opacity .3s}
+.lf-pin.hot span,.lf-pin:hover span,.lf-me span{opacity:1}
+.lf-me b{background:#fff;border-color:rgba(var(--c-rgb),1);box-shadow:0 0 0 3px rgba(0,0,0,.45),0 0 14px #fff}
 .lf-me i{border-color:rgba(255,255,255,.7)}
+.lf-me span{font-size:11px;padding:2px 7px}
 .lf-route{stroke-dasharray:8 10;animation:lfdash 1.2s linear infinite;filter:drop-shadow(0 0 4px rgba(var(--a-rgb),1))}
-.lf-radar{position:absolute;left:42%;top:52%;width:min(60vmin,480px);aspect-ratio:1;transform:translate(-50%,-50%);z-index:450;pointer-events:none;border-radius:50%;border:.5px solid rgba(var(--c-rgb),.4);background:conic-gradient(from 0deg,rgba(var(--c-rgb),.35),transparent 28%);animation:lfspin 2.2s linear infinite;-webkit-mask:radial-gradient(circle,#000 60%,transparent 71%);mask:radial-gradient(circle,#000 60%,transparent 71%)}
+.lf-radar{position:absolute;left:35%;top:52%;width:min(60vmin,480px);aspect-ratio:1;transform:translate(-50%,-50%);z-index:450;pointer-events:none;border-radius:50%;border:.5px solid rgba(var(--c-rgb),.4);background:conic-gradient(from 0deg,rgba(var(--c-rgb),.35),transparent 28%);animation:lfspin 2.2s linear infinite;-webkit-mask:radial-gradient(circle,#000 60%,transparent 71%);mask:radial-gradient(circle,#000 60%,transparent 71%)}
 .lf-radar::after{content:"";position:absolute;inset:25%;border-radius:50%;border:.5px solid rgba(var(--c-rgb),.35)}
-.lf-ghost{height:58px;border-bottom:.5px solid rgba(var(--c-rgb),.18);background:linear-gradient(90deg,transparent,rgba(var(--c-rgb),.12),transparent);background-size:200% 100%;animation:lfshim 1.4s infinite;animation-delay:calc(var(--i)*.15s)}
-.lf-big{position:absolute;right:4%;top:64px;z-index:500;text-align:right;pointer-events:none}
-.lf-big div{font:200 44px/1 var(--lff);color:#fff;text-shadow:0 0 18px rgba(var(--c-rgb),.9)}
-.lf-big small{display:block;font:400 10px var(--lff);letter-spacing:.24em;text-transform:uppercase;color:rgba(var(--c-rgb),1);margin:4px 0 14px}
-.lf-big .alt{font-size:24px;color:rgba(var(--c2-rgb),.85)}
-.lf-acts{position:absolute;right:4%;bottom:18px;z-index:500;text-align:right}
-.lf.narrow .lf-list{left:4%;right:4%;width:auto;top:auto;bottom:10px;height:42%;}
-.lf.narrow .lf-map{-webkit-mask:linear-gradient(#000 40%,transparent 62%);mask:linear-gradient(#000 40%,transparent 62%)}
-.lf.narrow .lf-radar{left:50%;top:30%}
-.lf.narrow .lf-hd{max-width:90%}
+.lf-ghost{height:86px;margin:0 14px;border-bottom:.5px solid rgba(var(--c-rgb),.18);background:linear-gradient(90deg,transparent,rgba(var(--c-rgb),.14),transparent);background-size:200% 100%;animation:lfshim 1.4s infinite;animation-delay:calc(var(--i)*.15s)}
+.lf-big{position:absolute;right:16px;top:16px;z-index:500;text-align:right;pointer-events:none;padding:16px 20px;min-width:200px}
+.lf-big div{font:300 46px/1 var(--lff);color:#fff;font-variant-numeric:tabular-nums}
+.lf-big small{display:block;font:500 12.5px var(--lff);color:var(--hp-dim);margin:6px 0 14px}
+.lf-big small:last-child{margin-bottom:0}
+.lf-big .alt{font-size:28px;color:rgba(var(--c2-rgb),1);font-weight:400}
+.lf-acts{position:absolute;right:16px;bottom:16px;z-index:500;justify-content:flex-end;max-width:60%}
+.lf-acts.lf-links{margin:0}
+.lf.narrow .lf-hd{left:10px;right:10px;top:10px;max-width:none;padding:10px 14px}
+.lf.narrow .lf-hd b{font-size:18px}
+.lf.narrow .lf-list{left:10px;right:10px;width:auto;top:auto;bottom:10px;height:52%}
+.lf.narrow .lf-radar{left:50%;top:32%}
 .lf.narrow .lf-foot{display:none}
-.lf.narrow .lf-big{top:auto;bottom:90px;left:5%;right:auto;text-align:left}
+.lf.narrow .lf-big{top:auto;bottom:62px;left:10px;right:10px;text-align:left;padding:12px 16px;min-width:0;display:grid;grid-template-columns:auto auto;grid-auto-flow:column;grid-template-rows:auto auto;column-gap:22px;align-items:end;justify-content:start}
+.lf.narrow .lf-big div{font-size:32px}.lf.narrow .lf-big .alt{font-size:32px;font-weight:300;color:#fff}
+.lf.narrow .lf-big small{margin:4px 0 0}
+.lf.narrow .lf-acts{left:10px;right:10px;bottom:10px;max-width:none;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.lf.narrow .lf-acts a{flex:none}
 @keyframes lfin{from{opacity:0;transform:translateX(18px);filter:blur(4px)}}
 @keyframes lfring{from{transform:scale(.3);opacity:1}to{transform:scale(1.4);opacity:0}}
 @keyframes lfdash{to{stroke-dashoffset:-36}}
@@ -91,13 +97,13 @@
   const rgb = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || '120,200,255';
   async function leaflet() { await UI.lib('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'); return window.L }
   function baseMap(L, el, center) {
-    const map = L.map(el, { zoomControl: false, attributionControl: false }).setView(center ? [center.lat, center.lon] : [51.51, -0.12], 13);
+    const map = L.map(el, { zoomControl: false, attributionControl: false, zoomSnap: .25 }).setView(center ? [center.lat, center.lon] : [51.51, -0.12], 13);
     const esri = n => `https://server.arcgisonline.com/ArcGIS/rest/services/${n}/MapServer/tile/{z}/{y}/{x}`;
     L.tileLayer(esri('Canvas/World_Dark_Gray_Base'), { maxZoom: 16 }).addTo(map); L.tileLayer(esri('Canvas/World_Dark_Gray_Reference'), { maxZoom: 16 }).addTo(map);
     return map;
   }
   const pinIcon = (L, { n, label, col, size = 18, hot, me, d = 0 }) => L.divIcon({ className: '', iconSize: [size, size], iconAnchor: [size / 2, size / 2],
-    html: `<div class="lf-pin${hot ? ' hot' : ''}${me ? ' lf-me' : ''}${n && n % 2 === 0 ? ' below' : ''}" style="--s:${size}px;--pc:${col};--d:${d}s"><i></i><i></i><b></b>${label ? `<span>${n ? `<em>${n}</em>` : ''}${esc(label)}</span>` : ''}</div>` });
+    html: `<div class="lf-pin${hot ? ' hot' : ''}${me ? ' lf-me' : ''}" style="--s:${size}px;--pc:${col};--d:${d}s"><i></i>${n === 1 || hot ? '<i></i>' : ''}<b>${n || ''}</b>${label ? `<span>${esc(label)}</span>` : ''}</div>` });
 
   /* ---------- the places panel ---------- */
   let cur = null; // { d, map, markers, cards, h }
@@ -105,13 +111,13 @@
   const dist = k => k == null ? '' : k < 1 ? Math.round(k * 1000) + ' m' : k.toFixed(1) + ' km';
   const walk = k => k == null ? '' : Math.max(1, Math.round(k * 1000 / 80)) + ' min walk';
   UI.registerPanel('places', async (b, d, h) => {
-    b.innerHTML = `<div class="lf"><div class="lf-map"></div><div class="lf-hd"><span>${esc(d.mode === 'plan' ? 'Your plan' : d.mode === 'takeaway' ? 'Takeaway' : 'Picks')} · ${esc(d.area || '')}</span><b>${esc(d.title || d.what || '')}</b></div><div class="lf-list"></div><div class="lf-foot"></div></div>`;
+    b.innerHTML = `<div class="lf"><div class="lf-map"></div><div class="lf-hd hp-plate hp-own-title"><span>${esc(d.mode === 'plan' ? 'Your plan' : d.mode === 'takeaway' ? 'Takeaway' : 'Picks')}${d.area ? ' · ' + esc(d.area) : ''}</span><b>${esc(d.title || d.what || '')}</b></div><div class="lf-list hp-plate"></div><div class="lf-foot hp-plate-soft"></div></div>`;
     const root = b.firstChild, list = root.querySelector('.lf-list'), foot = root.querySelector('.lf-foot');
     const fit = () => root.classList.toggle('narrow', root.clientWidth < 640); const ro = new ResizeObserver(fit); ro.observe(root); fit();
     const L = await leaflet(); const map = baseMap(L, root.querySelector('.lf-map'), d.center);
     h.cleanup.push(() => { ro.disconnect(); map.remove(); if (cur?.h === h) cur = null });
     const C = rgb('--c-rgb'), A = rgb('--a-rgb');
-    if (d.here) L.marker([d.here.lat, d.here.lon], { icon: pinIcon(L, { label: 'You', col: '255,255,255', size: 14, me: true }), interactive: false }).addTo(map);
+    if (d.here) L.marker([d.here.lat, d.here.lon], { icon: pinIcon(L, { label: 'You', col: '255,255,255', size: 12, me: true }), interactive: false }).addTo(map);
     if (d.loading) {
       root.insertAdjacentHTML('beforeend', '<div class="lf-radar"></div>');
       list.innerHTML = [0, 1, 2, 3].map(i => `<div class="lf-ghost" style="--i:${i}"></div>`).join('');
@@ -120,24 +126,25 @@
     }
     const pts = (d.places || []).filter(p => p.lat != null);
     const markers = {};
-    pts.forEach((p, i) => { markers[p.n] = L.marker([p.lat, p.lon], { icon: pinIcon(L, { n: p.n, label: p.name, col: i ? C : A, size: i ? 18 : 24, d: (i * .3) % 1.2 }), riseOnHover: true }).addTo(map).on('click', () => focusOn(p.n)) });
+    pts.forEach((p, i) => { markers[p.n] = L.marker([p.lat, p.lon], { icon: pinIcon(L, { n: p.n, label: p.name, col: i ? C : A, size: i ? 24 : 28, d: (i * .3) % 1.2 }), riseOnHover: true }).addTo(map).on('click', () => focusOn(p.n)) });
     if (d.mode === 'plan' && pts.length > 1) L.polyline(pts.map(p => [p.lat, p.lon]), { color: `rgb(${A})`, weight: 2, opacity: .9, className: 'lf-route' }).addTo(map);
     list.innerHTML = (d.places || []).map((p, i) => `<div class="lf-c" data-n="${p.n}" style="--i:${i}">${d.mode === 'plan' && p.time ? `<div class="lf-t">${esc(p.time)}</div>` : `<div class="lf-n">${p.n}</div>`}
-      <h4>${esc(p.name)} <small>${esc(p.tag || '')}</small></h4>
+      <h4>${esc(p.name)}</h4>${p.tag ? `<div class="lf-tag">${esc(p.tag)}</div>` : ''}
       <div class="lf-m">${p.price ? `<span>${esc(p.price)}</span>` : ''}${p.rating ? `<i>${stars(p.rating)}</i>` : ''}${p.km != null ? `<span>${dist(p.km)} · ${walk(p.km)}</span>` : ''}${d.mode !== 'plan' && p.time ? `<span>${esc(p.time)}</span>` : ''}</div>
       <div class="lf-w">${esc(p.why || '')}</div></div>`).join('')
       + (d.delivery?.length ? `<div class="lf-links">${d.delivery.map(x => `<a href="${esc(UI.safeUrl(x.url))}" target="_blank" rel="noopener">${esc(x.name)} ↗</a>`).join('')}</div>` : '');
     list.querySelectorAll('.lf-c').forEach(c => c.onclick = () => focusOn(+c.dataset.n));
     foot.innerHTML = d.mode === 'plan' ? 'Say <b>take me to the first stop</b>' : 'Say <b>take me to number one</b> · <b>something cheaper</b> · <b>more</b>';
     const all = [...pts.map(p => [p.lat, p.lon]), ...(d.here ? [[d.here.lat, d.here.lon]] : [])];
-    setTimeout(() => { map.invalidateSize(); if (all.length > 1) map.flyToBounds(L.latLngBounds(all).pad(.3), { duration: 1.8, maxZoom: 16, paddingBottomRight: root.classList.contains('narrow') ? [0, 0] : [root.clientWidth * .38, 0] }); else if (all.length) map.flyTo(all[0], 15, { duration: 1.8 }) }, 300);
-    cur = { d, map, markers, h, cards: list };
+    setTimeout(() => { map.invalidateSize(); if (all.length > 1) map.flyToBounds(L.latLngBounds(all).pad(.3), { duration: 1.8, maxZoom: 16, paddingTopLeft: [20, root.classList.contains('narrow') ? 90 : 110], paddingBottomRight: root.classList.contains('narrow') ? [0, root.clientHeight * .52] : [Math.min(420, root.clientWidth * .4), 0] }); else if (all.length) map.flyTo(all[0], 15, { duration: 1.8 }) }, 300);
+    cur = { d, map, markers, h, cards: list, at: Date.now() };
   }, { safe: true });
 
   function focusOn(n, speak) {
     if (!cur?.d?.places) return null;
     const p = cur.d.places.find(x => x.n === n); if (!p) return null;
     cur.cards.querySelectorAll('.lf-c').forEach(c => c.classList.toggle('on', +c.dataset.n === n));
+    Object.entries(cur.markers || {}).forEach(([k, m]) => { const el = m.getElement?.()?.querySelector('.lf-pin'); if (el) el.classList.toggle('hot', +k === n); if (+k === n) m.setZIndexOffset(1000); else m.setZIndexOffset(0) });
     cur.cards.querySelector(`.lf-c[data-n="${n}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     if (p.lat != null) cur.map.flyTo([p.lat, p.lon], 16, { duration: 1.4 });
     cur.h.touch?.();
@@ -185,14 +192,14 @@
     const pr = f.properties; return { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], name: pr.name || q, address: [pr.street && (pr.housenumber ? pr.housenumber + ' ' : '') + pr.street, pr.city].filter(Boolean).join(', '), cc: (pr.countrycode || '').toUpperCase() };
   }
   UI.registerPanel('route', async (b, d, h) => {
-    b.innerHTML = `<div class="lf"><div class="lf-map"></div><div class="lf-hd"><span>Directions</span><b>${esc(d.to.name)}</b></div><div class="lf-big"></div><div class="lf-acts lf-links"></div></div>`;
+    b.innerHTML = `<div class="lf"><div class="lf-map"></div><div class="lf-hd hp-plate hp-own-title"><span>Directions</span><b>${esc(d.to.name)}</b></div><div class="lf-big hp-plate"></div><div class="lf-acts lf-links"></div></div>`;
     const root = b.firstChild, big = root.querySelector('.lf-big'), acts = root.querySelector('.lf-acts');
     const fit = () => root.classList.toggle('narrow', root.clientWidth < 640); const ro = new ResizeObserver(fit); ro.observe(root); fit();
     const L = await leaflet(); const map = baseMap(L, root.querySelector('.lf-map'), d.to);
     h.cleanup.push(() => { ro.disconnect(); map.remove() });
     const C = rgb('--c-rgb'), A = rgb('--a-rgb');
-    L.marker([d.from.lat, d.from.lon], { icon: pinIcon(L, { label: 'You', col: '255,255,255', size: 14, me: true }) }).addTo(map);
-    L.marker([d.to.lat, d.to.lon], { icon: pinIcon(L, { label: d.to.name, col: A, size: 24 }) }).addTo(map);
+    L.marker([d.from.lat, d.from.lon], { icon: pinIcon(L, { label: 'You', col: '255,255,255', size: 12, me: true }) }).addTo(map);
+    L.marker([d.to.lat, d.to.lon], { icon: pinIcon(L, { label: d.to.name, col: A, size: 22, hot: true }) }).addTo(map);
     const line = d.walk?.path || d.drive?.path || [[d.from.lat, d.from.lon], [d.to.lat, d.to.lon]];
     L.polyline(line, { color: `rgb(${A})`, weight: 3, opacity: .95, className: 'lf-route' }).addTo(map);
     big.innerHTML = (d.walk ? `<div>${fmtMin(d.walk.min)}</div><small>walking · ${d.walk.km.toFixed(1)} km</small>` : '') + (d.drive ? `<div class="${d.walk ? 'alt' : ''}">${fmtMin(d.drive.min)}</div><small>by car / taxi · ${d.drive.km.toFixed(1)} km</small>` : '');
@@ -208,7 +215,7 @@
     const to = dest.lat != null ? dest : await placeFor(dest.name, from).catch(() => null);
     if (!to) return J.say(`I couldn't find ${dest.name} on the map.`);
     const crow = Math.hypot((to.lat - from.lat) * 111, (to.lon - from.lon) * 111 * Math.cos(from.lat * Math.PI / 180));
-    if (crow > 300) return J.showMap(to.name); // another city: just fly there
+    if (crow > 300) return (showMap0 || J.showMap)(to.name); // another city: just fly there
     J.setStatus?.('ROUTING'); J.setMode?.('think');
     const [walkR, driveR, rides] = await Promise.all([
       crow < 8 ? osrm('foot', from, to).catch(() => null) : null,
@@ -252,5 +259,10 @@
   J.addIntent(whenOpen(/^(?:something |somewhere |anything )?(cheaper|closer|nearer|fancier|posher|quieter|livelier|more casual|different|else)(?: please)?$|^(?:more|other) (?:options|places|ideas)$|^(?:show me )?more$|^none of (?:those|these)$/), m => { const mod = m[1] || 'different'; return find(`${last?.what || cur.d.what}, but ${mod === 'else' || mod === 'different' || !m[1] ? 'different places from: ' + cur.d.places.map(p => p.name).join(', ') : mod}`, { mode: cur.d.mode, area: last?.area || '' }) });
   J.addIntent(whenOpen(/^book (?:a table (?:at|for) )?(?:the )?(?:number )?(.+?)(?: for (.+))?$/), m => { const p = cur.d.places.find(x => x.n === pickN(m[1])); return window.brain?.ready() ? window.brain.ask(`Book a table at ${p ? p.name + ', ' + p.address : m[1]}${m[2] ? ' for ' + m[2] : ''}`) : J.say('Booking needs my brain linked.') });
 
+  // One map at a time: while picks or a route are on screen, a separate "show map" for the same ask (the brain
+  // often calls show_map alongside a search) would just duplicate it. Keep the picks map instead.
+  const routeOpen = () => !!UI.get?.('route');
+  const showMap0 = J.showMap;
+  if (showMap0) J.showMap = (place, sat) => (!sat && ((open() && Date.now() - (cur.at || 0) < 180e3) || routeOpen())) ? (cur?.h?.touch?.(), null) : showMap0(place, sat);
   J.life = { find, directions, focusOn, locate, cached, test: { RECO, PLAN, TAKEAWAY, areaOf } };
 })();

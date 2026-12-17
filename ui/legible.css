@@ -48,3 +48,5 @@ html[data-ps] .leaflet-tile-pane{opacity:.78}
 html[data-theme=navy] .leaflet-tile-pane,html[data-theme=navy][data-ps=holo] .leaflet-tile-pane{filter:grayscale(1) brightness(.5) sepia(1) hue-rotate(168deg) saturate(2) contrast(1.1)!important}
 html[data-theme=redglass] .leaflet-tile-pane,html[data-theme=crimson] .leaflet-tile-pane{filter:grayscale(1) brightness(.48) sepia(1) hue-rotate(-45deg) saturate(2.6) contrast(1.1)!important}
 html[data-ps] .sat .leaflet-tile-pane{opacity:1;filter:none!important}
+/* phones: the title never runs under the pin / minimise / close controls */
+@media(max-width:759px){html[data-ps=holo] .win .top{padding-right:128px}html[data-ps=holo] .win .top .ttl{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}

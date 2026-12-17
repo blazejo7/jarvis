@@ -238,6 +238,8 @@ let userName=store.get('name','sir');
 if(store.get('style',null)==null)store.set('style','glass');
 /* navy + scarlet became the default on 2026-12-16: switch every device over once, crimson stays one voice command away */
 if(!store.get('navyDefault',false)){store.set('navyDefault',true);UI.theme.set('navy')}
+/* 2026-12-17: Szymon's desktop was back on crimson (a stray "switch to glass"/"next scheme" style command or picker tap); put every device on navy once more */
+if(!store.get('navyDefault2',false)){store.set('navyDefault2',true);UI.theme.set('navy')}
 function setStyle(v){store.set('style',v);document.documentElement.classList.toggle('glass',v==='glass');setTimeout(()=>UI.relayout&&UI.relayout(),50)}
 
 /* ---------- sound fx (synthesised, no files) ---------- */
