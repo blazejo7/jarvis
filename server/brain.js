@@ -5,6 +5,7 @@
 // Display tools are run by the web app; the server only tells it what to show.
 import Anthropic from '@anthropic-ai/sdk';
 import { facts, logEvent, kv } from './memory.js';
+import { logTurn } from './turnlog.js';
 import { available, freeProviders, streamFree, FREE, modelOf } from './providers.js';
 import { route, learnEscalation, recordStat, UNHAPPY } from './router.js';
 import { redact, persona } from './safety.js';
@@ -305,7 +306,20 @@ async function claudeLoop(h, ctx, sp, model, system, tools) {
  * when the web app should open a panel, and onTier({tier, provider, model}) when a model takes it.
  * `context` is optional recent room conversation (always-listen mode), used for this turn only.
  */
-export async function converse({ sessionId, text, channel = 'web', live = false, name, context = '', where = {}, onSentence = () => {}, onDisplay = () => {}, onTier = () => {}, onEvent = () => {}, onToolDone }) {
+export async function converse(args) {
+  // Time the turn and note what went wrong (turnlog.js), for the nightly self-improvement review (improve.js).
+  const t0 = Date.now(), rec = { firstMs: 0, tier: '', tools: [], shown: [] };
+  const wrap = { ...args,
+    onSentence: s => { if (!rec.firstMs) rec.firstMs = Date.now() - t0; (args.onSentence || (() => {}))(s) },
+    onTier: t => { rec.tier = t?.tier || rec.tier; (args.onTier || (() => {}))(t) },
+    onDisplay: (n, i) => { rec.shown.push(n); (args.onDisplay || (() => {}))(n, i) },
+    onToolDone: t => { rec.tools.push(t); args.onToolDone?.(t) } };
+  const log = (said, error) => logTurn({ sessionId: args.sessionId, channel: args.channel || 'web', live: args.live, user: args.text, said, error, ms: Date.now() - t0, ...rec });
+  try { const said = await converseTurn(wrap); log(said); return said }
+  catch (e) { log('', (e?.status ? e.status + ' ' : '') + String(e?.message || e)); throw e }
+}
+
+async function converseTurn({ sessionId, text, channel = 'web', live = false, name, context = '', where = {}, onSentence = () => {}, onDisplay = () => {}, onTier = () => {}, onEvent = () => {}, onToolDone }) {
   const sp = speaker(onSentence, false);
   // An IP-based position (ipwhere.js) is city-level at best: a recent real fix from any device beats it.
   if (where?.approx) { const h = here(); if (h && !h.approx && Date.now() - (h.at || 0) < 6 * 3600e3) where = { ...where, lat: h.lat, lon: h.lon, city: h.city || where.city, approx: false } }
