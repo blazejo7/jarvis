@@ -171,10 +171,10 @@ Safety:
 Say **"how's business?"**, "business dashboard", "show sales", "any new Bylo signups?" or "who owes us money?". One hologram shows:
 
 - **Steel and Sap sales** from Shopify: today vs your daily average, 30-day revenue against the previous 30 days (dashed ghost line), and an **order radar** that plots each order by distance and direction from the workshop, with the latest orders listed under it.
-- **Bylo signups** from its Supabase database (`auth.users` by default, else `profiles`/`users`), per day for 30 days, with total users.
+- **Bylo signups**, only once a database labelled Bylo (or chosen as `bylo_db`) is connected: from `auth.users` by default, else `profiles`/`users`, per day for 30 days, with total users. With no Bylo database the section is left out entirely.
 - **Unpaid invoices**: Shopify orders still owing money (with payment-terms due dates), plus Bylo invoices from your own query, aged and coloured by how late they are. Invoice reminders sitting in Gmail are listed under them.
 
-It refreshes every 45 seconds while open and announces new orders out loud. The brain can open it too (tool `business_dashboard`), and it reads the headline numbers on calls and in Telegram. Each section shows **DEMO** data until its account is connected on the Connections page. Optional settings: `POST /api/business/config` with `shop`, `bylo_db` (database label), `signups_sql` (columns `d`, `n`), `invoices_sql` (columns `ref`, `who`, `amount`, `currency`, `due`) and `hq` ([lat, lon], default London).
+It refreshes every 45 seconds while open and announces new orders out loud. The brain can open it too (tool `business_dashboard`), and it reads the headline numbers on calls and in Telegram. Only sales show **DEMO** data, and only while no Shopify store is connected; a section with no source is hidden, and a connected source that is slow or down shows its last live figures marked STALE, else UNAVAILABLE, never made-up numbers. Optional settings: `POST /api/business/config` with `shop`, `bylo_db` (database label), `signups_sql` (columns `d`, `n`), `invoices_sql` (columns `ref`, `who`, `amount`, `currency`, `due`) and `hq` ([lat, lon], default London).
 
 ![Business dashboard](docs/ui-business.png)
 
