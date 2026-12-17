@@ -94,6 +94,57 @@ function trim(h) {
   while (h.length && (h[0].role !== 'user' || typeof h[0].content !== 'string')) h.shift();
 }
 
+// Make a stored history safe to send again, whichever model reads it next.
+// Thinking blocks are signed for the model and conversation that made them, so a Haiku turn replayed to
+// Sonnet (or after a trim) is rejected with a 400 and every later turn in that session fails too.
+// Finished turns keep their words and tool calls, lose thinking and server-tool internals, and any
+// tool call left without its result (a turn that crashed half way) is dropped. Roles are kept alternating.
+const PAST_DROP = new Set(['thinking', 'redacted_thinking', 'server_tool_use', 'web_search_tool_result', 'web_fetch_tool_result', 'code_execution_tool_result']);
+export function cleanHistory(h) {
+  const out = [];
+  for (let i = 0; i < h.length; i++) {
+    const m = h[i];
+    let content = m.content;
+    if (Array.isArray(content)) {
+      content = content.filter(b => b && !PAST_DROP.has(b.type)).map(b => b.type === 'text' && b.citations ? { type: 'text', text: b.text } : b);
+      if (m.role === 'assistant') {
+        const next = h[i + 1];
+        const answered = new Set(Array.isArray(next?.content) ? next.content.filter(b => b.type === 'tool_result').map(b => b.tool_use_id) : []);
+        content = content.filter(b => b.type !== 'tool_use' || answered.has(b.id));
+      } else {
+        const prev = out[out.length - 1];
+        const asked = new Set(prev?.role === 'assistant' && Array.isArray(prev.content) ? prev.content.filter(b => b.type === 'tool_use').map(b => b.id) : []);
+        content = content.filter(b => b.type !== 'tool_result' || asked.has(b.tool_use_id));
+      }
+      content = content.filter(b => b.type !== 'text' || String(b.text || '').trim());
+      if (!content.length) continue;
+    } else if (!String(content || '').trim()) continue;
+    const prev = out[out.length - 1];
+    if (prev && prev.role === m.role) {
+      const blocks = x => typeof x === 'string' ? [{ type: 'text', text: x }] : x;
+      // Tool results must come first in a user message.
+      const merged = [...blocks(prev.content), ...blocks(content)];
+      prev.content = m.role === 'user' ? [...merged.filter(b => b.type === 'tool_result'), ...merged.filter(b => b.type !== 'tool_result')] : merged;
+    } else out.push({ role: m.role, content });
+  }
+  while (out.length && out[0].role !== 'user') out.shift();
+  // A leading user message can't hold tool results for a call that was trimmed away.
+  if (out[0] && Array.isArray(out[0].content)) { out[0].content = out[0].content.filter(b => b.type !== 'tool_result'); if (!out[0].content.length) out.shift() }
+  h.splice(0, h.length, ...out);
+  return h;
+}
+// Last resort: words only.
+function plainHistory(h) {
+  const out = [];
+  for (const m of h) {
+    const text = typeof m.content === 'string' ? m.content : m.content.filter(b => b.type === 'text').map(b => b.text).join(' ').trim();
+    if (!text) continue;
+    if (out.length && out[out.length - 1].role === m.role) out[out.length - 1].content += '\n' + text; else out.push({ role: m.role, content: text });
+  }
+  while (out.length && out[0].role !== 'user') out.shift();
+  h.splice(0, h.length, ...out);
+}
+
 // Anthropic-format history -> OpenAI-format messages for the free models (text only).
 function toOpenAI(h) {
   const out = [];
@@ -201,6 +252,19 @@ export function stripOldThinking(h) {
   return h;
 }
 async function runClaude(h, ctx, sp, model) {
+  const mark = h.length, spokeBefore = sp.spoken;
+  try { return await runClaudeOnce(h, ctx, sp, model) } catch (e) {
+    // A bad history (400) or an overloaded model: tidy up and try once more, so one hiccup never poisons the session.
+    const retry = e?.status === 400 || e?.status === 429 || e?.status >= 500 || /overloaded|ECONNRESET|socket|fetch failed/i.test(String(e?.message));
+    if (!retry || sp.spoken !== spokeBefore) throw e; // already talking: don't start over
+    console.warn('[brain] claude failed, retrying with clean history:', e.status || '', String(e.message).slice(0, 200));
+    h.splice(mark); // drop anything half-written by the failed attempt
+    if (e?.status === 400) plainHistory(h); else cleanHistory(h);
+    if (e?.status >= 500 || e?.status === 429) await new Promise(r => setTimeout(r, 600));
+    return await runClaudeOnce(h, ctx, sp, e?.status === 529 && model === DEEP_MODEL ? MODEL : model);
+  }
+}
+async function runClaudeOnce(h, ctx, sp, model) {
   const tools = [...(ctx.channel === 'web' ? DISPLAY_TOOLS : []), ...toolDefs(serverTools()).filter(t => t.name !== 'web_search'), WEB_SEARCH];
   const sys = systemParts(ctx.channel, ctx.name, 'claude', ctx.where, ctx.live);
   // Cache breakpoint after tools + the stable prompt: only the live part and the new turn are read fresh.
@@ -255,7 +319,7 @@ export async function converse({ sessionId, text, channel = 'web', live = false,
   } else if (live && have.claude) r = { tier: 'claude', why: 'live voice: straight to the tool brain' }; // the voice model already handles chit-chat
   else r = route(text, have);
 
-  const h = historyFor(sessionId);
+  const h = cleanHistory(historyFor(sessionId));
   const ctx = { sessionId, channel, live, name, where: { tz: validTz(where.tz), city: String(where.city || '').slice(0, 60), lat: num(where.lat), lon: num(where.lon), panels: String(where.panels || '').slice(0, 200) }, onDisplay, emit: onEvent, onTier: t => onTier({ ...t, why: r.why }), approval: null };
   // If Jarvis spoke up by itself recently (a question, check-in or briefing), the user is probably answering it.
   const pro = kv.get('lastProactive');
