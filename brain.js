@@ -12,8 +12,12 @@ const getKey = () => { try { return localStorage.getItem(KEY) || '' } catch { re
 const TOK = 'jarvis.serverToken';
 const getTok = () => { try { return localStorage.getItem(TOK) || '' } catch { return '' } };
 let server = null; // { ais, phone }
+// Find the server. If it doesn't answer (say the page loaded mid-deploy), keep trying instead of giving up for good:
+// a linked device must never drop back to "not linked" because of one failed check.
+let probeTry = 0;
 async function probeServer() {
-  try { const r = await fetch('api/health', { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (j.ok && j.brain) server = j } catch {}
+  try { const r = await fetch('api/health', { cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j.ok && j.brain) { server = j; return } } } catch {}
+  if (!server) setTimeout(probeServer, Math.min(30e3, 2e3 * ++probeTry));
 }
 probeServer();
 const sid = (() => { try { let v = localStorage.getItem('jarvis.sid'); if (!v) { v = Math.random().toString(36).slice(2); localStorage.setItem('jarvis.sid', v) } return v } catch { return 'web' } })();
@@ -238,7 +242,7 @@ async function ask(text) {
   while (history.length && (history[0].role !== 'user' || typeof history[0].content !== 'string')) history.shift();
 }
 
-window.brain = { event: onServerEvent, server: () => server, ready: () => !!(server && getTok()) || !!client, ask: async t => { try { return server && getTok() ? await askServer(t) : await ask(t) } catch (e) { console.error(e); history.length = 0; return window.J.say('My brain link failed: ' + (e.status === 401 ? 'that API key was rejected.' : (e.message || 'unknown error'))) } } };
+window.brain = { event: onServerEvent, server: () => server, ready: () => !!getTok() || !!client, /* a stored token = linked, even before the first health check lands */ ask: async t => { try { return getTok() ? await askServer(t) : await ask(t) } catch (e) { console.error(e); history.length = 0; return window.J.say('My brain link failed: ' + (e.status === 401 ? 'that API key was rejected.' : (e.message || 'unknown error'))) } } };
 
 // Link a device to the brain by voice (no typing the token): see server/pair.js.
 const WORDS = { zero: 0, oh: 0, o: 0, nought: 0, one: 1, won: 1, two: 2, to: 2, too: 2, three: 3, four: 4, for: 4, five: 5, six: 6, seven: 7, eight: 8, ate: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };

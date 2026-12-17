@@ -103,3 +103,20 @@ test('heads-up fires once, shortly before a calendar event', async () => {
   assert.equal(await headsUp(now + 60000, day), null); // already told
   assert.equal(kv.get('lastProactive').text, first.text);
 });
+
+test('voice can be changed by speech, and a bare wake word gets no reply', async () => {
+  const { getTool } = await import('../tools.js');
+  process.env.OPENAI_API_KEY ||= 'sk-test';
+  const events = [];
+  const r = await getTool('set_voice').run({ voice: 'halo' }, { emit: e => events.push(e) });
+  assert.equal(r.ok, true);
+  assert.equal(events[0].type, 'voice_changed');
+  assert.equal(openaiSession({ name: 'S', day: '' }).audio.output.voice, 'halo');
+  assert.match((await getTool('set_voice').run({ voice: 'list' })).say, /vesper/);
+  assert.match(openaiSession({ name: 'S', day: '' }).input.at(-1).content[0].text, /stay silent/);
+  kv.set('liveVoice', { id: 'voice_1', prompt: 'A calm voice.', label: 'Jarvis' });
+  const s = openaiSession({ name: 'S', day: '' });
+  assert.deepEqual(s.audio.output.voice, { id: 'voice_1' });
+  assert.match(s.instructions, /How your voice sounds: A calm voice/);
+  kv.set('liveVoice', null);
+});

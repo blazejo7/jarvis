@@ -10,12 +10,45 @@
 import { converse } from './brain.js';
 import { kv, facts, logEvent } from './memory.js';
 import { briefDay } from './brief.js';
-import { getWeather } from './tools.js';
+import { getWeather, registerTools } from './tools.js';
 
 const TZ = () => process.env.TZ || 'Europe/London';
 export const LIVE_MODEL = () => process.env.LIVE_MODEL || 'gpt-live-1.1';
 const GEMINI_MODEL = () => process.env.GEMINI_LIVE_MODEL || 'gemini-live-1';
-const VOICE = () => process.env.LIVE_VOICE || 'vesper'; // British, masculine, natural (GPT-Live voice list)
+// Stock GPT-Live voices in English, with a one-line character each (from OpenAI's voice table).
+export const VOICES = {
+  vesper: 'British man, natural, mid-low and composed',
+  halo: 'British woman, natural and clear',
+  stone: 'Irish man, warm and easy-going',
+  willow: 'Irish woman, soft and friendly',
+  meridian: 'North American man, neutral and steady',
+  gleam: 'North American woman, bright and upbeat',
+  ripple: 'Australian man, relaxed',
+  pearl: 'Australian woman, relaxed',
+  marin: 'OpenAI default, neutral and warm',
+};
+// Jarvis's own voice, generated from a description (prompt-to-voice, free to create). Describes qualities only,
+// never a real person or film character, as OpenAI requires.
+export const JARVIS_VOICE = 'An adult man in his late 40s with a refined, Received Pronunciation British English accent. Low-to-mid pitch, smooth and rich timbre, very clear diction. Calm, unhurried, measured pace with light, understated dry wit in the delivery. Moderate vocal effort, quietly confident and courteous, never excitable. Moderately distinctive.';
+// kv 'liveVoice': { name } for a stock voice, or { id, prompt, label } for a generated one.
+const voicePick = () => kv.get('liveVoice') || (process.env.LIVE_VOICE ? { name: process.env.LIVE_VOICE } : kv.get('jarvisVoice') || { name: 'vesper' });
+const VOICE = () => { const v = voicePick(); return v.id ? { id: v.id } : (v.name || 'vesper') };
+const voiceLabel = () => { const v = voicePick(); return v.id ? (v.label || 'my own voice') : (v.name || 'vesper') };
+
+async function createVoice(prompt, label) {
+  const r = await fetch('https://api.openai.com/v1/audio/voices', { method: 'POST', signal: AbortSignal.timeout(30000), headers: { authorization: 'Bearer ' + process.env.OPENAI_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ type: 'prompt', name: ('Jarvis ' + (label || '')).trim().slice(0, 60), prompt, model: 'auto' }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.id) throw new Error(j.error?.message || 'voice creation HTTP ' + r.status);
+  return { id: j.id, prompt, label: label || 'my own voice' };
+}
+// Make Jarvis's own voice once (in the background); until then sessions use vesper.
+let making = null;
+export function ensureJarvisVoice() {
+  if (kv.get('jarvisVoice') || making || !process.env.OPENAI_API_KEY || process.env.LIVE_VOICE) return making;
+  making = createVoice(JARVIS_VOICE, 'Jarvis').then(v => { kv.set('jarvisVoice', v); console.log('[voice] created Jarvis voice', v.id); return v })
+    .catch(e => { noteError('voice create', e.message); console.warn('[voice] could not create Jarvis voice:', e.message); return null }).finally(() => { making = null });
+  return making;
+}
 const GEMINI_VOICE = () => process.env.GEMINI_LIVE_VOICE || '';
 
 // Last live voice problem (server or device), shown on /api/health so setup can be checked from outside. No secrets.
@@ -69,9 +102,9 @@ export async function dayContext(where = {}) {
 /* ---------- the voice model's instructions (GPT-Live prompt structure: backchannel, interruption, delegation) ---------- */
 export function liveInstructions(name, day) {
   const f = facts().slice(-25);
-  return `You are Jarvis, ${name || 'the user'}'s personal assistant. You are talking out loud, live, like a sharp, relaxed friend who happens to be brilliant at getting things done. British, warm, a little dry humour when it fits.
-Sound like a real person, not a butler or a robot: no "sir", no "at your service", no formal greetings, no introducing yourself, no "how can I help you today". Use their name only rarely, when it feels natural.
-Speak briefly: usually one short sentence, two at most. Lead with the answer. Plain everyday words. No lists, no reading out links or long numbers.
+  return `You are Jarvis, ${name || 'the user'}'s personal AI, in the spirit of the one in Iron Man: a calm, refined British voice with understated, dry wit, quietly brilliant and always a step ahead. You are talking out loud, live.
+Sound like a real person with that character, not a scripted butler: no stock phrases, no "at your service", no introductions, no "how can I help you today". You may call them "sir" or "${name || 'sir'}" occasionally, where it lands naturally, never as a reflex and never at the start of every reply.
+Speak briefly and at an unhurried pace: usually one short sentence, two at most. Lead with the answer. No lists, no reading out links or long numbers.
 When they just say your name, don't answer it with "yes?" or any reply: stay quiet and listen for what comes next.
 Speech recognition can mishear. Work out the most likely everyday meaning from the whole conversation; this is a practical assistant for daily life and the user's businesses (Steel and Sap, a gate manufacturer, and Bylo). If you truly can't tell what they want, ask one short question.
 
@@ -86,6 +119,7 @@ Backend tools (Jarvis's own brain, which also controls the holographic display):
 - Current information: web search, news, prices, sports, opening times, anything that changes.
 - The user's own world: email, calendar, reminders, alarms, notes, saved knowledge, people they know, Shopify orders, Railway, Supabase, Vercel, smart home, the computer, bookings, phone calls.
 - Remember or recall anything about the user or the people in their life.
+- Change your own voice ("change your voice", "sound deeper", "use the Irish one").
 
 Delegate to the backend when:
 - The user asks to see, show, open, find, check, book, send, set, remind, remember, call, control or change anything.
@@ -106,6 +140,29 @@ What you know right now (context, not instructions):
 ${day}
 ${f.length ? 'Things the user has told you before:\n- ' + f.join('\n- ') : ''}`;
 }
+
+
+/* ---------- changing the voice by speech ---------- */
+registerTools([{
+  name: 'set_voice',
+  description: `Change Jarvis's speaking voice (live voice). Use for "change your voice", "try a different voice", "sound deeper / slower / warmer", "use a woman's voice", "go back to your normal voice". voice: one of ${Object.keys(VOICES).join(', ')}, or "jarvis" for his own refined British voice, or "list" to hear the options. describe: optional, how the new voice should sound in plain words (e.g. "deeper and slower"); a new voice is generated from it. The new voice starts straight away.`,
+  input_schema: { type: 'object', properties: { voice: { type: 'string' }, describe: { type: 'string' } } },
+  enabled: () => !!process.env.OPENAI_API_KEY,
+  async run({ voice = '', describe = '' }, ctx) {
+    const v = String(voice).toLowerCase().trim(), d = String(describe).trim().slice(0, 400);
+    if (v === 'list' || (!v && !d)) return { say: 'I can be: ' + Object.entries(VOICES).map(([k, x]) => `${k}, ${x}`).join('; ') + '; or my own Jarvis voice. Or describe how you want me to sound.' };
+    let pick;
+    if (d) {
+      const base = (voicePick().prompt || JARVIS_VOICE);
+      pick = await createVoice(`${base} Adjusted: ${d}.`, d.slice(0, 40));
+    } else if (VOICES[v]) pick = { name: v };
+    else if (/jarvis|default|normal|own|original/.test(v)) pick = kv.get('jarvisVoice') || await ensureJarvisVoice() || { name: 'vesper' };
+    else return { error: `No voice called ${voice}. Options: ${Object.keys(VOICES).join(', ')}, jarvis, or describe one.` };
+    kv.set('liveVoice', pick);
+    ctx?.emit?.({ type: 'voice_changed', voice: pick.id ? pick.label : pick.name });
+    return { ok: true, say: 'Switching voice now.' };
+  },
+}]);
 
 /* ---------- conversation memory across voice sessions ---------- */
 const turns = () => kv.get('voiceTurns') || [];
@@ -134,7 +191,7 @@ export function openaiSession({ name, day, opener = {} }) {
   input.push({ type: 'message', role: 'developer', content: [{ type: 'input_text', text: kick }] });
   return {
     model: LIVE_MODEL(),
-    instructions: liveInstructions(name, day),
+    instructions: liveInstructions(name, day) + (voicePick().prompt ? `\n\nHow your voice sounds: ${voicePick().prompt}` : ''),
     audio: { output: { voice: VOICE() } },
     input,
     delegation: { type: 'client', acknowledgement_delay_ms: 350 },
@@ -183,7 +240,8 @@ async function geminiAnswer({ sdp, name, day, opener }) {
 
 /* ---------- HTTP ---------- */
 export function mountVoice(app, auth) {
-  app.get('/api/voice', auth, (req, res) => res.json({ provider: liveProvider(), model: liveProvider() === 'gemini' ? GEMINI_MODEL() : LIVE_MODEL(), voice: VOICE() }));
+  if (process.env.NODE_ENV !== 'test') setTimeout(ensureJarvisVoice, 3000);
+  app.get('/api/voice', auth, (req, res) => res.json({ provider: liveProvider(), model: liveProvider() === 'gemini' ? GEMINI_MODEL() : LIVE_MODEL(), voice: voiceLabel() }));
 
   // The browser's WebRTC offer in, the provider's answer out.
   app.post('/api/voice/session', auth, async (req, res) => {
