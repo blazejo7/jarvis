@@ -35,6 +35,7 @@ import { mountBrief, buildBrief } from './brief.js';
 import { mountBusiness } from './business.js';
 import { mountPair, spoken } from './pair.js';
 import { mountLife } from './life.js';
+import { mountEveryday } from './everyday/index.js';
 import { mountVoice, liveProvider, voiceStatus } from './voice.js';
 import * as accounts from './integrations/accounts.js';
 // Which kinds of accounts are connected (counts only, no names or secrets), so setup can be checked from outside.
@@ -139,6 +140,7 @@ mountBrief(app, auth); // morning brief data for the animated panel: /api/brief 
 mountBusiness(app, auth); // live business dashboard: /api/business + brain tool business_dashboard
 mountVoice(app, auth); // live speech-to-speech voice (GPT-Live / Gemini Live) handing work to the brain: /api/voice
 mountLife(app, auth); // everyday picks: food, drinks, things to do, plans, takeaway: /api/life + brain tool find_places
+await mountEveryday(app, auth); // everyday asks: news, markets, lists, spending, timers, visa, parcels, prices, visual answers, Thai, money (server/everyday)
 mountPair(app, auth, { token: () => TOKEN, announce: code => { const say = `A device is asking to link to me. The code is ${spoken(code)}.`; broadcast({ type: 'pair', say }); if (telegramPaired()) sendTelegram(say).catch?.(() => {}) } }); // link a device by voice: /api/pair
 
 // Serve the web app itself, so one URL works on every device.
