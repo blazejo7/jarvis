@@ -70,7 +70,7 @@ const DELIVERY = {
 };
 const deliveryFor = (cc, what) => (DELIVERY[cc] || [['Uber Eats', q => 'https://www.ubereats.com/search?q=' + q]]).map(([name, u]) => ({ name, url: u(encodeURIComponent(what)) }));
 
-const WEB_WAIT = () => +process.env.PLACES_WEB_WAIT_MS || 9000;
+const WEB_WAIT = () => +process.env.PLACES_WEB_WAIT_MS || 6000;
 const SCOUT_SYS = 'You are Jarvis\'s local-expert scout. You find great real places quickly and hand them over with the picks tool. Never invent venues.';
 // One scout run: with web search (several steps) or from memory (one forced picks call).
 async function scout(content, withWeb) {
@@ -131,8 +131,10 @@ export async function findPlaces({ what, area = '', mode = 'picks', near = null,
   if (!picks?.places?.length) throw new Error('I could not find anything good for that');
 
   const build = async picks => {
+    const pinBy = Date.now() + 3000;
     const places = (await Promise.all(picks.places.slice(0, 6).map(async (p, i) => {
-      const pos = await locate(`${p.name}, ${p.address}`, center) || await locate(`${p.name}, ${where}`, center) || await locate(p.address, center);
+      // All pins share one 3 s budget: a card without a pin beats a user waiting (directions re-looks it up anyway).
+      const pos = await Promise.race([(async () => await locate(`${p.name}, ${p.address}`, center) || await locate(`${p.name}, ${where}`, center) || await locate(p.address, center))(), new Promise(r => setTimeout(r, Math.max(0, pinBy - Date.now()), null))]);
       const out = { n: i + 1, ...p, lat: pos?.lat ?? null, lon: pos?.lon ?? null };
       if (pos && center) out.km = Math.round(km(center, pos) * 100) / 100;
       out.maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${p.name} ${p.address}`);

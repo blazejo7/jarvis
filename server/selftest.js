@@ -41,9 +41,10 @@ export async function runSelfTest({ force = false } = {}) {
     const steps = []; // per turn: how long, which model, which tools and how long each took (finds the slow part)
     try {
       for (const text of turns) {
-        const st = { ms: Date.now(), tier: '', tools: [] }; steps.push(st);
+        const st = { ms: Date.now(), first: 0, tier: '', tools: [] }; steps.push(st); const t1 = st.ms;
         said = await converse({ sessionId, text, channel: 'web', live: true, name: 'Szymon', where, onDisplay: t => shown.push(t), onEvent: e => { if (e?.type === 'show') shown.push(e.tool) },
-          onTier: t => { st.tier = t.tier }, onToolDone: t => st.tools.push(t.name + ' ' + (t.ms / 1000).toFixed(1) + 's' + (t.error ? ' ERR ' + scrub(t.error) : '')) });
+          onTier: t => { st.tier = t.tier }, onSentence: () => { if (!st.first) st.first = Date.now() - t1 }, // first spoken words: what the user feels
+           onToolDone: t => st.tools.push(t.name + ' ' + (t.ms / 1000).toFixed(1) + 's' + (t.error ? ' ERR ' + scrub(t.error) : '')) });
         st.ms = Date.now() - st.ms;
         if (st.tools.some(t => t.includes(' ERR '))) ok = false;
         if (/brain (hit a problem|link failed)|glitch|something went wrong/i.test(said)) { ok = false; break }
