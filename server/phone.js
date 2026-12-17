@@ -86,13 +86,13 @@ export function mountPhone(app) {
 }
 
 // Jarvis calls you. Used by /api/call-me and the daily briefing.
-export async function callMe(message) {
+export async function callMe(message, { plain = false } = {}) {
   if (blandReady() && env('PHONE_PROVIDER') !== 'twilio') {
     try { return await blandCall(message) } catch (e) { if (!phoneReady()) throw e; console.error('Bland call failed, using Twilio:', e.message) }
   }
   if (!phoneReady() || !env('MY_PHONE_NUMBER') || !base()) throw new Error('phone not configured');
   let twiml;
-  if (phoneLiveReady()) twiml = streamTwiml({ say: message });
+  if (phoneLiveReady() && !plain) twiml = streamTwiml({ say: message });
   else { const vr = new twilio.twiml.VoiceResponse(); vr.say(VOICE, spokenNumbers(message)); gather(vr, 'Anything you need?'); twiml = vr.toString() }
   const client = twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN'));
   let call;
@@ -145,11 +145,11 @@ registerTools([{
 export function firstCallTest(delay = 60e3) {
   if (kv.get('phoneLiveOk')) return;
   if (!canCallMe() || !phoneLiveReady() || !base()) return note(`test call skipped: ${!env('MY_PHONE_NUMBER') ? 'MY_PHONE_NUMBER missing' : !phoneReady() ? 'Twilio vars missing' : !base() ? 'no public URL' : 'live voice off'}`);
-  const day = new Date().toISOString().slice(0, 10), tries = kv.get('phoneTestTries2') || {};
+  const day = new Date().toISOString().slice(0, 10), tries = kv.get('phoneTestTries3') || {};
   if ((tries[day] || 0) >= 12) return; // enough for one day
   setTimeout(async () => {
     if (kv.get('phoneLiveOk')) return;
-    kv.set('phoneTestTries2', { [day]: (tries[day] || 0) + 1 });
+    kv.set('phoneTestTries3', { [day]: (tries[day] || 0) + 1 });
     let sid;
     try { sid = await callMe('This is your test call on my new phone line, using my live voice. Talk to me like on the screen, and tell me how I sound.') }
     catch (e) { note('test call failed: ' + (e.code ? e.code + ' ' : '') + e.message + (e.moreInfo ? ' ' + e.moreInfo : '')); return firstCallTest(15 * 60e3) }
@@ -183,7 +183,19 @@ export function firstCallTest(delay = 60e3) {
         phoneStatus.call = `${new Date().toISOString().slice(11, 16)} ${c.status}${c.errorCode ? ' ' + c.errorCode : ''}${why ? ' | ' + why : ''}`; kv.set('phoneLastCall', phoneStatus.call);
         note(`test call ${sid}: ${c.status}${c.errorCode ? ' error ' + c.errorCode + ' ' + (c.errorMessage || '') : ''}${c.duration ? ' ' + c.duration + 's' : ''} to ${cc}...${why ? ' | ' + why : ''}`);
         if (c.status === 'in-progress' || (c.status === 'completed' && +c.duration > 0)) kv.set('phoneLiveOk', Date.now());
-        else firstCallTest(15 * 60e3);
+        else {
+          // Isolate the cause: is the number itself OK (Twilio Lookup), and does a plain spoken call (no live stream) ring?
+          try { const lk = await twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN')).lookups.v2.phoneNumbers(MINE()).fetch(); phoneStatus.call += ` | lookup: valid ${lk.valid}${lk.validationErrors?.length ? ' ' + lk.validationErrors.join(',') : ''} ${lk.countryCode || ''}` } catch (e) { phoneStatus.call += ' | lookup n/a: ' + e.message.slice(0, 60) }
+          if (!kv.get('plainProbe')) {
+            kv.set('plainProbe', Date.now());
+            try {
+              const psid = await callMe('Quick test from Jarvis. If you can hear this, the phone line works.', { plain: true });
+              setTimeout(async () => { try { const pc = await twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN')).calls(psid).fetch(); phoneStatus.call += ` | plain call: ${pc.status} ${pc.duration || 0}s${pc.errorCode ? ' ' + pc.errorCode : ''}`; kv.set('phoneLastCall', phoneStatus.call) } catch {} }, 60e3);
+            } catch (e) { phoneStatus.call += ' | plain call rejected: ' + (e.code || '') + ' ' + e.message.slice(0, 80) }
+          }
+          kv.set('phoneLastCall', phoneStatus.call);
+          firstCallTest(15 * 60e3);
+        }
       } catch (e) { note('test call status unknown: ' + e.message) }
     }, 75e3);
   }, delay);
