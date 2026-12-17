@@ -34,6 +34,9 @@ import { mountBusiness } from './business.js';
 import { mountPair, spoken } from './pair.js';
 import { mountLife } from './life.js';
 import { mountVoice, liveProvider } from './voice.js';
+import * as accounts from './integrations/accounts.js';
+// Which kinds of accounts are connected (counts only, no names or secrets), so setup can be checked from outside.
+const connectedSummary = () => { try { const c = {}; for (const a of accounts.all()) c[a.type] = (c[a.type] || 0) + 1; return c } catch { return {} } };
 registerTools(agentTools);
 registerTools(peopleTools); // long-term memory of people, suppliers, customers and preferences
 
@@ -54,7 +57,7 @@ function auth(req, res, next) {
 
 app.get('/api/health', (req, res) => {
   const b = brains();
-  res.json({ ok: true, brain: !!(b.claude || b.free.length), claude: b.claude, free: b.free, ais: b.ais, phone: canCallMe() ? (blandReady() ? 'bland' : 'twilio') : phoneReady(), telegram: telegramReady() ? (telegramPaired() ? 'paired' : 'unpaired') : false, desktop: !!desktopInfo(), voice: liveProvider(), needsToken: true });
+  res.json({ ok: true, brain: !!(b.claude || b.free.length), claude: b.claude, free: b.free, ais: b.ais, phone: canCallMe() ? (blandReady() ? 'bland' : 'twilio') : phoneReady(), telegram: telegramReady() ? (telegramPaired() ? 'paired' : 'unpaired') : false, desktop: !!desktopInfo(), voice: liveProvider(), connected: connectedSummary(), needsToken: true });
 });
 
 // Streams Server-Sent Events: {type:'say', text} per sentence, {type:'show', tool, input} for panels.

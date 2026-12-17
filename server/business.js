@@ -99,7 +99,7 @@ function shapeInvoices(items, meta, now = Date.now()) {
 
 // ---------- live: Shopify (Steel and Sap) ----------
 async function shopifyGQL(a, query, variables) {
-  const r = await fetch(`https://${a.shop}/admin/api/${ops.SHOPIFY_VERSION}/graphql.json`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-shopify-access-token': a.token }, body: JSON.stringify({ query, variables }), signal: AbortSignal.timeout(20000) });
+  const r = await fetch(`https://${a.shop}/admin/api/${ops.SHOPIFY_VERSION}/graphql.json`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-shopify-access-token': await accounts.shopifyToken(a) }, body: JSON.stringify({ query, variables }), signal: AbortSignal.timeout(20000) });
   const j = await r.json().catch(() => ({ errors: [{ message: 'HTTP ' + r.status }] }));
   if (!j.data) throw new Error((j.errors || []).map(e => e.message).join('; ').slice(0, 300) || 'Shopify HTTP ' + r.status);
   return j.data;

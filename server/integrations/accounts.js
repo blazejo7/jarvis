@@ -10,7 +10,37 @@ const SECRET_KEYS = ['password', 'refresh_token', 'access_token', 'token', 'priv
 const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
 export function all(type) {
-  return vault.values('account:').filter(a => !type || a.type === type);
+  const saved = vault.values('account:');
+  const env = envAccounts().filter(e => !saved.some(a => a.type === e.type && (a.id === e.id || (e.shop && a.shop === e.shop))));
+  return [...saved, ...env].filter(a => !type || a.type === type);
+}
+
+// Accounts from Railway Variables, so secrets can live there instead of the Connections page:
+//   SHOPIFY_STORE + SHOPIFY_ADMIN_TOKEN (optional SHOPIFY_LABEL; a second store with the _2 suffix),
+//   RAILWAY_API_TOKEN, VERCEL_TOKEN (+ VERCEL_TEAM_ID), and <NAME>_DATABASE_URL or SUPABASE_URL_<NAME> for each database (e.g. SUPABASE_URL_BYLO).
+// Google keeps using GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET plus the one-time sign-in on the Connections page.
+export function envAccounts(env = process.env) {
+  const out = [];
+  const pick = (names, sfx) => { for (const n of names) if (env[n + sfx]) return String(env[n + sfx]).trim(); return '' };
+  for (const sfx of ['', '_2', '_3']) {
+    const store = pick(['SHOPIFY_STORE', 'SHOPIFY_STORE_DOMAIN', 'SHOPIFY_SHOP', 'SHOPIFY_SHOP_DOMAIN', 'SHOPIFY_DOMAIN', 'SHOPIFY_STORE_URL'], sfx);
+    const token = pick(['SHOPIFY_ADMIN_TOKEN', 'SHOPIFY_ACCESS_TOKEN', 'SHOPIFY_ADMIN_API_ACCESS_TOKEN'], sfx);
+    const client_id = pick(['SHOPIFY_CLIENT_ID', 'SHOPIFY_API_KEY'], sfx), client_secret = pick(['SHOPIFY_CLIENT_SECRET', 'SHOPIFY_API_SECRET', 'SHOPIFY_API_SECRET_KEY'], sfx);
+    if (!store || !(token || (client_id && client_secret))) continue;
+    let shop = store.replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase();
+    if (!shop.includes('.')) shop += '.myshopify.com';
+    // An admin token is used as is; a Dev Dashboard app's client ID + secret get a 24 h token by the client credentials grant.
+    out.push({ type: 'shopify', id: 'env-shopify' + sfx.replace('_', '-'), label: env['SHOPIFY_LABEL' + sfx] || shop, shop, ...(token ? { token } : { client_id, client_secret }), source: 'env' });
+  }
+  if (env.RAILWAY_API_TOKEN) out.push({ type: 'railway', id: 'env-railway', label: 'Railway', token: env.RAILWAY_API_TOKEN, source: 'env' });
+  if (env.VERCEL_TOKEN) out.push({ type: 'vercel', id: 'env-vercel', label: 'Vercel', token: env.VERCEL_TOKEN, ...(env.VERCEL_TEAM_ID ? { team_id: env.VERCEL_TEAM_ID } : {}), source: 'env' });
+  for (const [k, v] of Object.entries(env)) {
+    const m = k.match(/^([A-Z0-9]+(?:_[A-Z0-9]+)*)_DATABASE_URL$/) || k.match(/^(?:SUPABASE|DATABASE|DB|POSTGRES)_URL_([A-Z0-9_]+)$/);
+    if (!m || !/^(postgres(ql)?|mysql):\/\//.test(v || '')) continue;
+    const name = m[1].toLowerCase().replace(/_/g, ' ');
+    out.push({ type: 'db', id: 'env-' + slug(name), label: name.replace(/\b\w/g, c => c.toUpperCase()), url: v, source: 'env' });
+  }
+  return out;
 }
 export function find(type, ref) {
   const list = all(type);
@@ -60,4 +90,19 @@ export function save(input) {
   return publicView(a);
 }
 export const remove = id => vault.del('account:' + id);
-export const update = (id, patch) => { const a = vault.get('account:' + id); if (a) vault.set('account:' + id, { ...a, ...patch }); };
+export const update = (id, patch) => { const a = vault.get('account:' + id); if (a) vault.set('account:' + id, { ...a, ...patch }); }; // env accounts are read-only
+
+// Shopify Admin token for an account: a stored admin token, or one fetched with the app's client credentials
+// (Dev Dashboard apps in the same organization as the store). Those last 24 hours and are re-fetched a minute early.
+const shopTokens = new Map();
+export async function shopifyToken(a) {
+  if (a.token) return a.token;
+  if (!a.client_id || !a.client_secret) throw new Error('Shopify account has no admin token or client credentials.');
+  const hit = shopTokens.get(a.shop);
+  if (hit && hit.until > Date.now()) return hit.token;
+  const r = await fetch(`https://${a.shop}/admin/oauth/access_token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'client_credentials', client_id: a.client_id, client_secret: a.client_secret }), signal: AbortSignal.timeout(15000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) throw new Error(`Shopify refused the app's client credentials (${j.error || 'HTTP ' + r.status}${j.error === 'shop_not_permitted' ? ': the app and the store must be in the same Shopify organization' : ''}).`);
+  shopTokens.set(a.shop, { token: j.access_token, until: Date.now() + Math.max(60, (+j.expires_in || 86399) - 60) * 1000 });
+  return j.access_token;
+}

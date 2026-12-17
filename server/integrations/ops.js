@@ -34,7 +34,7 @@ export async function vercel(a, { method = 'GET', path, body }) {
 
 // ---- Shopify Admin GraphQL ----
 export const SHOPIFY_VERSION = process.env.SHOPIFY_API_VERSION || '2026-10';
-export const shopify = (a, query, variables) => gql(`https://${a.shop}/admin/api/${SHOPIFY_VERSION}/graphql.json`, { 'x-shopify-access-token': a.token }, query, variables);
+export const shopify = async (a, query, variables) => gql(`https://${a.shop}/admin/api/${SHOPIFY_VERSION}/graphql.json`, { 'x-shopify-access-token': await accounts.shopifyToken(a) }, query, variables);
 
 // ---- Postgres (Supabase) ----
 const pools = new Map();
