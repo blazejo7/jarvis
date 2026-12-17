@@ -64,3 +64,223 @@ html .ev-foot{font:500 12px/1.3 var(--hp-font);letter-spacing:.04em;text-transfo
 html .ev-foot b{color:var(--hp-hi);font-weight:600}
 /* phones: the alarm chip sat on top of panel text; it steps aside while a panel is up */
 @media(max-width:759px){body.has-panels #alarmChip{opacity:0;pointer-events:none}}
+
+/* ---------- everyday panels, per panel (skills/everyday/*.js inject their own styles at runtime; every rule here is
+   html-prefixed and at least as specific as the skill's, so it wins without touching those files). SVG labels the
+   skills draw with inline font sizes are lifted with attribute selectors on that inline style. ---------- */
+/* one title: an everyday panel with its own kicker + heading hides the window title */
+.win:has(.ev .ev-h) .top .ttl,.win:has(.ev .ev-h) .top .ic,.win:has(.tm-row) .top .ttl,.win:has(.tm-row) .top .ic{visibility:hidden}
+/* phones: a panel that runs long scrolls instead of being cut off at the window edge */
+@media(max-width:759px){html .ev{overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain}html .ev::-webkit-scrollbar{display:none}}
+html .ev .ev-big{font-weight:300}
+html .ev .ev-acc{font-weight:inherit}
+
+/* news: the hero headline sits on a soft plate over its picture; meta, tags and ticker up to the floor */
+html .nw:not(.noimg) .nw-txt{background:var(--hp-plate-soft);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-radius:12px;padding:14px 18px 12px;margin:0 -18px}
+html .ev .nw-hl{font-weight:500;letter-spacing:-.005em;text-shadow:none;color:var(--hp-hi)}
+html .ev .nw-bl{font:400 15px/1.45 var(--hp-font);color:var(--hp-ink)}
+html .ev .nw-k em{font:600 11px/1.3 var(--hp-font);letter-spacing:.16em}
+html .ev .nw-m{font:500 12.5px/1.35 var(--hp-font);letter-spacing:.02em;gap:10px}
+html .ev .nw-src{font:600 12.5px/1.35 var(--hp-font);letter-spacing:.02em}
+html .ev .nw-m span{color:var(--hp-dim)}
+html .ev .nw-tag{font:600 11px/1.3 var(--hp-font);letter-spacing:.14em}
+html .ev .nw-t,html .nw.narrow .nw-t{font:500 15.5px/1.35 var(--hp-font);color:var(--hp-hi)}
+html .ev .nw-n{font-weight:400;text-shadow:none}
+html .ev .nw-sum{font:400 15px/1.5 var(--hp-font);color:var(--hp-ink)}
+html .ev .nw-tick{height:34px}
+html .ev .nw-tick div{font:400 13px/1 var(--hp-font);letter-spacing:.01em;color:var(--hp-ink);top:10px}
+html .ev .nw-tick b{font:600 11px/1 var(--hp-font);letter-spacing:.14em}
+
+/* markets */
+html .ev .mq-cur{font:500 13px var(--hp-font);letter-spacing:.1em}
+html .ev .mq-ch{font-weight:500}
+html .ev .mq-ch small{font:600 11px var(--hp-font);letter-spacing:.16em;color:var(--hp-dim)}
+html .ev .mq-rg span{font:600 12px var(--hp-font);letter-spacing:.1em;color:var(--hp-dim);padding:5px 8px}
+html .ev .mq-rg span.on{color:var(--hp-hi);text-shadow:none}
+html .ev .mq-lg b{font:500 15px var(--hp-font);color:var(--hp-hi)}
+html .ev .mq-lg>span{font:400 22px/1.2 var(--hp-font)}
+html .ev .mq-lg small{font:500 12.5px var(--hp-font);letter-spacing:.02em}
+html .ev .mq-chart text[style*="font-size:8.5px"]{font-size:11px!important;font-weight:600!important;letter-spacing:.16em!important}
+html .ev .mq-chart text[style*="font-size:9px"],html .ev .mq-chart text[style*="font-size:9.5px"]{font-size:12px!important;font-weight:500!important;letter-spacing:.02em!important;fill:var(--hp-dim)}
+html .ev .mq-chart text[style*="font-size:11px"]{font-size:13px!important;font-weight:500!important}
+html .ev .mq-chart text[style*="font-size:12px"]{font-size:13.5px!important;font-weight:500!important}
+
+/* lists */
+html .ev .ls-i span{font-weight:400}
+html .ev .ls-i.ls-done{opacity:.55}
+html .ev .ls-ring b{font-weight:300}
+html .ev .ls-ring b small{font:600 11px var(--hp-font);letter-spacing:.12em}
+html .ev .ls-col{-webkit-mask:none;mask:none}
+html .ev .ls-col h3{font:500 19px var(--hp-font);text-shadow:none}
+html .ev .ls-col h3 em{font:400 24px var(--hp-font)}
+html .ev .ls-empty{font:400 15px var(--hp-font);color:var(--hp-dim)}
+
+/* spending */
+html .ev .sp-mid .sp-tot{font-weight:300}
+html .ev .sp-mid .sp-loc{font:500 14px var(--hp-font);color:var(--hp-ink)}
+html .ev .sp-mid .ev-k{font-size:11px;letter-spacing:.14em}
+html .ev .sp-lg b{font:400 15.5px var(--hp-font);color:var(--hp-hi)}
+html .ev .sp-lg small{font:600 12.5px var(--hp-font);letter-spacing:.02em}
+html .ev .sp-lg em{font:400 16px var(--hp-font);color:var(--hp-hi)}
+html .ev .sp-bars{height:120px;-webkit-mask:none;mask:none}
+html .ev .sp-bar{height:120px}
+html .ev .sp-bar s{height:14px;line-height:14px;font:500 11px/14px var(--hp-font);letter-spacing:0;color:var(--hp-dim)}
+html .ev .sp-bar b{height:16px;font:500 12px/16px var(--hp-font)}
+html .ev .sp-base{bottom:19px}
+html .ev .sp-new{font:400 15px var(--hp-font);color:var(--hp-ink)}
+html .ev .sp-new b{font:500 18px var(--hp-font)}
+html .ev .sp-rows .ev-row b{font-weight:500}
+html .ev .sp-rows .ev-row .sp-g{font-weight:400}
+html .ev.sp-narrow .sp-donut{width:168px;height:168px}
+html .ev.sp-narrow .sp-mid .sp-tot{font-size:26px}
+html .ev.sp-narrow .sp-rows{flex:none;overflow:visible}
+
+/* timer */
+html .ev .tm-t{font-weight:300}
+html .ev .tm-t small{font:600 max(11px,calc(var(--s)*.045)) var(--hp-font);letter-spacing:.14em}
+html .ev .tm-l{font:400 17px var(--hp-font);color:var(--hp-ink)}
+html .ev .tm-none{font:400 26px var(--hp-font);color:var(--hp-dim)}
+
+/* visa */
+html .ev .vz-facts{gap:10px 18px}
+html .ev .vz-facts dt{font:600 11px var(--hp-font);letter-spacing:.16em}
+html .ev .vz-facts dd{font:400 17px/1.3 var(--hp-font);color:var(--hp-hi)}
+html .ev .vz-facts dd small{font:400 13px/1.4 var(--hp-font);color:var(--hp-dim)}
+html .ev .vz-mid .ev-sub{font-size:13.5px!important;font-weight:500}
+html .ev .vz-tl text[style*="font-size:10px"]{font-size:11.5px!important;font-weight:600;letter-spacing:.14em!important}
+html .ev .vz-tl text[style*="font-size:13px"]{font-size:15px!important;font-weight:400!important}
+
+/* parcel */
+html .ev .pc-j text[style*="font-size:11px"]{font-size:13px!important;font-weight:400!important}
+html .ev .pc-j text[style*="font-size:9.5px"]{font-size:11.5px!important;font-weight:400!important}
+html .ev .pc-j text[style*="font-size:10px"]{font-size:11.5px!important;font-weight:600;letter-spacing:.16em!important}
+html .ev .pc-ev time{font:500 12.5px var(--hp-font);letter-spacing:.02em}
+html .ev .pc-ev b{font:400 15px/1.35 var(--hp-font);color:var(--hp-hi)}
+html .ev .pc-ev small{font:400 13px/1.4 var(--hp-font);color:var(--hp-dim)}
+html .ev .pc-mini b{font:500 15.5px var(--hp-font)}
+html .ev .pc-mini small{display:block;font:500 12.5px/1.35 var(--hp-font);letter-spacing:.02em;margin-top:2px}
+html .ev .pc-mini .pc-when{font:300 22px var(--hp-font)}
+
+/* price check */
+html .ev .pr-name{font:500 15.5px var(--hp-font)}
+html .ev .pr-name small{font:400 13px var(--hp-font);color:var(--hp-dim)}
+html .ev .pr-tag{font:600 11px var(--hp-font);letter-spacing:.14em}
+html .ev .pr-p{font:400 19px var(--hp-font)}
+html .ev .pr-p small{font:500 12.5px var(--hp-font);letter-spacing:.02em}
+html .ev .pr-out{opacity:.6}
+html .ev .pr-verdict{font-weight:400;text-shadow:0 0 14px rgba(var(--a-rgb),.45)}
+
+/* structured answers */
+html .ev .an-i b{font:500 16.5px/1.3 var(--hp-font)}
+html .ev .an-i p{font:400 15px/1.45 var(--hp-font);color:var(--hp-ink)}
+html .ev .an-i small{font:600 11px var(--hp-font);letter-spacing:.16em}
+html .ev .an-dot{font:500 13px var(--hp-font)}
+html .ev .an-cmp>div{font:400 15px/1.35 var(--hp-font);color:var(--hp-ink)}
+html .ev .an-cmp .an-ch{font:600 11.5px var(--hp-font);letter-spacing:.14em}
+html .ev .an-cmp .an-rl{font:500 13.5px var(--hp-font);letter-spacing:.01em}
+html .ev .an-cmp .an-win{color:var(--hp-hi);font-weight:600}
+html .ev .an-cmp .an-win::after{font-size:10px}
+html .ev .an-pc h5{font:600 12px var(--hp-font);letter-spacing:.18em}
+html .ev .an-facts .an-v,html .ev .an-tlh .an-tx em,html .ev .an-tlv em,html .ev .an-rk .an-l span{font-weight:300}
+
+/* dates: a roomier ring so its labels read; list type up to the floor */
+html .ev .dt-body{grid-template-columns:minmax(300px,1.5fr) minmax(300px,1fr)}
+html .ev.dt-narrow .dt-body{grid-template-columns:1fr}
+html .ev .dt-viz text[style*="font-size:15px"]{font-size:17px!important;font-weight:400!important}
+html .ev .dt-viz text[style*="font-size:10.5px"]{font-size:13.5px!important;font-weight:500;letter-spacing:.06em!important}
+html .ev .dt-viz text[style*="font-size:8.5px"],html .ev .dt-viz text[style*="font-size:9px"]{font-size:13px!important;font-weight:600;letter-spacing:.14em!important}
+html .ev .dt-viz text[style*="font-size:8.5px;letter-spacing:.18em"]{font-size:12px!important;letter-spacing:.04em!important}
+html .ev .dt-viz text[style*="font-size:46px"]{font-weight:300!important}
+html .ev.dt-narrow .dt-viz text[style*="font-size:8px"],html .ev.dt-narrow .dt-viz text[style*="font-size:8.5px"],html .ev.dt-narrow .dt-viz text[style*="font-size:9px"]{font-size:11px!important;font-weight:600;letter-spacing:.1em!important}
+html .ev.dt-narrow .dt-viz text[style*="font-size:12px"]{font-size:14px!important;font-weight:400!important}
+html .ev .dt-rows .ev-row b{font-weight:500}
+html .ev .dt-rows .ev-n small{font:600 11px var(--hp-font);letter-spacing:.1em;color:var(--hp-dim)}
+html .ev .dt-rows .dt-amt{font:400 17px var(--hp-font)}
+html .ev .dt-rows .dt-amt small{font:500 12.5px var(--hp-font)}
+html .ev .dt-tot .ev-sub .ev-foot{font-size:13px}
+
+/* tracker */
+html .ev .tk-val .tk-u{font:300 22px var(--hp-font)}
+html .ev .tk-val .tk-of{font:400 14px var(--hp-font)}
+html .ev .tk-d b{font:400 19px var(--hp-font)}
+html .ev .tk-d small{font:600 11px var(--hp-font);letter-spacing:.14em}
+html .ev .tk-ch text[style*="font-size:9px"]{font-size:11.5px!important;font-weight:500}
+html .ev .tk-ch text[style*="font-size:10.5px"],html .ev .tk-ch text[style*="font-size:11px"]{font-size:12.5px!important;font-weight:500!important}
+html .ev .tk-ch text[style*="font-size:12px"]{font-size:13.5px!important;font-weight:500!important}
+html .ev .tk-streak b{font-weight:300}
+html .ev .tk-m .tk-mv{font-weight:300}
+html .ev .tk-m .tk-mv small{font:400 14px var(--hp-font)}
+html .ev .tk-m .ev-sub{font-size:13.5px}
+
+/* outdoors */
+html .ev .od-when{font-weight:300}
+html .ev .od-when small{font:400 15px/1.4 var(--hp-font);color:var(--hp-ink)}
+html .ev .od-score b{font-weight:300}
+html .ev .od-score span{font:600 11px var(--hp-font);letter-spacing:.16em;color:var(--hp-dim)}
+html .ev .od-f{font:500 14px var(--hp-font)}
+html .ev .od-f small{font:600 11px var(--hp-font);letter-spacing:.14em}
+html .ev .od-ch text[style*="8.5px Inter"],html .ev .od-ch text[style*="9px Inter"]{font-size:11px!important;font-weight:600!important;letter-spacing:.12em!important}
+html .ev .od-ch text[style*="300 10px Inter"]{font-size:11px!important;font-weight:400!important}
+html .ev .od-ch text[style*="500 10px Inter"]{font-size:11.5px!important;font-weight:600!important}
+html .ev .od-ch text[style*="12px Inter"]{font-size:13px!important}
+/* phones: the day name has 58px before its weather icon */
+html .ev.narrow .od-ch text[style*="12px Inter"]{font-size:11.5px!important;letter-spacing:-.01em}
+html .ev .od-ch text[style*="300 11px Inter"]{font-weight:400!important}
+/* the week grid's tiny BEST tag sat on the cells above; the best day is already ringed and its window is red */
+html .ev .od-ch text.od-lab[style*="500 9px"]{display:none}
+
+/* call planner */
+html .ev .cp-clk{font-weight:300}
+html .ev .cp-mid small{font:600 11px var(--hp-font);letter-spacing:.14em}
+html .ev .cp-st{font-weight:400}
+html .ev .cp-st small{font:400 14px/1.4 var(--hp-font);color:var(--hp-ink)}
+html .ev .cp-w small{font:600 11px var(--hp-font);letter-spacing:.14em}
+html .ev .cp-w b{font:500 17px var(--hp-font)}
+html .ev .cp-w span{font:400 13.5px var(--hp-font);color:var(--hp-dim)}
+html .ev .cp-none{font:400 15px var(--hp-font)}
+html .ev .cp-bars text[style*="9px Inter"]{font-size:11.5px!important;font-weight:500!important}
+html .ev .cp-bars text[style*="letter-spacing:.22em"]{font-size:11px!important;font-weight:600!important;letter-spacing:.08em!important}
+
+/* cinema */
+html .ev .cn-meta{font:600 11.5px var(--hp-font);letter-spacing:.14em}
+html .ev .cn-why{font:400 15px/1.45 var(--hp-font);color:var(--hp-ink)}
+html .ev .cn-where{font:500 14px var(--hp-font)}
+html .ev .cn-where small{color:var(--hp-dim)}
+html .ev .cn-lang{font:600 11px var(--hp-font);letter-spacing:.12em}
+html .ev .cn-pill{font:500 14px/1 var(--hp-font)}
+html .ev .cn-f b{font:500 14.5px/1.3 var(--hp-font)}
+html .ev .cn-f small{font:400 12.5px/1.35 var(--hp-font);color:var(--hp-dim)}
+html .ev .cn-f .cn-pill{font-size:12.5px;padding:4px 8px}
+html .ev .cn-n{font-weight:400;text-shadow:0 1px 3px rgba(0,0,0,.9),0 0 12px rgba(var(--c-rgb),.9)}
+html .ev .cn-blank{font-weight:400}
+html .ev .cn-row{padding-left:12px;margin-left:-12px}
+html .ev.cn-narrow .cn-why{font-size:14px}
+
+/* trip */
+html .ev .tp-u b{font-weight:300}
+html .ev .tp-u small{font:600 11px var(--hp-font);letter-spacing:.18em}
+html .ev .tp-t .ev-k{font-size:11px;letter-spacing:.14em}
+html .ev .tp-t b{font-weight:300}
+html .ev .tp-t small{font:400 12.5px/1.35 var(--hp-font);color:var(--hp-dim)}
+html .ev .tp-d small{font:600 11px var(--hp-font);letter-spacing:.02em;white-space:nowrap;max-width:100%;overflow:hidden}
+html .ev .tp-d b{font:500 15px var(--hp-font)}
+html .ev .tp-d i{font:400 12.5px var(--hp-font);color:var(--hp-dim)}
+html .ev.tp-narrow .tp-globe{width:min(50vw,190px);height:min(50vw,190px)}
+html .ev .tp-pk{font:400 14px var(--hp-font);color:var(--hp-ink)}
+
+/* phrases abroad */
+html .ev .ph-nat{font-weight:300}
+html .ev .ph-rom{font-weight:400}
+html .ev .ph-en{font:400 16px/1.4 var(--hp-font);color:var(--hp-ink)}
+html .ev .ph-note{font:400 14px/1.5 var(--hp-font);color:var(--hp-dim)}
+html .ev .ph-alt b{font-weight:400}
+html .ev .ph-alt small{font:500 13px var(--hp-font);letter-spacing:.02em}
+html .ev .ph-alt i{font:600 11px var(--hp-font);letter-spacing:.14em;color:var(--hp-dim)}
+
+/* money */
+html .ev .fxp-a small,html .ev .fxp-b small{font:600 11px var(--hp-font);letter-spacing:.18em}
+html .ev .fxp-a .v{font-weight:300}
+html .ev .fxp-rate{font:400 14px var(--hp-font);color:var(--hp-ink)}
+html .ev .fxp-rate b{font:500 16px var(--hp-font)}
+html .ev .fxp-m span{font:600 11.5px var(--hp-font);letter-spacing:.08em}
+html .ev .fxp-wait{font:600 11.5px var(--hp-font);letter-spacing:.16em;color:var(--hp-dim)}
