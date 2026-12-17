@@ -39,6 +39,9 @@
   const queue = []; // things to say once connected
   const gemSrc = new Map(); // gemini transcript_id -> source
 
+  // Tell the server why a conversation failed, so it can be diagnosed without looking at this screen.
+  let openedAt = 0, heardAny = false, warned = false;
+  const report = why => { console.warn('[live]', why); try { fetch('api/voice/error', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok() }, body: JSON.stringify({ error: String(why).slice(0, 300) }) }) } catch {} };
   const send = obj => { try { if (dc && dc.readyState === 'open') { dc.send(JSON.stringify(obj)); return true } } catch {} return false };
   const touch = () => { lastActivity = Date.now() };
   const caption = (text, who) => { try { J.ui?.caption?.(text.length > 140 ? '…' + text.slice(-140) : text, who) } catch {} };
@@ -49,6 +52,7 @@
     if (last && last.role === role && !last.done) last.text += delta;
     else { if (last) last.done = true; turns.push({ role, text: delta.replace(/^\s+/, '') }) }
     const t = turns[turns.length - 1];
+    heardAny = true;
     if (role === 'user') { lastUserDelta = Date.now(); const h = document.querySelector('#heard'); if (h) h.textContent = '“' + t.text.trim() + '”'; J.setMode('listen') }
     else { caption(t.text.trim().split(/(?<=[.!?])\s+/).pop(), 'j'); J.setMode('speak'); J.ui?.orb?.pulse?.() }
     touch();
@@ -66,7 +70,7 @@
 
   async function open(op = {}) {
     if (st !== 'off') return false;
-    st = 'connecting'; opener = op; turns = turns.slice(-12); saved = Math.min(saved, turns.length); delegated = turns.length;
+    st = 'connecting'; opener = op; openedAt = Date.now(); heardAny = false; turns = turns.slice(-12); saved = Math.min(saved, turns.length); delegated = turns.length;
     J.pauseRec?.(); J.setMode('think'); J.setStatus('CONNECTING');
     try {
       pc = new RTCPeerConnection();
@@ -90,8 +94,9 @@
       setTimeout(() => { if (st === 'connecting') teardown('no start') }, 12000);
       return true;
     } catch (e) {
-      console.warn('[live] could not start', e);
+      report('could not start: ' + (e && (e.name ? e.name + ' ' : '') + (e.message || e)));
       const op2 = opener; teardown('failed');
+      if (!warned) { warned = true; J.say("My live voice couldn't connect just now, so I'm using my standard voice.") }
       if (/no live voice key/.test(String(e.message))) provider = null;
       // Fall back to the classic path so nothing is lost.
       if (op2?.heard) J.run(op2.heard); else if (op2?.say) J.say(op2.say); else if (op2 && 'heard' in op2) J.say(`Yes, ${J.name()}?`);
@@ -122,6 +127,7 @@
   function teardown(why) {
     if (st === 'off' && !pc) return;
     console.log('[live] ended:', why);
+    if (why !== 'failed' && !/close_requested|closed: $/.test(why) && (!heardAny || Date.now() - openedAt < 15000)) report(`ended after ${Math.round((Date.now() - openedAt) / 1000)} s (${heardAny ? 'after talking' : 'before hearing anything'}): ${why}`);
     st = 'off'; clearInterval(idleT); clearTimeout(closeT);
     try { mic?.getTracks().forEach(t => t.stop()) } catch {}
     try { dc?.close() } catch {}
@@ -211,7 +217,7 @@
       case 'session.delegation.created': return void delegate(ev.delegation?.id, '');
       case 'session.closed': return teardown('closed: ' + (ev.reason || ''));
       case 'session.resumed': case 'session.paused': return touch();
-      case 'error': console.warn('[live] error', ev.error); if (ev.error?.code === 'content') teardown('moderation'); return;
+      case 'error': report('provider error: ' + (ev.error?.code || '') + ' ' + (ev.error?.message || '')); if (ev.error?.code === 'content') teardown('moderation'); return;
     }
   }
   function onGemini(ev) {

@@ -18,6 +18,10 @@ const GEMINI_MODEL = () => process.env.GEMINI_LIVE_MODEL || 'gemini-live-1';
 const VOICE = () => process.env.LIVE_VOICE || 'vesper'; // British, masculine, natural (GPT-Live voice list)
 const GEMINI_VOICE = () => process.env.GEMINI_LIVE_VOICE || '';
 
+// Last live voice problem (server or device), shown on /api/health so setup can be checked from outside. No secrets.
+export const voiceStatus = { lastError: '', at: 0, lastOk: 0 };
+const noteError = (where, msg) => { voiceStatus.lastError = `${where}: ${String(msg).slice(0, 300)}`; voiceStatus.at = Date.now() };
+
 export function liveProvider() {
   const want = (process.env.LIVE_PROVIDER || '').toLowerCase();
   if (want === 'off') return null;
@@ -143,7 +147,7 @@ async function openaiAnswer({ sdp, name, day, opener }) {
     signal: AbortSignal.timeout(15000),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error?.message || 'GPT-Live HTTP ' + r.status), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error((j.error?.code ? j.error.code + ': ' : '') + (j.error?.message || 'GPT-Live HTTP ' + r.status) + (j.error?.param ? ' (' + j.error.param + ')' : '')), { status: r.status });
   return { provider: 'openai', id: j.session?.id, sdp: j.transport?.sdp };
 }
 
@@ -191,9 +195,11 @@ export function mountVoice(app, auth) {
       const opener = { heard: String(heard || '').slice(0, 600), say: String(say || '').slice(0, 800) };
       const out = provider === 'gemini' ? await geminiAnswer({ sdp, name, day, opener }) : await openaiAnswer({ sdp, name, day, opener });
       console.log(`[voice] ${provider} session ${out.id} in ${Date.now() - t0} ms`);
+      voiceStatus.lastOk = Date.now();
       res.json(out);
     } catch (e) {
       console.error('[voice] session failed', e.status || '', e.message);
+      noteError('server ' + (e.status || ''), e.message);
       res.status(502).json({ error: e.message, provider });
     }
   });
@@ -230,6 +236,9 @@ export function mountVoice(app, auth) {
     if (!key || claims.has(key)) return res.json({ ok: false });
     claims.set(key, now); res.json({ ok: true });
   });
+
+  // The device reports why a live conversation failed or ended early (microphone, connection, provider events).
+  app.post('/api/voice/error', auth, (req, res) => { noteError('device', String(req.body?.error || '').slice(0, 300)); console.warn('[voice] device:', voiceStatus.lastError); res.json({ ok: true }) });
 
   // What was said, so the next conversation (and the initiative loop) knows.
   app.post('/api/voice/turns', auth, (req, res) => res.json({ saved: saveTurns(req.body?.turns) }));
