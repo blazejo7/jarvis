@@ -5,11 +5,11 @@
 import { geocode, route } from './geo.js';
 
 // Which apps to offer, by country (ISO code). Default covers most of Europe.
-const BY_COUNTRY = {
+export const BY_COUNTRY = {
   TH: ['grab', 'bolt'], SG: ['grab'], MY: ['grab'], ID: ['grab'], VN: ['grab'], PH: ['grab'], KH: ['grab'], MM: ['grab'],
   GB: ['uber', 'bolt'], US: ['uber'], AE: ['uber'], PL: ['uber', 'bolt'],
 };
-const DEFAULT = ['uber', 'bolt'];
+export const DEFAULT_RIDES = ['uber', 'bolt'];
 const NAMES = { uber: 'Uber', bolt: 'Bolt', grab: 'Grab' };
 
 const loc = p => p && { latitude: p.lat, longitude: p.lng, addressLine1: p.name, addressLine2: p.address };
@@ -44,7 +44,7 @@ export async function rideOptions({ from, to, app }) {
   const drop = await geocode(to);
   const pickup = HERE.test(String(from || '').trim()) ? null : await geocode(from);
   const country = (pickup || drop).country;
-  const apps = app && NAMES[app.toLowerCase()] ? [app.toLowerCase()] : (BY_COUNTRY[country] || DEFAULT);
+  const apps = app && NAMES[app.toLowerCase()] ? [app.toLowerCase()] : (BY_COUNTRY[country] || DEFAULT_RIDES);
   const trip = pickup ? await route(pickup, drop) : null;
   return {
     pickup: pickup ? pickup.address : 'your current location', destination: drop.address, country,

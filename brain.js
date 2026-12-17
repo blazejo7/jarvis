@@ -21,7 +21,7 @@ const sid = (() => { try { let v = localStorage.getItem('jarvis.sid'); if (!v) {
 async function askServer(text) {
   const J = window.J;
   const filler = J.filler(); J.log('j', filler);
-  const r = await fetch('api/chat', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + getTok() }, body: JSON.stringify({ text, sessionId: sid, name: J.name(), context: J.roomContext(), where: { tz: Intl.DateTimeFormat().resolvedOptions().timeZone } }) });
+  const r = await fetch('api/chat', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + getTok() }, body: JSON.stringify({ text, sessionId: sid, name: J.name(), context: J.roomContext(), where: { tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(J.life?.cached() || {}) } }) });
   if (r.status === 401) return J.say('The server needs your Jarvis token. Add it in settings.');
   if (!r.ok || !r.body) throw new Error('server HTTP ' + r.status);
   const reader = r.body.getReader(), dec = new TextDecoder();

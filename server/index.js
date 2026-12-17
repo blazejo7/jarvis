@@ -32,6 +32,7 @@ import { mountHome } from './home.js';
 import { mountBrief, buildBrief } from './brief.js';
 import { mountBusiness } from './business.js';
 import { mountPair, spoken } from './pair.js';
+import { mountLife } from './life.js';
 registerTools(agentTools);
 registerTools(peopleTools); // long-term memory of people, suppliers, customers and preferences
 
@@ -120,6 +121,7 @@ mountPeople(app, auth); // long-term memory hologram data: /api/people
 onLearned(items => broadcast({ type: 'learned', items })); // memory spark on open screens
 mountBrief(app, auth); // morning brief data for the animated panel: /api/brief (+ brain tool morning_brief)
 mountBusiness(app, auth); // live business dashboard: /api/business + brain tool business_dashboard
+mountLife(app, auth); // everyday picks: food, drinks, things to do, plans, takeaway: /api/life + brain tool find_places
 mountPair(app, auth, { token: () => TOKEN, announce: code => { const say = `A device is asking to link to me. The code is ${spoken(code)}.`; broadcast({ type: 'pair', say }); if (telegramPaired()) sendTelegram(say).catch?.(() => {}) } }); // link a device by voice: /api/pair
 
 // Serve the web app itself, so one URL works on every device.

@@ -56,7 +56,8 @@ How to understand the user:
 
 Tools:
 - When they ask to see or open something and you have a display tool for it, call it, then add a short remark instead of repeating what the panel shows.
-- Recommendations (food, restaurants, bars, coffee, things to do, shops, services) and anything current: use web_search with the place in the query, give two or three named picks with a few words on each, and show_map the area if it helps. If you don't know where they are, use their usual city below.
+- Recommendations of any kind (food, restaurants, drinks, coffee, brunch, things to do, events, date ideas, barbers, gyms, hotels, shops), plans for an evening or day out, and takeaway: call find_places. It shows a live map with ranked picks; then just say its said_for_you line. Leave area empty to mean near them.
+- Other current information: web_search.
 - Places nearby by category: use_skill with phrases like "restaurants near me" or "nearest pharmacy".
 - web_lookup is only for when they want to read about a topic, person or thing.
 - Save facts about people, suppliers, customers, companies and the user's preferences with remember_about (one fact per call), and look someone up with recall_about before saying you don't know them; save other lasting personal facts with remember; save longer information the user dumps on you with save_note; check search_knowledge before saying you don't know something personal.
@@ -76,6 +77,7 @@ function system(channel, name, tier, where) { const p = systemParts(channel, nam
 
 // Claude gets real web search (Anthropic's server tool) in place of the encyclopedia-only search.
 const WEB_SEARCH = { type: 'web_search_20260318', name: 'web_search', max_uses: 3 };
+const num = v => (v === '' || v == null || !isFinite(+v)) ? null : +v;
 const validTz = tz => { try { if (!tz) return ''; new Intl.DateTimeFormat('en-GB', { timeZone: tz }); return tz } catch { return '' } };
 
 const sessions = new Map(); // conversation history per device or call (Anthropic message format)
@@ -228,7 +230,7 @@ export async function converse({ sessionId, text, channel = 'web', name, context
   } else r = route(text, have);
 
   const h = historyFor(sessionId);
-  const ctx = { sessionId, channel, name, where: { tz: validTz(where.tz), city: String(where.city || '').slice(0, 60) }, onDisplay, emit: onEvent, onTier: t => onTier({ ...t, why: r.why }), approval: null };
+  const ctx = { sessionId, channel, name, where: { tz: validTz(where.tz), city: String(where.city || '').slice(0, 60), lat: num(where.lat), lon: num(where.lon) }, onDisplay, emit: onEvent, onTier: t => onTier({ ...t, why: r.why }), approval: null };
   // If Jarvis spoke up by itself recently (a question, check-in or briefing), the user is probably answering it.
   const pro = kv.get('lastProactive');
   if (pro && Date.now() - pro.at < 3 * 3600e3) { kv.set('lastProactive', null); text = `(You messaged the user unprompted a little earlier: "${pro.text}". If this answers it, save anything worth knowing with remember.)\n${text}` }
