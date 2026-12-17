@@ -114,20 +114,22 @@
   function idleCheck() {
     if (st !== 'live') return;
     if (busy || Date.now() - lastActivity < IDLE_MS()) return;
-    close();
+    close('idle');
   }
 
-  function close() {
+  function close(why = 'asked') {
     if (st === 'off' || st === 'closing') return;
+    if (st === 'connecting') { console.warn('[live] ignored a close while connecting:', why); return }
     st = 'closing';
-    if (!send(prov === 'gemini' ? { event_type: 'interaction.complete' } : { type: 'session.close' })) return teardown('closed');
+    if (!send(prov === 'gemini' ? { event_type: 'interaction.complete' } : { type: 'session.close' })) return teardown('closed (' + why + ', channel not open)');
     clearTimeout(closeT); closeT = setTimeout(() => teardown('close timeout'), 5000);
   }
 
   function teardown(why) {
     if (st === 'off' && !pc) return;
     console.log('[live] ended:', why);
-    if (why !== 'failed' && !/close_requested|closed: $/.test(why) && (!heardAny || Date.now() - openedAt < 15000)) report(`ended after ${Math.round((Date.now() - openedAt) / 1000)} s (${heardAny ? 'after talking' : 'before hearing anything'}): ${why}`);
+    const normal = /close_requested/.test(why) || why === 'closed: ' || why === 'failed';
+    if (!normal && (!heardAny || Date.now() - openedAt < 15000)) report(`ended after ${Math.round((Date.now() - openedAt) / 1000)} s (${heardAny ? 'after talking' : 'before hearing anything'}): ${why}`);
     st = 'off'; clearInterval(idleT); clearTimeout(closeT);
     try { mic?.getTracks().forEach(t => t.stop()) } catch {}
     try { dc?.close() } catch {}
@@ -146,7 +148,7 @@
     for (const t of fresh) J.log?.(t.role === 'user' ? 'u' : 'j', t.text);
     fetch('api/voice/turns', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok() }, body: JSON.stringify({ turns: fresh }) }).catch(() => {});
   }
-  addEventListener('pagehide', () => { if (st !== 'off') { close(); saveTurns() } });
+  addEventListener('pagehide', () => { if (st !== 'off') { close('page closed'); saveTurns() } });
 
   /* ---------------- speaking ---------------- */
   function sendText(text) { // gemini: a discrete text turn
@@ -161,7 +163,7 @@
   /* ---------------- handing work to the brain ---------------- */
   async function askBrain(text, context) {
     const r = await fetch('api/voice/ask', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok() }, body: JSON.stringify({ text, context, sessionId: sid(), name: J.name(), where: where() }) });
-    if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
+    if (!r.ok || !r.body) throw new Error('HTTP ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 120));
     const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', said = '';
     for (;;) {
       const { value, done } = await rd.read(); if (done) break;
@@ -196,9 +198,15 @@
       let said = '';
       try {
         // A follow-up for a panel that's open ("next", "make it sliding") runs right here, no model needed.
-        const local = await J.panelCommand?.(text, true);
-        if (!local?.handled) said = await askBrain(text, context);
-      } catch (e) { console.warn('[live] brain failed', e); said = 'My brain link failed just then. Ask again in a moment.' }
+        let local = null;
+        try { local = await J.panelCommand?.(text, true) } catch (e) { report('panel command failed: ' + (e.message || e)) }
+        if (!local?.handled) {
+          // Quiet note so the voice doesn't fill the wait with guesses; the result follows as commentary.
+          if (prov !== 'gemini' && id) send({ type: 'session.thinking.append', event_id: 'wip_' + Date.now().toString(36), delegation_id: id, content: 'Jarvis is working on it now (this can take a few seconds for searches and maps). Wait for the result; do not say anything failed.' });
+          try { said = await askBrain(text, context) }
+          catch (e) { report('brain request failed, retrying: ' + (e.message || e)); await new Promise(r => setTimeout(r, 600)); said = await askBrain(text, context) }
+        }
+      } catch (e) { console.warn('[live] brain failed', e); report('brain request failed: ' + (e.message || e)); said = 'I could not reach my server just then. Ask again in a moment.' }
       if (sink === mine) sink = null;
       const result = [...mine, said].filter(Boolean).join(' ').trim() || 'Done.';
       if (prov === 'gemini') send({ event_type: 'function_result', call_id: id, name: 'ask_jarvis', is_error: false, result: { say: result } });
@@ -263,7 +271,7 @@
         .then(r => r.json()).then(j => { if (j.ok) open({ say: text }) }).catch(() => J.say(text));
       return true;
     },
-    end: () => close(),
+    end: why => close(why || 'end'),
     status: () => ({ provider, state: st, turns: turns.length }),
   };
 
@@ -271,8 +279,8 @@
   const sw = re => ({ [Symbol.match]: t => String(t).match(re) });
   J.addIntent(sw(/^(?:turn )?(?:the )?live voice (on|off)$|^(?:turn )?(on|off) (?:the )?live voice$/), m => {
     const on = (m[1] || m[2]) === 'on'; store.set('live', on);
-    if (!on && st !== 'off') close();
+    if (!on && st !== 'off') close('live voice off');
     return J.say(on ? (provider ? 'Live voice on. Say Jarvis and just talk to me.' : 'Live voice is on, but my server has no live voice key yet, so I will use my standard voice.') : 'Live voice off. I will use my standard voice.');
   });
-  J.addIntent(sw(/^(?:that'?s all|that will be all|goodbye|bye|stop listening|go to sleep)$/), () => { if (st !== 'off') { close(); return } return J.say('Very good.') });
+  J.addIntent(sw(/^(?:that'?s all|that will be all|goodbye|bye|stop listening|go to sleep)$/), () => { if (st !== 'off') { close('goodbye'); return } return J.say('Very good.') });
 })();

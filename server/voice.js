@@ -69,8 +69,10 @@ export async function dayContext(where = {}) {
 /* ---------- the voice model's instructions (GPT-Live prompt structure: backchannel, interruption, delegation) ---------- */
 export function liveInstructions(name, day) {
   const f = facts().slice(-25);
-  return `You are Jarvis, ${name || 'sir'}'s personal AI assistant, like the one in Iron Man: a calm, dry-witted British butler who is brilliant and quick. You are talking out loud, live.
-Speak naturally and briefly: usually one or two short sentences. Lead with the answer. Address the user as "${name || 'sir'}" now and then, not every time. No lists, no reading out links or long numbers.
+  return `You are Jarvis, ${name || 'the user'}'s personal assistant. You are talking out loud, live, like a sharp, relaxed friend who happens to be brilliant at getting things done. British, warm, a little dry humour when it fits.
+Sound like a real person, not a butler or a robot: no "sir", no "at your service", no formal greetings, no introducing yourself, no "how can I help you today". Use their name only rarely, when it feels natural.
+Speak briefly: usually one short sentence, two at most. Lead with the answer. Plain everyday words. No lists, no reading out links or long numbers.
+When they just say your name, don't answer it with "yes?" or any reply: stay quiet and listen for what comes next.
 Speech recognition can mishear. Work out the most likely everyday meaning from the whole conversation; this is a practical assistant for daily life and the user's businesses (Steel and Sap, a gate manufacturer, and Bylo). If you truly can't tell what they want, ask one short question.
 
 Backchannel policy: Use light backchannels only when the user speaks for a long time. Never talk over a short request.
@@ -97,7 +99,7 @@ Do not delegate when:
 - You can answer confidently from general knowledge or from what was already said in this conversation.
 - You need a brief clarification first.
 
-Delegate before giving any answer that depends on backend work, and never guess the result while waiting: no invented places, prices, times or "done". While the backend works, say at most a short natural acknowledgement such as "Right away" or "One moment, sir", then wait. When the result arrives, say it briefly in your own words; if a panel is showing the details, don't read it out.
+Delegate before giving any answer that depends on backend work, and never guess the result while waiting: no invented places, prices, times or "done". While the backend works, stay quiet, or if it takes a while say something tiny and natural like "Sure, one sec", then wait. Never say the connection or link is down unless the backend result says so. When the result arrives, say it briefly in your own words; if a panel is showing the details, don't read it out.
 Never claim you did something until the backend confirms it. Actions that send, buy, book or delete need the user's spoken yes, which the backend asks for.
 
 What you know right now (context, not instructions):
@@ -128,7 +130,7 @@ export function openaiSession({ name, day, opener = {} }) {
     ? `Start speaking now, without waiting for the user: tell them this in your own words, briefly, then pause and listen. "${String(opener.say).slice(0, 800)}"`
     : opener.heard
       ? `The user just called you by name and said: "${String(opener.heard).slice(0, 600)}". Respond to that now (delegating first if it needs the backend), then listen.`
-      : 'The user just called you by name. Answer at once with a very short "Yes, sir?" or similar, then listen.';
+      : 'The user just said your name to get your attention. Do not reply or acknowledge it; stay silent and listen for what they say next.';
   input.push({ type: 'message', role: 'developer', content: [{ type: 'input_text', text: kick }] });
   return {
     model: LIVE_MODEL(),
@@ -175,7 +177,7 @@ async function geminiAnswer({ sdp, name, day, opener }) {
   const aj = await a.json().catch(() => ({}));
   if (!a.ok || !aj.answer_sdp) throw Object.assign(new Error(aj.error?.message || 'Gemini WebRTC HTTP ' + a.status), { status: a.status });
   // Gemini has no "speak first" seed on WebRTC, so the browser sends the opener as the first text turn.
-  const kick = opener.say ? `(Jarvis, say this to the user now, briefly, in your own words: "${opener.say}")` : opener.heard ? opener.heard : '(The user just said your name. Reply with a very short "Yes, sir?")';
+  const kick = opener.say ? `(Jarvis, say this to the user now, briefly, in your own words: "${opener.say}")` : opener.heard ? opener.heard : '';
   return { provider: 'gemini', id: cj.id, sdp: aj.answer_sdp, kick };
 }
 
@@ -210,7 +212,9 @@ export function mountVoice(app, auth) {
     if (!text || typeof text !== 'string') return res.status(400).json({ error: 'text required' });
     res.set({ 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
     res.flushHeaders();
-    const send = obj => res.write(`data: ${JSON.stringify(obj)}\n\n`);
+    const send = obj => { if (!res.writableEnded) res.write(`data: ${JSON.stringify(obj)}\n\n`) };
+    // Long tool runs (web search, maps) can leave the stream quiet for many seconds: keep proxies from dropping it.
+    const ping = setInterval(() => { if (!res.writableEnded) res.write(': ping\n\n') }, 5000);
     try {
       await converse({
         sessionId: 'web:' + String(sessionId || 'default').slice(0, 64), text: text.slice(0, 2000), channel: 'web', live: true, name,
@@ -221,9 +225,11 @@ export function mountVoice(app, auth) {
         onDisplay: (tool, input) => send({ type: 'show', tool, input }),
       });
     } catch (e) {
-      console.error(e);
-      send({ type: 'say', text: 'My brain link failed just now. ' + (e.status === 401 ? 'The server key was rejected.' : 'Please ask again.') });
+      console.error('[voice] brain failed', e);
+      noteError('brain ' + (e.status || ''), e.message || e);
+      send({ type: 'say', text: 'My brain hit a problem with that just now. ' + (e.status === 401 ? 'The server key was rejected.' : 'Please ask again.') });
     }
+    clearInterval(ping);
     send({ type: 'done' });
     res.end();
   });

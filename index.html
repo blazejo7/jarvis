@@ -269,7 +269,7 @@ function nextQ(){const t=q.shift();if(!t){qBusy=false;mode='idle';setStatus(wake
  const u=new SpeechSynthesisUtterance(t);if(voice)u.voice=voice;u.rate=1.05;u.pitch=.92;u.onboundary=()=>UI.orb.pulse();u.onstart=()=>{UI.caption(t);mode='speak';setStatus('SPEAKING');pauseRec()};u.onend=u.onerror=()=>nextQ();speechSynthesis.speak(u)}
 const fillers=['On it.','One moment.','Right away.','Let me check.','Working on it.','Give me a second.','Looking into it now.'];
 function filler(){if(window.JLive&&window.JLive.on())return'';let f=fillers[Math.random()*fillers.length|0];if(Math.random()<.4)f=f.replace(/\.$/,', '+userName+'.');speechSynthesis.cancel();q.length=0;queueSpeak(f);return f}
-function setStatus(s){if(s)$('#status').textContent=s}
+function setStatus(s){if(s&&window.JLive&&window.JLive.on()&&/^LISTENING|^STANDBY|^SPEAKING/.test(s))return;if(s)$('#status').textContent=s}
 
 /* ---------- holo window manager (ui/wm.js): panels tile, the orb docks in the corner ---------- */
 UI.initWM({sound:sfx});
@@ -568,14 +568,15 @@ function mkRec(){
 let vuOn=false;
 async function startVU(){if(vuOn||!navigator.mediaDevices||/Mobi|Android|iPhone/.test(navigator.userAgent))return;vuOn=true;
  try{const st=await navigator.mediaDevices.getUserMedia({audio:true});UI.orb.attachStream(st)}catch{vuOn=false}}
-function listenOnce(){if(window.JLive&&window.JLive.ready()){if(window.JLive.on())window.JLive.end();else{sfx.listen();window.JLive.wake('')}return}startVU();dispatchEvent(new Event('jarvis:listen'));
+function listenOnce(){if(window.JLive&&window.JLive.ready()){if(!window.JLive.on()){sfx.listen();window.JLive.wake('')}return} // a tap starts a live conversation; it never ends one (say "that's all")
+startVU();dispatchEvent(new Event('jarvis:listen'));
  if(!SR){say('Voice input is not supported in this browser. Chrome, Edge or Safari work best. You can still type.');return}
  speechSynthesis.cancel();sfx.listen();
  if(wake){once=true;mode='listen';setStatus('LISTENING');return}
  once=true;if(recOn){rec.stop();return}mkRec();try{rec.start()}catch{}
 }
 function pauseRec(){if(wake&&recOn){paused=true;try{rec.abort()}catch{}}}
-function resumeRec(){if(wake&&paused){paused=false;mkRec();try{rec.start()}catch{}}}
+function resumeRec(){if(window.JLive&&window.JLive.on())return;if(wake&&paused){paused=false;mkRec();try{rec.start()}catch{}}}
 $('#mic').onclick=listenOnce;cv.onclick=listenOnce;
 $('#wake').onchange=e=>{wake=e.target.checked;store.set('wake',wake);if(!SR){wake=false;e.target.checked=false;return say('Voice input is not supported in this browser.')}if(recOn)rec.abort();if(wake){startVU();mkRec();try{rec.start()}catch{};say('Always-on listening engaged. Just say Jarvis.')}else{setStatus('STANDBY');say('Always-on listening disengaged.')}};
 document.addEventListener('keydown',e=>{if(e.key==='/'&&document.activeElement!==$('#q')&&!$('#boot')){e.preventDefault();document.body.classList.add('typing');$('#q').focus()}const typing=/INPUT|TEXTAREA/.test(document.activeElement?.tagName)||document.activeElement?.isContentEditable;if(e.code==='Space'&&!typing&&!$('#boot')&&!document.activeElement?.closest('.deck')){e.preventDefault();listenOnce()}if(e.key==='Escape'){if(!$('#themes').hidden)$('#themes').hidden=true;else closeHolo()}});
@@ -588,12 +589,11 @@ const tries=['Where is the ISS','Bitcoin price','100 USD to THB','Satellite view
 renderChips();
 
 /* ---------- boot sequence ---------- */
-const lines=['> initialising core systems............ OK','> calibrating holographic display....... OK','> loading voice synthesis............... OK','> establishing uplink................... OK','> all systems nominal.'];
-let bi=0;const bl=$('#bootlog');(function type(){if(bi<lines.length){bl.textContent+=lines[bi++]+'\n';setTimeout(type,260)}})();
+// No start-up show or spoken introduction (Szymon): it just comes up quietly and listens.
 let booted=false;
 function start(){if(booted)return;booted=true;sfx.open();const b=$('#boot');b.style.transition='opacity .8s';b.style.opacity=0;setTimeout(()=>b.remove(),800);
  // unlock speech on iOS with an immediate utterance
- setTimeout(()=>say(document.documentElement.classList.contains('glass')?(SR?`${greet()}, ${userName}. Just say Jarvis when you need me.`:`${greet()}, ${userName}. This browser can't hear the wake word. Press slash to type to me.`):`${greet()}, ${userName}. Jarvis online. Tap the core or the microphone to talk, or type below.`),400);
+ setTimeout(()=>(document.documentElement.classList.contains('glass')&&SR)?UI.caption?.('Say Jarvis when you need me.'):say(document.documentElement.classList.contains('glass')?(SR?'':`${greet()}, ${userName}. This browser can't hear the wake word. Press slash to type to me.`):`${greet()}, ${userName}. Jarvis online. Tap the core or the microphone to talk, or type below.`),400);
  if((document.documentElement.classList.contains('glass')||store.get('wake',!/Mobi|Android|iPhone/.test(navigator.userAgent)))&&SR){wake=true;$('#wake').checked=true;mkRec();try{rec.start()}catch{}}}
 // The brain's panel_command: run a skill's own voice command (e.g. "next", "make it sliding") for an open panel.
 async function panelCommand(raw,gatedOnly){const t=String(raw||'').toLowerCase().replace(/^(hey |ok |okay )?jarvis[,.!]?\s*/,'').replace(/[.!?]+$/,'').replace(/\s+/g,' ').trim();
