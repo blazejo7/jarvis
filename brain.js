@@ -35,16 +35,21 @@ async function askServer(text) {
       const line = buf.slice(0, i).replace(/^data: /, ''); buf = buf.slice(i + 2);
       let ev; try { ev = JSON.parse(line) } catch { continue }
       if (ev.type === 'say') { J.queueSpeak(ev.text); said += ev.text + ' ' }
-      else if (ev.type === 'show' && ev.tool === 'approval') showApproval(ev.input)
-      else if (ev.type === 'show' && ev.tool === 'booking_options') showBooking(ev.input)
-      else if (ev.type === 'show' && ev.tool === 'morning_brief') window.dispatchEvent(new CustomEvent('jarvis:brief', { detail: { brief: ev.input } })) // skills/brief.js plays and reads it
-      else if (ev.type === 'show') { runTool(SERVER_TOOL_MAP[ev.tool] || ev.tool, ev.input) }
-      else if (ev.type === 'tier') showTier(ev)
-      else if (ev.type === 'recall') dispatchEvent(new CustomEvent('jarvis:recall', { detail: ev })) // long-term memory spark
-      else if (ev.type === 'panel') { window.JarvisUI?.show(ev.panel || ev) } // rich panels: map, globe, slides, cards, table, tasks, stats...
+      else onServerEvent(ev);
     }
   }
   if (said.trim()) J.log('j', said.trim());
+}
+// Everything the server brain streams besides speech: panels, approvals, model badge, memory sparks.
+// Also used by the live voice (skills/live-voice.js) for requests it hands to the brain.
+function onServerEvent(ev) {
+  if (ev.type === 'show' && ev.tool === 'approval') showApproval(ev.input)
+  else if (ev.type === 'show' && ev.tool === 'booking_options') showBooking(ev.input)
+  else if (ev.type === 'show' && ev.tool === 'morning_brief') window.dispatchEvent(new CustomEvent('jarvis:brief', { detail: { brief: ev.input } })) // skills/brief.js plays and reads it
+  else if (ev.type === 'show') { runTool(SERVER_TOOL_MAP[ev.tool] || ev.tool, ev.input) }
+  else if (ev.type === 'tier') showTier(ev)
+  else if (ev.type === 'recall') dispatchEvent(new CustomEvent('jarvis:recall', { detail: ev })) // long-term memory spark
+  else if (ev.type === 'panel') { window.JarvisUI?.show(ev.panel || ev) } // rich panels: map, globe, slides, cards, table, tasks, stats...
 }
 const SERVER_TOOL_MAP = {};
 
@@ -164,6 +169,7 @@ async function runTool(name, input) {
     else if (name === 'show_panel' && window.JarvisUI) window.JarvisUI.show(input);
     else if (name === 'show_home' && J.home) await J.home.show(input);
     else if (name === 'show_memory') window.JarvisMemory?.show(input.focus || '');
+    else if (name === 'panel_command') return await J.panelCommand(input.command);
     return { ok: true };
   } catch (e) { return { ok: false, error: String(e.message || e) } }
 }
@@ -232,7 +238,52 @@ async function ask(text) {
   while (history.length && (history[0].role !== 'user' || typeof history[0].content !== 'string')) history.shift();
 }
 
-window.brain = { ready: () => !!(server && getTok()) || !!client, ask: async t => { try { return server && getTok() ? await askServer(t) : await ask(t) } catch (e) { console.error(e); history.length = 0; return window.J.say('My brain link failed: ' + (e.status === 401 ? 'that API key was rejected.' : (e.message || 'unknown error'))) } } };
+window.brain = { event: onServerEvent, server: () => server, ready: () => !!(server && getTok()) || !!client, ask: async t => { try { return server && getTok() ? await askServer(t) : await ask(t) } catch (e) { console.error(e); history.length = 0; return window.J.say('My brain link failed: ' + (e.status === 401 ? 'that API key was rejected.' : (e.message || 'unknown error'))) } } };
+
+// Link a device to the brain by voice (no typing the token): see server/pair.js.
+const WORDS = { zero: 0, oh: 0, o: 0, nought: 0, one: 1, won: 1, two: 2, to: 2, too: 2, three: 3, four: 4, for: 4, five: 5, six: 6, seven: 7, eight: 8, ate: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+const TENS = { twenty: 2, thirty: 3, forty: 4, fifty: 5, sixty: 6, seventy: 7, eighty: 8, ninety: 9 };
+// "48 15 22 90", "four eight one five...", "forty eight fifteen twenty two ninety" all become "48152290".
+const digitsIn = t => { const w = String(t).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); let out = '';
+  for (let i = 0; i < w.length; i++) { const x = w[i];
+    if (/^\d+$/.test(x)) out += x;
+    else if (x in TENS) { const n = WORDS[w[i + 1]]; if (n > 0 && n < 10) { out += TENS[x] + '' + n; i++ } else out += TENS[x] + '0' }
+    else if (x in WORDS) out += String(WORDS[x]) }
+  return out };
+let awaitingCode = 0;
+async function postJSON(path, body, tok) {
+  const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: JSON.stringify(body || {}) });
+  return { status: r.status, ...(await r.json().catch(() => ({}))) };
+}
+async function claimCode(text) {
+  const J = window.J, code = digitsIn(text);
+  if (code.length !== 8) return J.say(`I heard ${code.length} digits. The code has eight; read it again in pairs.`);
+  const r = await postJSON('api/pair/claim', { code });
+  if (!r.token) return J.say(r.error || 'That did not work. Ask for a new code.');
+  awaitingCode = 0;
+  try { localStorage.setItem(TOK, r.token) } catch {}
+  return J.say('Linked. My brain is online on this device. Ask me anything.');
+}
+function pairIntents() {
+  const J = window.J; if (!J?.addIntent) return setTimeout(pairIntents, 200);
+  J.addIntent(/^(?:link|pair|connect) (?:this|my|the) (?:device|phone|laptop|computer|screen|browser|tablet|ipad)(?: to (?:you|your brain|the brain|the server))?$|^link (?:me|up)$|^(?:link|connect) (?:to )?(?:your|the) brain$/, async () => {
+    if (!server) await probeServer();
+    if (!server) return J.say('I cannot reach my server from here. Open Jarvis at its server address and try again.');
+    if (getTok()) return J.say('This device is already linked. To link another one, say link a new device.');
+    const r = await postJSON('api/pair/request');
+    if (!r.ok) return J.say(r.error || 'My server would not give me a code just now.');
+    awaitingCode = Date.now() + 10 * 60e3;
+    return J.say('I have put an eight digit code on your linked screens, and in my server log on Railway. Read it to me.');
+  });
+  J.addIntent(/^(?:link|pair|connect) (?:a |an |another |a new |my other )?(?:new )?(?:device|phone|laptop|computer|screen|tablet|ipad)$|^(?:give me|what(?:'s| is)) (?:a |the )?(?:link|pairing) code$/, async () => {
+    if (!getTok()) return J.say('This device is not linked yet itself. Say link this device.');
+    const r = await postJSON('api/pair/start', {}, getTok());
+    return J.say(r.say || r.error || 'My server would not give me a code just now.');
+  });
+  // The code itself: "my code is 48 15 22 90", or just the digits while a code is expected.
+  J.addIntent({ [Symbol.match]: t => (awaitingCode > Date.now() && digitsIn(t).length >= 6) || /^(?:the |my )?(?:link |pairing )?code(?: is)? [a-z0-9 ]+$/.test(t) ? [t] : null }, m => claimCode(m[0]));
+}
+pairIntents();
 
 // Link a device to the brain by voice (no typing the token): see server/pair.js.
 const WORDS = { zero: 0, oh: 0, o: 0, nought: 0, one: 1, won: 1, two: 2, to: 2, too: 2, three: 3, four: 4, for: 4, five: 5, six: 6, seven: 7, eight: 8, ate: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
