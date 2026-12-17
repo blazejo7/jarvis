@@ -5,6 +5,8 @@ import { converse, compose, endSession } from './brain.js';
 import { logEvent } from './memory.js';
 import { blandReady, blandCall } from './bland.js';
 import { phoneLiveReady, streamTwiml } from './phone-live.js';
+import { registerTools } from './tools.js';
+import { kv } from './memory.js';
 
 const env = k => process.env[k] || '';
 const VOICE = { voice: env('TWILIO_VOICE') || 'Polly.Brian', language: 'en-GB' };
@@ -106,4 +108,21 @@ export async function wireNumber() {
     const voiceUrl = base() + '/voice/incoming';
     if (num.voiceUrl !== voiceUrl) { await client.incomingPhoneNumbers(num.sid).update({ voiceUrl, voiceMethod: 'POST' }); console.log('Phone number wired to', voiceUrl) }
   } catch (e) { console.error('Could not wire phone number:', e.message) }
+}
+
+// "Jarvis, call me": he rings your mobile and carries on the conversation there.
+registerTools([{
+  name: 'call_me',
+  description: 'Phone the user on their mobile now (e.g. "call me", "ring me", "give me a call in a sec"). message: what to open the call with, briefly.',
+  input_schema: { type: 'object', properties: { message: { type: 'string' } } },
+  enabled: () => canCallMe(),
+  async run({ message = '' }) { const sid = await callMe(String(message || 'You asked me to call.').slice(0, 500)); return { ok: true, callSid: sid, say: 'Calling you now.' } },
+}]);
+
+// One test call the first time the live phone line is ready (Szymon asked for it, 2026-12-17), so the new line gets heard.
+export function firstCallTest() {
+  if (Date.now() > Date.parse('2026-12-17T09:00:00Z')) return; // one-off, in case storage doesn't survive deploys
+  if (!canCallMe() || !phoneLiveReady() || !base() || kv.get('phoneLiveTested')) return;
+  kv.set('phoneLiveTested', Date.now());
+  setTimeout(() => callMe('This is your test call on my new phone line, using my live voice. Talk to me like on the screen, and tell me how I sound.').catch(e => console.error('test call failed', e.message)), 60e3);
 }

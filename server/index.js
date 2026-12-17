@@ -11,7 +11,7 @@ import { discover } from './providers.js';
 import { mountIntegrations } from './integrations/routes.js';
 import { mountBookings } from './bookings/index.js';
 import { mountDevice } from './bookings/device.js';
-import { mountPhone, phoneReady, canCallMe, callMe, scheduleBriefing, wireNumber } from './phone.js';
+import { mountPhone, phoneReady, canCallMe, callMe, scheduleBriefing, wireNumber, firstCallTest } from './phone.js';
 import { attachPhoneStream } from './phone-live.js';
 import { mountBland, blandReady, wireBlandNumber } from './bland.js';
 import { stats } from './router.js';
@@ -144,6 +144,7 @@ if (process.env.NODE_ENV !== 'test') {
   attachPhoneStream(server); // Twilio media streams for live-voice phone calls (/voice/stream)
   scheduleBriefing(() => buildBrief({ fresh: true }).then(b => b.say));
   wireNumber();
+  firstCallTest();
   wireBlandNumber();
   startTelegram();
   // Reminders and alerts go through Jarvis's initiative: open screens, phone push, Telegram, then a call.
