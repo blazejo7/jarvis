@@ -10,8 +10,9 @@ import { registerTools, setNotifier, getWeather } from './tools.js';
 import { sendTelegram } from './telegram.js';
 import { canCallMe as phoneReady, callMe } from './phone.js';
 import { buildBrief, briefDay } from './brief.js';
+import { localTz, localCity } from './here.js';
 
-const TZ = () => process.env.TZ || 'Asia/Bangkok';
+const TZ = () => localTz();
 const MIN = 60000;
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -163,7 +164,7 @@ export async function ackAlarm(id, action = 'stop', minutes = 9) {
 /* ---------- initiative: check-ins, questions, briefings ---------- */
 // Szymon (2026-12-17): no briefings or chat out of nowhere. Morning brief and evening wrap only if he turns them on;
 // otherwise Jarvis speaks up only for things that are genuinely time-sensitive.
-const DEFAULTS = { on: true, quietFrom: '22:30', quietTo: '07:30', perDay: 3, minGap: 120, city: process.env.HOME_CITY || '', evening: '21:30', brief: false, wrap: false };
+const DEFAULTS = { on: true, quietFrom: '22:30', quietTo: '07:30', perDay: 3, minGap: 120, city: '', evening: '21:30', brief: false, wrap: false };
 export const settings = () => ({ ...DEFAULTS, ...(kv.get('initiative') || {}) });
 const today = () => { const p = parts(Date.now()); return `${p.y}-${p.mo}-${p.d}` };
 function state() { const s = kv.get('initiativeState') || {}; return s.day === today() ? s : { day: today(), count: 0, last: s.last || 0, sent: (s.sent || []).slice(-12), briefed: false, evening: false } }

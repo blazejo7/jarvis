@@ -11,8 +11,9 @@ import * as google from './integrations/google.js';
 import * as ops from './integrations/ops.js';
 import * as tasks from './integrations/tasks.js';
 import { askTier } from './brain.js';
+import { localTz, localCity } from './here.js';
 
-const TZ = () => process.env.TZ || 'Europe/London';
+const TZ = () => localTz();
 const HOUR = 3600e3;
 const withTimeout = (p, ms, fallback) => Promise.race([Promise.resolve(p).catch(e => ({ error: String(e.message || e) })), new Promise(r => setTimeout(() => r(fallback), ms))]);
 
@@ -177,7 +178,7 @@ export async function buildBrief({ fresh = false, city } = {}) {
   if (!fresh && cache && Date.now() - cache.at < 4 * 60e3 && (!city || cache.weather?.place?.toLowerCase() === city.toLowerCase())) return cache;
   const now = Date.now(), p = parts(now);
   const s = kv.get('initiative') || {};
-  const place = city || s.city || process.env.HOME_CITY || 'London';
+  const place = city || localCity() || s.city || 'London';
   const [weather, inbox, day, orders, news] = await Promise.all([
     withTimeout(briefWeather(place), 9000, { error: 'weather timed out' }),
     withTimeout(briefInbox(), 12000, { connected: true, error: 'Gmail timed out', unread: 0, accounts: [], top: [] }),

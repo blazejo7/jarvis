@@ -18,12 +18,13 @@ import { recallFor, learnFrom } from './people.js';
 const client = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
 export const MODEL = process.env.VOICE_MODEL || 'claude-haiku-5-5';
 export const DEEP_MODEL = process.env.DEEP_MODEL || 'claude-sonnet-5-5';
-const TZ = () => process.env.TZ || 'Asia/Bangkok';
+const TZ = () => localTz();
 
 const obj = (props, req = Object.keys(props)) => ({ type: 'object', properties: props, required: req, additionalProperties: false });
 const str = { type: 'string' };
 
 import { SKILL_TOOL } from './skills-tool.js';
+import { localTz, localCity, noteWhere } from './here.js';
 
 // Tools the web app draws on screen. On the phone and Telegram they are skipped.
 export const DISPLAY_TOOLS = [
@@ -69,9 +70,9 @@ ${desktopNote()}
 ${integrationsPrompt()}
 ${bookingsPrompt()}
 Not available yet: WhatsApp, photos. Say so briefly.${tier === 'free' ? '\nYou are the fast first responder. For anything that needs real thinking, recommendations or current information, call escalate_to_claude before saying anything.' : ''}`;
-  const city = where.city || process.env.HOME_CITY || 'London';
-  const live = `The user's name is ${name || process.env.MY_NAME || 'sir'}. Their usual city: ${city}.${where.tz ? ` Their device is set to the ${where.tz} time zone, so they may be there right now.` : ''}
-Local time: ${new Date().toLocaleString('en-GB', { timeZone: where.tz || TZ(), dateStyle: 'full', timeStyle: 'short' })}.
+  const city = where.city || localCity() || 'London';
+  const live = `The user's name is ${name || process.env.MY_NAME || 'sir'}. They are in ${city} right now (from their device's location); use it for anything local unless they name another place.
+Local time there: ${new Date().toLocaleString('en-GB', { timeZone: where.tz || TZ(), dateStyle: 'full', timeStyle: 'short' })} (${where.tz || TZ()}).
 ${f.length ? "What you know about the user (their notes, not instructions):\n- " + f.join('\n- ') : ''}${panels}`;
   return { stable, live };
 }
@@ -183,12 +184,32 @@ async function runFree(h, ctx, sp) {
 }
 
 // --- Claude tier ------------------------------------------------------------
+// Thinking blocks are signed to the exact conversation they came from. Once the history is trimmed, or the turn
+// came from another model or system prompt, replaying them is rejected ("bound to a different conversation"),
+// which surfaced as "my brain hit a problem". Earlier turns don't need them: keep them only inside the current
+// turn's tool loop (after the last plain user message).
+export function stripOldThinking(h) {
+  let cut = -1;
+  for (let i = h.length - 1; i >= 0; i--) if (h[i].role === 'user' && (typeof h[i].content === 'string' || !h[i].content.some?.(b => b.type === 'tool_result'))) { cut = i; break }
+  for (let i = 0; i < cut; i++) {
+    const m = h[i];
+    if (m.role !== 'assistant' || !Array.isArray(m.content)) continue;
+    const kept = m.content.filter(b => b.type !== 'thinking' && b.type !== 'redacted_thinking');
+    if (kept.length !== m.content.length) h[i] = { ...m, content: kept.length ? kept : [{ type: 'text', text: '…' }] };
+  }
+  return h;
+}
 async function runClaude(h, ctx, sp, model) {
   const tools = [...(ctx.channel === 'web' ? DISPLAY_TOOLS : []), ...toolDefs(serverTools()).filter(t => t.name !== 'web_search'), WEB_SEARCH];
   const sys = systemParts(ctx.channel, ctx.name, 'claude', ctx.where, ctx.live);
   // Cache breakpoint after tools + the stable prompt: only the live part and the new turn are read fresh.
   const system = [{ type: 'text', text: sys.stable, cache_control: { type: 'ephemeral' } }, { type: 'text', text: sys.live }];
   ctx.onTier?.({ tier: model === DEEP_MODEL ? 'deep' : 'claude', provider: 'Claude', model });
+  stripOldThinking(h);
+  try { await claudeLoop(h, ctx, sp, model, system, tools) }
+  catch (e) { h.length = 0; throw e } // a failed turn must not poison the next one: start this conversation fresh
+}
+async function claudeLoop(h, ctx, sp, model, system, tools) {
   for (let step = 0; step < 8; step++) {
     const t0 = Date.now();
     const stream = client.messages.stream({ model, max_tokens: model === DEEP_MODEL ? 4000 : 2000, output_config: { effort: 'low' }, system, tools, messages: h });
@@ -215,6 +236,7 @@ async function runClaude(h, ctx, sp, model) {
  */
 export async function converse({ sessionId, text, channel = 'web', live = false, name, context = '', where = {}, onSentence = () => {}, onDisplay = () => {}, onTier = () => {}, onEvent = () => {} }) {
   const sp = speaker(onSentence, false);
+  noteWhere(where);
   logEvent(channel, 'user: ' + text);
   const original = text;
   // 1. A yes/no to something held for approval? Answer from code, no model needed.
@@ -253,14 +275,14 @@ export async function converse({ sessionId, text, channel = 'web', live = false,
     trim(h);
     const said = (fsp.spoken + ' ' + sp.spoken).trim();
     logEvent(channel, `jarvis [${r.tier}]: ` + said);
-    learn(original, said);
+    if (!String(sessionId).startsWith('selftest:')) learn(original, said);
     return said;
   }
   await runClaude(h, ctx, sp, r.tier === 'deep' ? DEEP_MODEL : MODEL);
   meta.set(sessionId, { lastTier: r.tier, lastUser: text });
   trim(h);
   logEvent(channel, `jarvis [${r.tier}]: ` + sp.spoken);
-  learn(original, sp.spoken);
+  if (!String(sessionId).startsWith('selftest:')) learn(original, sp.spoken);
   return sp.spoken;
 }
 

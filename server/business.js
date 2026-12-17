@@ -10,8 +10,9 @@ import * as accounts from './integrations/accounts.js';
 import * as ops from './integrations/ops.js';
 import * as google from './integrations/google.js';
 import { registerTools } from './tools.js';
+import { localTz, localCity } from './here.js';
 
-const TZ = () => process.env.TZ || 'Europe/London';
+const TZ = () => localTz();
 const DAY = 864e5;
 const DAYS = 30;
 const config = () => vault.get('business:config') || {};

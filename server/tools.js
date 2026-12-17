@@ -7,11 +7,12 @@ import { searchKnowledge, addKnowledge } from './knowledge.js';
 import { sendToDesktop, RISKY, ACTIONS, desktopInfo } from './desktop.js';
 import { requestApproval } from './approvals.js';
 import { logAction } from './actions.js';
+import { localTz, localCity } from './here.js';
 
 const obj = (props, req = Object.keys(props)) => ({ type: 'object', properties: props, required: req, additionalProperties: false });
 const str = { type: 'string' }, num = { type: 'number' };
 const getJSON = async (url, ms = 8000) => { const r = await fetch(url, { signal: AbortSignal.timeout(ms), headers: { 'user-agent': 'Jarvis/1.0' } }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() };
-const TZ = () => process.env.TZ || 'Asia/Bangkok';
+const TZ = () => localTz();
 
 const registry = new Map();
 export function registerTools(list) { for (const t of list) registry.set(t.name, t) }

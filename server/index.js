@@ -11,8 +11,9 @@ import { discover } from './providers.js';
 import { mountIntegrations } from './integrations/routes.js';
 import { mountBookings } from './bookings/index.js';
 import { mountDevice } from './bookings/device.js';
-import { mountPhone, phoneReady, canCallMe, callMe, scheduleBriefing, wireNumber, firstCallTest } from './phone.js';
+import { mountPhone, phoneReady, canCallMe, callMe, scheduleBriefing, wireNumber, firstCallTest, phoneStatus } from './phone.js';
 import { attachPhoneStream } from './phone-live.js';
+import { selfTest, runSelfTest } from './selftest.js';
 import { mountBland, blandReady, wireBlandNumber } from './bland.js';
 import { stats } from './router.js';
 import { addKnowledge, addUrl, listKnowledge, deleteKnowledge, searchKnowledge } from './knowledge.js';
@@ -58,7 +59,7 @@ function auth(req, res, next) {
 
 app.get('/api/health', (req, res) => {
   const b = brains();
-  res.json({ ok: true, brain: !!(b.claude || b.free.length), claude: b.claude, free: b.free, ais: b.ais, phone: canCallMe() ? (blandReady() ? 'bland' : 'twilio') : phoneReady(), telegram: telegramReady() ? (telegramPaired() ? 'paired' : 'unpaired') : false, desktop: !!desktopInfo(), voice: liveProvider(), voiceLast: voiceStatus.lastError ? { error: voiceStatus.lastError, minutesAgo: Math.round((Date.now() - voiceStatus.at) / 60000), okSince: voiceStatus.lastOk > voiceStatus.at } : null, connected: connectedSummary(), needsToken: true });
+  res.json({ ok: true, brain: !!(b.claude || b.free.length), claude: b.claude, free: b.free, ais: b.ais, phone: canCallMe() ? (blandReady() ? 'bland' : 'twilio') : phoneReady(), phoneLast: phoneStatus.last ? { note: phoneStatus.last, minutesAgo: Math.round((Date.now() - phoneStatus.at) / 60000), webhook: !!phoneStatus.webhook } : null, telegram: telegramReady() ? (telegramPaired() ? 'paired' : 'unpaired') : false, desktop: !!desktopInfo(), voice: liveProvider(), voiceLast: voiceStatus.lastError ? { error: voiceStatus.lastError, minutesAgo: Math.round((Date.now() - voiceStatus.at) / 60000), okSince: voiceStatus.lastOk > voiceStatus.at } : null, connected: connectedSummary(), selfTest: selfTest.at ? { at: new Date(selfTest.at).toISOString(), commit: selfTest.commit, failed: selfTest.results.filter(r => !r.ok), passed: selfTest.results.filter(r => r.ok).map(r => r.name + ' ' + Math.round(r.ms / 100) / 10 + 's' + (r.shown.length ? ' [' + r.shown.join(',') + ']' : '')) } : (selfTest.running ? 'running' : null), needsToken: true });
 });
 
 // Streams Server-Sent Events: {type:'say', text} per sentence, {type:'show', tool, input} for panels.
@@ -145,6 +146,7 @@ if (process.env.NODE_ENV !== 'test') {
   scheduleBriefing(() => buildBrief({ fresh: true }).then(b => b.say));
   wireNumber();
   firstCallTest();
+  setTimeout(() => runSelfTest().catch(e => console.error('selftest failed', e.message)), 20e3);
   wireBlandNumber();
   startTelegram();
   // Reminders and alerts go through Jarvis's initiative: open screens, phone push, Telegram, then a call.

@@ -7,6 +7,7 @@ import nodemailer from 'nodemailer';
 const composer = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: 'unix' }); // builds MIME, sends nothing
 import * as vault from '../vault.js';
 import * as accounts from './accounts.js';
+import { localTz, localCity } from '../here.js';
 
 export const SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/gmail.modify', 'https://www.googleapis.com/auth/calendar.events', 'https://www.googleapis.com/auth/calendar.readonly'];
 const states = new Map(); // state -> { at, label }
@@ -106,7 +107,7 @@ export async function calList(a, { from, to, query }) {
   return (j.items || []).map(e => ({ calendar: a.label, id: e.id, title: e.summary, start: e.start?.dateTime || e.start?.date, end: e.end?.dateTime || e.end?.date, location: e.location, attendees: (e.attendees || []).map(x => x.email), link: e.hangoutLink }));
 }
 export async function calCreate(a, { title, start, end, location, description, attendees = [] }) {
-  const tz = process.env.TZ || 'Europe/London';
+  const tz = localTz();
   const e = await api(a, `${C}/calendars/primary/events`, { method: 'POST', body: JSON.stringify({ summary: title, location, description, start: { dateTime: start, timeZone: tz }, end: { dateTime: end, timeZone: tz }, attendees: attendees.map(email => ({ email })) }) });
   return { created: true, id: e.id, link: e.htmlLink };
 }
