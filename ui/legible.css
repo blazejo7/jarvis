@@ -44,9 +44,23 @@ html[data-ps=holo] .wb canvas,html[data-ps=holo] .wb svg{filter:drop-shadow(0 0 
 html[data-ps=holo] .win::after{opacity:.18}
 
 /* maps sit back so labels and plates read: darker, calmer tiles in every theme */
-html[data-ps] .leaflet-tile-pane{opacity:.78}
-html[data-theme=navy] .leaflet-tile-pane,html[data-theme=navy][data-ps=holo] .leaflet-tile-pane{filter:grayscale(1) brightness(.5) sepia(1) hue-rotate(168deg) saturate(2) contrast(1.1)!important}
+html[data-ps] .leaflet-tile-pane{opacity:.88}
+html[data-theme=navy] .leaflet-tile-pane,html[data-theme=navy][data-ps=holo] .leaflet-tile-pane{filter:grayscale(1) brightness(.58) sepia(1) hue-rotate(168deg) saturate(2.1) contrast(1.12)!important}
 html[data-theme=redglass] .leaflet-tile-pane,html[data-theme=crimson] .leaflet-tile-pane{filter:grayscale(1) brightness(.48) sepia(1) hue-rotate(-45deg) saturate(2.6) contrast(1.1)!important}
 html[data-ps] .sat .leaflet-tile-pane{opacity:1;filter:none!important}
 /* phones: the title never runs under the pin / minimise / close controls */
 @media(max-width:759px){html[data-ps=holo] .win .top{padding-right:128px}html[data-ps=holo] .win .top .ttl{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+
+/* everyday panels (skills/everyday/kit.js styles them at runtime; html-prefixed rules win without touching that file) */
+html .ev{color:var(--hp-ink)}
+html .ev-k{font:600 11px/1.3 var(--hp-font);letter-spacing:.18em;color:rgba(var(--c-rgb),1)}
+html .ev-h{font:600 var(--hp-t-title)/1.2 var(--hp-font);letter-spacing:-.005em;color:var(--hp-hi);text-shadow:none}
+html .ev-big{font-weight:300;text-shadow:0 0 18px rgba(var(--c-rgb),.45)}
+html .ev-sub{font:400 15px/1.45 var(--hp-font);color:var(--hp-ink)}
+html .ev-row b{font:600 15.5px/1.3 var(--hp-font);color:var(--hp-hi)}
+html .ev-row small{font:500 12.5px/1.35 var(--hp-font);letter-spacing:.02em;color:var(--hp-dim)}
+html .ev-n{font:500 18px/1 var(--hp-font);text-shadow:none}
+html .ev-foot{font:500 12px/1.3 var(--hp-font);letter-spacing:.04em;text-transform:none;color:var(--hp-dim)}
+html .ev-foot b{color:var(--hp-hi);font-weight:600}
+/* phones: the alarm chip sat on top of panel text; it steps aside while a panel is up */
+@media(max-width:759px){body.has-panels #alarmChip{opacity:0;pointer-events:none}}
