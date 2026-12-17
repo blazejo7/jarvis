@@ -107,7 +107,7 @@ export async function cinemaTimes({ film = '', area = '', day = '', near = null,
     ? `Where is "${film}" showing ${day} near ${where}? It is now ${now}. List the nearest cinemas showing it with that day's showtimes.`
     : `What's on at the cinemas near ${where} ${day}? It is now ${now}. Pick the 3-6 best films actually showing, each at the nearest good cinema, with that day's showtimes.`;
   const messages = [{ role: 'user', content: `${ask} Use the cinemas' own listings sites where possible (e.g. Major Cineplex, SF Cinema, Odeon, Cineworld, Vue, Picturehouse). Note the audio language and subtitles (Thai dub vs original English soundtrack matters). Search, then call showings. Never invent showtimes: if you could not confirm times, leave times empty.` }];
-  const tools = [{ type: 'web_search_20260318', name: 'web_search', max_uses: 3 }, HANDOVER];
+  const tools = [{ type: 'web_search_20260318', name: 'web_search', max_uses: 2 }, HANDOVER];
   let got = null;
   for (let step = 0; step < 4 && !got; step++) {
     const res = await c.messages.create({ model: MODEL(), max_tokens: 3000, output_config: { effort: 'low' }, system: 'You are Jarvis\'s cinema scout. You find real current showtimes fast and hand them over with the showings tool.', tools, messages }, { timeout: 45000, maxRetries: 1 })

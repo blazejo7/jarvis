@@ -195,7 +195,7 @@ registerTools([
     description: 'His upcoming trip dashboard: "how long until my trip", "what do I need for London", "weather for my trip", "my trips". destination optional.',
     input_schema: { type: 'object', properties: { destination: str('City, or empty for the next trip') } },
     async run(input = {}, ctx = {}) {
-      const trips = loadTrips(); if (!trips.length) return { error: 'No trips saved. Ask where and when he is going, then call trip_add.' };
+      const trips = loadTrips(); if (!trips.length) return { none: true, note: 'No trips saved. Ask where and when he is going, then call trip_add.' };
       const t = pick(trips, String(input.destination || '').trim(), todayIn(tzFor(ctx)));
       if (!t) return { error: input.destination ? `No trip to ${input.destination} saved.` : 'No upcoming trips saved.' };
       const d = await tripBoard(t, ctx);
