@@ -1,0 +1,50 @@
+/* Legible panels (Dec 2026). Loaded last. Szymon found hologram panels hard to read: light text straight on busy
+   maps, faint thin type, titles fading into the mask. Rules every panel follows:
+   1. Any text that sits over a map, globe, image or animated visual goes on a plate: .hp-plate (solid dark glass).
+   2. Type floor: body 15px, meta 12.5px, nothing under 11px; weights 400-600 (no 200/300 for text you must read).
+   3. Text colour: --hp-ink for body, --hp-hi (white) for titles, --hp-dim for meta. Accent colours only for
+      numbers/badges, never for paragraphs.
+   4. One title per panel. A panel that draws its own header hides the window title (automatic via :has(.hp-own-title)).
+   5. Keep the hologram feel: thin .5-1px hairlines, no thick borders, no boxes around the whole panel. */
+:root{
+  --hp-font:Inter,"Helvetica Neue",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --hp-plate:rgba(3,13,26,.86);
+  --hp-plate-soft:rgba(3,13,26,.62);
+  --hp-line:rgba(var(--c-rgb),.28);
+  --hp-hi:#fff;
+  --hp-ink:rgba(234,243,252,.92);
+  --hp-dim:rgba(196,214,232,.72);
+  --hp-t-title:clamp(19px,1.6vw,24px);
+  --hp-t-body:15px;
+  --hp-t-meta:12.5px;
+}
+html[data-theme=redglass],html[data-theme=crimson]{--hp-plate:rgba(18,3,6,.88);--hp-plate-soft:rgba(18,3,6,.64)}
+html[data-theme=gold],html[data-theme=solar]{--hp-plate:rgba(20,12,3,.88);--hp-plate-soft:rgba(20,12,3,.64)}
+html[data-theme=emerald]{--hp-plate:rgba(2,18,12,.88);--hp-plate-soft:rgba(2,18,12,.64)}
+html[data-theme=ultraviolet],html[data-theme=synthwave]{--hp-plate:rgba(13,5,26,.88);--hp-plate-soft:rgba(13,5,26,.64)}
+html[data-theme=stealth]{--hp-plate:rgba(12,13,15,.9);--hp-plate-soft:rgba(12,13,15,.66)}
+
+.hp-plate{background:var(--hp-plate);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);border:.5px solid var(--hp-line);border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.45)}
+.hp-plate-soft{background:var(--hp-plate-soft);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-radius:10px}
+.hp-title{font:600 var(--hp-t-title)/1.2 var(--hp-font);color:var(--hp-hi);letter-spacing:-.005em}
+.hp-kicker{font:600 11px/1.3 var(--hp-font);letter-spacing:.18em;text-transform:uppercase;color:rgba(var(--c-rgb),1)}
+.hp-body{font:400 var(--hp-t-body)/1.5 var(--hp-font);color:var(--hp-ink)}
+.hp-meta{font:500 var(--hp-t-meta)/1.4 var(--hp-font);color:var(--hp-dim)}
+
+/* window title: readable, single line, no glow smear */
+html[data-ps=holo] .win .top{font:600 12px/1 var(--hp-font);letter-spacing:.2em;text-transform:uppercase;color:rgba(var(--c2-rgb),.95);text-shadow:none}
+.win:has(.hp-own-title) .top .ttl,.win:has(.hp-own-title) .top .ic{visibility:hidden}
+
+/* hologram mask: feather only the outer edge so text near the sides is never eaten */
+html[data-ps=holo] .win{-webkit-mask-image:linear-gradient(90deg,transparent,#000 3%,#000 97%,transparent),linear-gradient(transparent,#000 3%,#000 95%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent,#000 3%,#000 97%,transparent),linear-gradient(transparent,#000 3%,#000 95%,transparent);mask-composite:intersect}
+@media(max-width:759px){html[data-ps=holo] .win{-webkit-mask-image:linear-gradient(transparent,#000 3%,#000 94%,transparent);mask-image:linear-gradient(transparent,#000 3%,#000 94%,transparent);-webkit-mask-composite:source-over;mask-composite:add}}
+/* glow on the panel body blurred every letter; keep glow for visuals only */
+html[data-ps=holo] .wb{filter:none}
+html[data-ps=holo] .wb canvas,html[data-ps=holo] .wb svg{filter:drop-shadow(0 0 8px rgba(var(--c-rgb),.3))}
+html[data-ps=holo] .win::after{opacity:.18}
+
+/* maps sit back so labels and plates read: darker, calmer tiles in every theme */
+html[data-ps] .leaflet-tile-pane{opacity:.78}
+html[data-theme=navy] .leaflet-tile-pane,html[data-theme=navy][data-ps=holo] .leaflet-tile-pane{filter:grayscale(1) brightness(.5) sepia(1) hue-rotate(168deg) saturate(2) contrast(1.1)!important}
+html[data-theme=redglass] .leaflet-tile-pane,html[data-theme=crimson] .leaflet-tile-pane{filter:grayscale(1) brightness(.48) sepia(1) hue-rotate(-45deg) saturate(2.6) contrast(1.1)!important}
+html[data-ps] .sat .leaflet-tile-pane{opacity:1;filter:none!important}
