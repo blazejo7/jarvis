@@ -12,6 +12,7 @@ import { mountIntegrations } from './integrations/routes.js';
 import { mountBookings } from './bookings/index.js';
 import { mountDevice } from './bookings/device.js';
 import { mountPhone, phoneReady, canCallMe, callMe, scheduleBriefing, wireNumber } from './phone.js';
+import { attachPhoneStream } from './phone-live.js';
 import { mountBland, blandReady, wireBlandNumber } from './bland.js';
 import { stats } from './router.js';
 import { addKnowledge, addUrl, listKnowledge, deleteKnowledge, searchKnowledge } from './knowledge.js';
@@ -136,10 +137,11 @@ app.use(express.static(root, { index: 'index.html', dotfiles: 'ignore', setHeade
 
 if (process.env.NODE_ENV !== 'test') {
   const port = Number(process.env.PORT) || 8080;
-  app.listen(port, () => {
+  const server = app.listen(port, () => {
     discover().then(free => console.log(`Jarvis online on :${port} | claude:${!!process.env.ANTHROPIC_API_KEY} free:${JSON.stringify(free)} phone:${phoneReady()} telegram:${telegramReady()}`));
     if (!TOKEN) console.warn('JARVIS_TOKEN is not set: the web app cannot use the server brain until it is.');
   });
+  attachPhoneStream(server); // Twilio media streams for live-voice phone calls (/voice/stream)
   scheduleBriefing(() => buildBrief({ fresh: true }).then(b => b.say));
   wireNumber();
   wireBlandNumber();

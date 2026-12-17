@@ -4,6 +4,7 @@ import twilio from 'twilio';
 import { converse, compose, endSession } from './brain.js';
 import { logEvent } from './memory.js';
 import { blandReady, blandCall } from './bland.js';
+import { phoneLiveReady, streamTwiml } from './phone-live.js';
 
 const env = k => process.env[k] || '';
 const VOICE = { voice: env('TWILIO_VOICE') || 'Polly.Brian', language: 'en-GB' };
@@ -35,6 +36,8 @@ export function mountPhone(app) {
     const vr = new twilio.twiml.VoiceResponse();
     if (!isOwner(req.body.From)) { vr.say(VOICE, 'This is a private line. Goodbye.'); vr.hangup(); return send(res, vr) }
     logEvent('phone', 'incoming call');
+    // Live voice on the phone: same Jarvis as on screen, answers instantly and can be interrupted.
+    if (phoneLiveReady()) return res.type('text/xml').send(streamTwiml());
     const h = Number(new Date().toLocaleString('en-GB', { hour: 'numeric', hour12: false, timeZone: env('TZ') || 'Asia/Bangkok' }));
     send(res, gather(vr, `${h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'}. Jarvis here. What can I do for you?`));
   });
@@ -69,11 +72,11 @@ export async function callMe(message) {
     try { return await blandCall(message) } catch (e) { if (!phoneReady()) throw e; console.error('Bland call failed, using Twilio:', e.message) }
   }
   if (!phoneReady() || !env('MY_PHONE_NUMBER') || !base()) throw new Error('phone not configured');
-  const vr = new twilio.twiml.VoiceResponse();
-  vr.say(VOICE, message);
-  gather(vr, 'Anything you need?');
+  let twiml;
+  if (phoneLiveReady()) twiml = streamTwiml({ say: message });
+  else { const vr = new twilio.twiml.VoiceResponse(); vr.say(VOICE, message); gather(vr, 'Anything you need?'); twiml = vr.toString() }
   const client = twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN'));
-  const call = await client.calls.create({ to: env('MY_PHONE_NUMBER'), from: env('TWILIO_PHONE_NUMBER'), twiml: vr.toString() });
+  const call = await client.calls.create({ to: env('MY_PHONE_NUMBER'), from: env('TWILIO_PHONE_NUMBER'), twiml });
   logEvent('phone', 'outgoing call: ' + message);
   return call.sid;
 }

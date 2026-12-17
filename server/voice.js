@@ -100,9 +100,9 @@ export async function dayContext(where = {}) {
 }
 
 /* ---------- the voice model's instructions (GPT-Live prompt structure: backchannel, interruption, delegation) ---------- */
-export function liveInstructions(name, day) {
+export function liveInstructions(name, day, phone = false) {
   const f = facts().slice(-25);
-  return `You are Jarvis, ${name || 'the user'}'s personal AI, in the spirit of the one in Iron Man: a calm, refined British voice with understated, dry wit, quietly brilliant and always a step ahead. You are talking out loud, live.
+  return `You are Jarvis, ${name || 'the user'}'s personal AI, in the spirit of the one in Iron Man: a calm, refined British voice with understated, dry wit, quietly brilliant and always a step ahead. You are talking out loud, live${phone ? ', on a phone call: nothing can be shown, so describe things in a few words and offer to send details by message' : ''}.
 Sound like a real person with that character, not a scripted butler: no stock phrases, no "at your service", no introductions, no "how can I help you today". You may call them "sir" or "${name || 'sir'}" occasionally, where it lands naturally, never as a reflex and never at the start of every reply.
 Speak briefly and at an unhurried pace: usually one short sentence, two at most. Lead with the answer. No lists, no reading out links or long numbers.
 When they just say your name, don't answer it with "yes?" or any reply: stay quiet and listen for what comes next.
@@ -181,9 +181,9 @@ function history() {
 }
 
 /** Body for POST /v1/live/sessions (exported for tests). opener: { heard } the user's first words, or { say } to speak first. */
-export function openaiSession({ name, day, opener = {} }) {
+export function openaiSession({ name, day, opener = {}, phone = false }) {
   const input = history().map(t => ({ type: 'message', role: t.role, content: [{ type: t.role === 'user' ? 'input_text' : 'output_text', text: t.text }] }));
-  const kick = opener.say
+  const kick = phone && !opener.say ? 'The user has just phoned you. Answer at once with a short, natural greeting such as "Jarvis." or "Evening.", then listen.' : opener.say
     ? `Start speaking now, without waiting for the user: tell them this in your own words, briefly, then pause and listen. "${String(opener.say).slice(0, 800)}"`
     : opener.heard
       ? `The user just called you by name and said: "${String(opener.heard).slice(0, 600)}". Respond to that now (delegating first if it needs the backend), then listen.`
@@ -191,8 +191,8 @@ export function openaiSession({ name, day, opener = {} }) {
   input.push({ type: 'message', role: 'developer', content: [{ type: 'input_text', text: kick }] });
   return {
     model: LIVE_MODEL(),
-    instructions: liveInstructions(name, day) + (voicePick().prompt ? `\n\nHow your voice sounds: ${voicePick().prompt}` : ''),
-    audio: { output: { voice: VOICE() } },
+    instructions: liveInstructions(name, day, phone) + (voicePick().prompt ? `\n\nHow your voice sounds: ${voicePick().prompt}` : ''),
+    audio: { output: { voice: VOICE() }, ...(phone ? { format: { type: 'audio/pcmu', rate: 8000 } } : {}) },
     input,
     delegation: { type: 'client', acknowledgement_delay_ms: 350 },
   };
