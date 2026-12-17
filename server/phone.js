@@ -10,6 +10,17 @@ import { kv } from './memory.js';
 import { localTz, localCity } from './here.js';
 
 const env = k => process.env[k] || '';
+// Phone numbers as typed into Railway ("+44 07700 900123", "07700900123", "+44(0)7700...") -> E.164, which Twilio needs
+// (it rejected the raw value with 13224 "invalid phone number"). A leading 0 without a country code is taken as UK.
+export function e164(raw) {
+  let n = String(raw || '').trim().replace(/[\s\-().]/g, '');
+  if (!n) return '';
+  if (n.startsWith('00')) n = '+' + n.slice(2);
+  if (!n.startsWith('+')) n = n.startsWith('0') ? '+44' + n.slice(1) : '+' + n;
+  n = n.replace(/^\+(44|66|48|61|353|33|49|39|34)0/, '+$1'); // national trunk 0 after the country code
+  return /^\+\d{8,15}$/.test(n) ? n : String(raw || '').trim();
+}
+const MINE = () => e164(env('MY_PHONE_NUMBER'));
 const VOICE = { voice: env('TWILIO_VOICE') || 'Polly.Brian', language: 'en-GB' };
 const FILLERS = ['One moment.', 'Right away.', 'Let me check.', 'On it.', 'Give me a second.'];
 const pending = new Map(); // CallSid -> Promise<reply>
@@ -35,7 +46,7 @@ const gather = (vr, prompt) => {
   return vr;
 };
 const send = (res, vr) => res.type('text/xml').send(vr.toString());
-const isOwner = from => !env('MY_PHONE_NUMBER') || from === env('MY_PHONE_NUMBER');
+const isOwner = from => !env('MY_PHONE_NUMBER') || e164(from) === MINE();
 
 export function mountPhone(app) {
   app.post('/voice/incoming', verifyTwilio, (req, res) => {
@@ -83,7 +94,7 @@ export async function callMe(message) {
   else { const vr = new twilio.twiml.VoiceResponse(); vr.say(VOICE, message); gather(vr, 'Anything you need?'); twiml = vr.toString() }
   const client = twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN'));
   let call;
-  try { call = await client.calls.create({ to: env('MY_PHONE_NUMBER'), from: env('TWILIO_PHONE_NUMBER'), twiml }) }
+  try { call = await client.calls.create({ to: MINE(), from: e164(env('TWILIO_PHONE_NUMBER')), twiml }) }
   catch (e) { note('call failed: ' + (e.code ? e.code + ' ' : '') + e.message); throw e }
   logEvent('phone', 'outgoing call: ' + message); note('called you (' + call.sid + ')');
   return call.sid;
@@ -109,7 +120,7 @@ export async function wireNumber() {
   if (!phoneReady() || !base()) return;
   try {
     const client = twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN'));
-    const [num] = await client.incomingPhoneNumbers.list({ phoneNumber: env('TWILIO_PHONE_NUMBER'), limit: 1 });
+    const [num] = await client.incomingPhoneNumbers.list({ phoneNumber: e164(env('TWILIO_PHONE_NUMBER')), limit: 1 });
     if (!num) return note('Twilio number not found on this account: ' + env('TWILIO_PHONE_NUMBER'));
     const voiceUrl = base() + '/voice/incoming';
     if (num.voiceUrl !== voiceUrl) { await client.incomingPhoneNumbers(num.sid).update({ voiceUrl, voiceMethod: 'POST' }); console.log('Phone number wired to', voiceUrl) }
@@ -132,11 +143,11 @@ registerTools([{
 export function firstCallTest(delay = 60e3) {
   if (kv.get('phoneLiveOk')) return;
   if (!canCallMe() || !phoneLiveReady() || !base()) return note(`test call skipped: ${!env('MY_PHONE_NUMBER') ? 'MY_PHONE_NUMBER missing' : !phoneReady() ? 'Twilio vars missing' : !base() ? 'no public URL' : 'live voice off'}`);
-  const day = new Date().toISOString().slice(0, 10), tries = kv.get('phoneTestTries') || {};
+  const day = new Date().toISOString().slice(0, 10), tries = kv.get('phoneTestTries2') || {};
   if ((tries[day] || 0) >= 8) return; // enough for one day
   setTimeout(async () => {
     if (kv.get('phoneLiveOk')) return;
-    kv.set('phoneTestTries', { [day]: (tries[day] || 0) + 1 });
+    kv.set('phoneTestTries2', { [day]: (tries[day] || 0) + 1 });
     let sid;
     try { sid = await callMe('This is your test call on my new phone line, using my live voice. Talk to me like on the screen, and tell me how I sound.') }
     catch (e) { note('test call failed: ' + (e.code ? e.code + ' ' : '') + e.message + (e.moreInfo ? ' ' + e.moreInfo : '')); return firstCallTest(15 * 60e3) }
@@ -148,7 +159,7 @@ export function firstCallTest(delay = 60e3) {
           // Twilio's debugger says why (e.g. 13227 geo permissions, 21219 trial unverified number).
           try { const al = await twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN')).monitor.v1.alerts.list({ limit: 3 }); why = (al.length ? '' : 'no Twilio alerts') + al.slice(0, 3).map(a => `${a.errorCode} ${a.dateCreated ? new Date(a.dateCreated).toISOString().slice(11, 16) : ''}: ${String(a.alertText || '').replace(/\s+/g, ' ').slice(0, 160)}`).join(' | ') } catch (e) { why = 'alerts unreadable: ' + e.message }
         }
-        const cc = (env('MY_PHONE_NUMBER').match(/^\+\d{1,3}/) || ['not +international'])[0].slice(0, 4);
+        const cc = (MINE().match(/^\+\d{1,3}/) || ['not +international'])[0].slice(0, 4);
         phoneStatus.call = `${new Date().toISOString().slice(11, 16)} ${c.status}${c.errorCode ? ' ' + c.errorCode : ''}${why ? ' | ' + why : ''}`; kv.set('phoneLastCall', phoneStatus.call);
         note(`test call ${sid}: ${c.status}${c.errorCode ? ' error ' + c.errorCode + ' ' + (c.errorMessage || '') : ''}${c.duration ? ' ' + c.duration + 's' : ''} to ${cc}...${why ? ' | ' + why : ''}`);
         if (c.status === 'in-progress' || (c.status === 'completed' && +c.duration > 0)) kv.set('phoneLiveOk', Date.now());

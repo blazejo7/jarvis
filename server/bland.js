@@ -51,7 +51,7 @@ const tool = (kind, key) => ({
 });
 
 /** Jarvis calls the owner (alarms, briefings, alerts, finished jobs). Returns the Bland call id. */
-export async function blandCall(message, to = env('MY_PHONE_NUMBER')) {
+export async function blandCall(message, to = env('MY_PHONE_NUMBER').replace(/[\s\-().]/g, '')) {
   if (!blandReady() || !to || !base()) throw new Error('Bland calling needs BLAND_API_KEY, MY_PHONE_NUMBER and a public URL');
   const key = 'out' + crypto.randomBytes(6).toString('hex');
   const r = await bland('/calls', {
