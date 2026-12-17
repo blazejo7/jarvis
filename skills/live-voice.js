@@ -99,7 +99,7 @@
       if (!warned) { warned = true; J.say("My live voice couldn't connect just now, so I'm using my standard voice.") }
       if (/no live voice key/.test(String(e.message))) provider = null;
       // Fall back to the classic path so nothing is lost.
-      if (op2?.heard) J.run(op2.heard); else if (op2?.say) J.say(op2.say); else if (op2 && 'heard' in op2) J.say(`Yes, ${J.name()}?`);
+      if (op2?.heard) J.run(op2.heard); else if (op2?.say) J.say(op2.say); else if (op2 && 'heard' in op2) J.say('Yes?');
       return false;
     }
   }
@@ -236,7 +236,7 @@
       if (sink === mine) sink = null;
       const result = [...mine, said].filter(Boolean).join(' ').trim() || 'Done.';
       if (prov === 'gemini') send({ event_type: 'function_result', call_id: id, name: 'ask_jarvis', is_error: false, result: { say: result } });
-      else send({ type: 'session.commentary.append', event_id: 'res_' + Date.now().toString(36), delegation_id: id, content: result.slice(0, 1800) });
+      else send({ type: 'session.commentary.append', event_id: 'res_' + Date.now().toString(36), delegation_id: id, content: (window.spokenNumbers ? window.spokenNumbers(result) : result).slice(0, 1800) }); // amounts read as words, not digits
       turns.push({ role: 'assistant', text: '', done: true }); // keep the next user words separate
       if (voiceChanged) { // a voice is fixed per session: reconnect with the new one and let it speak
         voiceChanged = false;

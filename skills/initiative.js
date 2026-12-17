@@ -118,7 +118,7 @@
     levelT = setInterval(() => { level = Math.min(1, level + .03); const bar = document.querySelector('#alarmX .lvl'); if (bar) bar.style.width = Math.round(level * 100) + '%' }, 1000);
     const greet = () => {
       const h = new Date().getHours();
-      const u = new SpeechSynthesisUtterance(`${h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'}, ${J.name()}. It's ${time}. ${label ? label + '. ' : ''}Time to get up.`);
+      const u = new SpeechSynthesisUtterance(`${J.hi(h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening')}. It's ${time}. ${label ? label + '. ' : ''}Time to get up.`);
       u.rate = 1; u.volume = 1; master && master.gain.setTargetAtTime(level * .25, ac.currentTime, .1);
       u.onend = () => master && master.gain.setTargetAtTime(level, ac.currentTime, .1);
       try { speechSynthesis.cancel(); speechSynthesis.speak(u) } catch {}
@@ -155,13 +155,13 @@
     if (a.local) {
       const list = local.get().map(x => x.id !== a.id ? x : action === 'snooze' ? { ...x, next: Date.now() + 9 * MIN } : { ...x, next: x.repeat === 'once' ? null : localNext(x, Date.now() + MIN) }).filter(x => x.next);
       local.set(list); refresh();
-      return say(action === 'snooze' ? 'Snoozing for 9 minutes.' : `Good ${new Date().getHours() < 12 ? 'morning' : 'day'}, ${J.name()}.`);
+      return say(action === 'snooze' ? 'Snoozing for 9 minutes.' : `${J.hi('Good ' + (new Date().getHours() < 12 ? 'morning' : 'day'))}.`);
     }
     try {
       const r = await api(`alarms/${a.id}/ack`, { method: 'POST', body: { action, minutes: 9 } });
       if (action === 'snooze') return say('Snoozing for 9 minutes.');
       if (r.brief) window.dispatchEvent(new CustomEvent('jarvis:brief', { detail: { brief: r.brief } })); // skills/brief.js
-      else if (r.say) say(r.say); else say(`Good ${new Date().getHours() < 12 ? 'morning' : 'day'}, ${J.name()}.`);
+      else if (r.say) say(r.say); else say(`${J.hi('Good ' + (new Date().getHours() < 12 ? 'morning' : 'day'))}.`);
     } catch { say('Alarm stopped.') }
   }
   // Only while an alarm rings, so they answer instantly on this screen even with the brain linked.

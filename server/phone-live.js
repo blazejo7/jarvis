@@ -10,6 +10,8 @@ import crypto from 'node:crypto';
 import WebSocket, { WebSocketServer } from 'ws';
 import { converse } from './brain.js';
 import { logEvent } from './memory.js';
+import '../skills/spoken-numbers.js'; // sets globalThis.spokenNumbers (shared with the browser)
+const spokenNumbers = t => globalThis.spokenNumbers(t);
 import { openaiSession, dayContext, saveTurns } from './voice.js';
 
 const env = k => process.env[k] || '';
@@ -70,7 +72,7 @@ export function bridge(twilioWs, { openaiUrl = 'wss://api.openai.com/v1/live/ses
     let said = '';
     try { said = await converse({ sessionId: 'call:' + (streamSid || 'live'), text, channel: 'phone', live: true, name: env('MY_NAME'), context }) }
     catch (e) { log.error?.('[phone] brain failed', e.message); said = 'My brain link failed just then. Ask me again in a moment.' }
-    toAi({ type: 'session.commentary.append', event_id: 'res_' + Date.now().toString(36), delegation_id: id, content: String(said || 'Done.').slice(0, 1800) });
+    toAi({ type: 'session.commentary.append', event_id: 'res_' + Date.now().toString(36), delegation_id: id, content: spokenNumbers(String(said || 'Done.')).slice(0, 1800) }); // amounts read as words, not digits
     turns.push({ role: 'assistant', text: '', done: true });
   }
 

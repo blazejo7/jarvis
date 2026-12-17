@@ -14,7 +14,7 @@ test('parseRss strips the source suffix and drops unsafe links', () => {
 
 test('script speaks each section briefly', () => {
   const L = b.script({
-    greeting: 'Good morning', name: 'sir', time: '07:30', date: 'Wednesday 16 December', at: Date.now(),
+    greeting: 'Good morning', name: '', time: '07:30', date: 'Wednesday 16 December', at: Date.now(),
     weather: { place: 'London', temp: 8, desc: 'light rain', hi: 11, lo: 5, rain: 80, rainFrom: '09:00' },
     inbox: { connected: true, unread: 12, accounts: [{}, {}], urgent: 1, top: [{ from: 'HMRC', subject: 'Re: VAT return due', urgent: true }] },
     day: { items: [{ kind: 'event', title: 'Supplier call', time: '10:00', start: Date.now() + 3600e3 }], tasks: [{ title: 'Pay courier', overdue: true }] },
@@ -22,7 +22,7 @@ test('script speaks each section briefly', () => {
     news: [{ title: 'Markets steady' }],
   });
   assert.match(L.weather, /Rain likely from 09:00/);
-  assert.match(L.inbox, /12 unread emails across 2 inboxes.*HMRC about VAT return due/);
+  assert.match(L.inbox, /12 new emails since yesterday across 2 inboxes.*HMRC about VAT return due/);
   assert.match(L.day, /1 event today, first up Supplier call at 10:00\. 1 task due, some overdue/);
   assert.match(L.orders, /3 new orders overnight, 4200 pounds, 2 waiting to ship/);
   assert.match(L.news, /Markets steady/);
@@ -46,7 +46,7 @@ test('buildBrief works with nothing connected and no network', async () => {
     assert.equal(r.inbox.connected, false);
     assert.equal(r.orders.connected, false);
     assert.ok(r.news.length >= 1);
-    assert.match(r.say, /^Good (morning|afternoon|evening), sir\./);
+    assert.match(r.say, /^Good (morning|afternoon|evening)\. /); assert.doesNotMatch(r.say, /\bsir\b/i);
     assert.ok(!r.lines.inbox && !r.lines.orders);
   } finally { globalThis.fetch = real }
 });

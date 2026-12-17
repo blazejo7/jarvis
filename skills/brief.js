@@ -7,6 +7,11 @@
 // morning_brief tool, the wake-up alarm being stopped, and the server's own morning check-in.
 (() => {
   const J = window.J, UI = window.JarvisUI; if (!J || !UI) return;
+  // Clocks follow where Szymon is (the server's zone for the brief, else the live one), not the device clock,
+  // which stays on London time while he travels.
+  let lastTz;
+  const zone = B => { for (const t of [B && B.tz, lastTz, J.tz?.()]) { try { if (t) { new Intl.DateTimeFormat('en', { timeZone: t }); return t } } catch {} } return undefined };
+  const hm = (d, tz) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(d)).map(x => [x.type, x.value])); return [+p.hour % 24, +p.minute] };
   const esc = UI.esc;
   const tok = () => { try { return localStorage.getItem('jarvis.serverToken') || '' } catch { return '' } };
   const pad = n => String(n).padStart(2, '0');
@@ -161,15 +166,15 @@
     const C = 2 * Math.PI * 46, max = Math.max(1, ...i.accounts.map(a => a.unread || 0));
     const frac = Math.min(1, (i.unread || 0) / 40);
     return `<h4>INBOX</h4>
-      <div class="bf-ring"><div class="bf-rg"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="46"/><circle class="ar2" cx="50" cy="50" r="46" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${C.toFixed(1)}" data-off="${(C * (1 - Math.max(.04, frac))).toFixed(1)}"/></svg><div class="c"><b data-count="${i.unread || 0}">0</b><small>UNREAD</small></div></div>
-        <div class="bf-accts">${i.accounts.map(a => `<div><span>${esc(a.label)}${a.error ? ' ⚠' : ''}</span><b>${a.unread || 0}</b><u style="--w:${Math.round(100 * (a.unread || 0) / max)}%"></u></div>`).join('')}${i.urgent ? `<div><span class="urg">${i.urgent} look${i.urgent === 1 ? 's' : ''} urgent</span></div>` : ''}</div></div>
-      <ul class="bf-rows">${i.top.slice(0, 3).map((m, k) => `<li class="${m.urgent ? 'urgent' : ''}" style="--i:${k}"><b>${esc(m.from)}</b><span>${esc(m.subject)}</span><em></em></li>`).join('') || '<li style="--i:0"><b>Inbox zero</b><span>nothing unread</span><em></em></li>'}</ul>`;
+      <div class="bf-ring"><div class="bf-rg"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="46"/><circle class="ar2" cx="50" cy="50" r="46" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${C.toFixed(1)}" data-off="${(C * (1 - Math.max(.04, frac))).toFixed(1)}"/></svg><div class="c"><b data-count="${i.unread || 0}">0</b><small>NEW TODAY</small></div></div>
+        <div class="bf-accts">${i.accounts.map(a => `<div><span>${esc(a.label)}${a.error ? ' ⚠' : ''}</span><b>${a.unread || 0}${a.more ? '+' : ''}</b><u style="--w:${Math.round(100 * (a.unread || 0) / max)}%"></u></div>`).join('')}${i.urgent ? `<div><span class="urg">${i.urgent} look${i.urgent === 1 ? 's' : ''} urgent</span></div>` : ''}</div></div>
+      <ul class="bf-rows">${i.top.slice(0, 3).map((m, k) => `<li class="${m.urgent ? 'urgent' : ''}" style="--i:${k}"><b>${esc(m.from)}</b><span>${esc(m.subject)}</span><em></em></li>`).join('') || '<li style="--i:0"><b>All quiet</b><span>nothing new since yesterday</span><em></em></li>'}</ul>`;
   }
 
   function dayHTML(d, at) {
     if (!d) return `<h4>TODAY</h4>${off('No schedule', '')}`;
     const timed = d.items.filter(x => !x.allDay);
-    const hourOf = ms => { const t = new Date(ms); return t.getHours() + t.getMinutes() / 60 };
+    const hourOf = ms => { const [h, m] = hm(ms, zone()); return h + m / 60 };
     let h0 = 6, h1 = 23; for (const x of timed) { h0 = Math.min(h0, Math.floor(hourOf(x.start))); h1 = Math.max(h1, Math.ceil(hourOf(x.end || x.start))) }
     h1 = Math.min(24, h1);
     const pos = ms => Math.max(0, Math.min(100, (hourOf(ms) - h0) / (h1 - h0) * 100));
@@ -206,10 +211,11 @@
   const ORDER = ['weather', 'inbox', 'day', 'orders', 'news'];
   UI.registerPanel('brief', (b, d, h) => {
     const B = d.brief || {};
+    if (B.tz) { lastTz = B.tz; try { J.store?.set('liveTz', B.tz) } catch {} }
     const time = new Date();
     b.innerHTML = `<div class="bf">
-      <header class="bf-hd hp-own-title"><div class="bf-clock">${pad(time.getHours())}<i>:</i>${pad(time.getMinutes())}</div>
-        <div class="bf-hi"><b>${esc(`${B.greeting || 'Good morning'}, ${J.name()}`.toUpperCase())}</b><span>${esc(String(B.date || time.toDateString()).toUpperCase())}${B.weather?.place ? ' · ' + esc(String(B.weather.place).toUpperCase()) : ''}</span></div>
+      <header class="bf-hd hp-own-title"><div class="bf-clock">${pad(hm(time, zone(B))[0])}<i>:</i>${pad(hm(time, zone(B))[1])}</div>
+        <div class="bf-hi"><b>${esc(J.hi(B.greeting || 'Good morning').toUpperCase())}</b><span>${esc(String(B.date || time.toDateString()).toUpperCase())}${B.weather?.place ? ' · ' + esc(String(B.weather.place).toUpperCase()) : ''}</span></div>
         <div class="bf-steps">${ORDER.map(s => `<i data-st="${s}"></i>`).join('')}</div></header>
       <div class="bf-grid">
         <section class="bf-sec" data-s="weather">${weatherHTML(B.weather)}</section>
@@ -228,8 +234,8 @@
     const tl = root.querySelector('.bf-tl');
     const iv = setInterval(() => {
       if (!root.isConnected) return clearInterval(iv);
-      const t = new Date(); root.querySelector('.bf-clock').innerHTML = `${pad(t.getHours())}<i>:</i>${pad(t.getMinutes())}`;
-      if (tl) { const h0 = +tl.dataset.h0, h1 = +tl.dataset.h1, x = (t.getHours() + t.getMinutes() / 60 - h0) / (h1 - h0) * 100; tl.querySelector('.now').style.left = Math.max(0, Math.min(100, x)) + '%' }
+      const t = new Date(), [th, tm] = hm(t, zone(B)); root.querySelector('.bf-clock').innerHTML = `${pad(th)}<i>:</i>${pad(tm)}`;
+      if (tl) { const h0 = +tl.dataset.h0, h1 = +tl.dataset.h1, x = (th + tm / 60 - h0) / (h1 - h0) * 100; tl.querySelector('.now').style.left = Math.max(0, Math.min(100, x)) + '%' }
     }, 20000);
     h.cleanup.push(() => clearInterval(iv));
     h.brief = { root, highlight: s => highlight(root, s), done: () => root.classList.remove('reading') };
@@ -263,7 +269,7 @@
     if (!speak) { setTimeout(() => h?.pin?.(false), 1000); return }
     if (!window.JLive?.on?.()) await sleep(900); // live: speak at once, while the brain's answer is still being gathered
     const L = { ...(B.lines || {}) };
-    L.intro = `${B.greeting || 'Good morning'}, ${J.name()}. It's ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, ${B.date || ''}.`;
+    L.intro = `${J.hi(B.greeting || 'Good morning')}. It's ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: zone(B) })}, ${B.date || ''}.`;
     const steps = ['intro', ...ORDER, 'focus'].filter(s => L[s]).map(s => ({ s, text: L[s] }));
     cur = { h, B, steps, pos: 0, run: me };
     // Live voice on: hand the whole brief over in one go so it's spoken as one flowing answer (line by line it
@@ -297,10 +303,10 @@
   const whenBrief = re => ({ [Symbol.match]: str => (active() ? str.match(re) : null) });
   J.addIntent(whenBrief(/^(?:next|skip(?: (?:it|that|this))?|move on|carry on|go on|next one|next section)$/), () => { jump(1) });
   J.addIntent(whenBrief(/^(?:go back|back|previous|say (?:that|it) again|repeat(?: that| it)?|again|what was that)$/), m => { jump(/^(go back|back|previous)$/.test(m[0]) ? -1 : 0) });
-  J.addIntent(whenBrief(/^(?:stop|enough|that'?s (?:enough|all|it)|thanks?(?: you)?|cheers|close(?: (?:it|that|the brief(?:ing)?))?|got it|ok(?:ay)?|shut up|quiet)$/), () => { run++; cur = null; try { speechSynthesis.cancel() } catch {} UI.close('brief'); return J.say(`Very good, ${J.name()}.`) });
+  J.addIntent(whenBrief(/^(?:stop|enough|that'?s (?:enough|all|it)|thanks?(?: you)?|cheers|close(?: (?:it|that|the brief(?:ing)?))?|got it|ok(?:ay)?|shut up|quiet)$/), () => { run++; cur = null; try { speechSynthesis.cancel() } catch {} UI.close('brief'); return J.say('Okay.') });
   const ORD = { first: 0, '1st': 0, one: 0, second: 1, '2nd': 1, two: 1, third: 2, '3rd': 2, three: 2, fourth: 3, four: 3, fifth: 4, five: 4, last: -1, top: 0 };
   J.addIntent(whenBrief(/^(?:read(?: me)?|what are|go through) (?:my |the )?(?:e-?mails?|inbox|mail)$/), () => {
-    const t = cur.B.inbox?.top || []; if (!t.length) return J.say(cur.B.inbox?.connected ? 'Nothing unread.' : 'Your Gmail is not linked yet.');
+    const t = cur.B.inbox?.top || []; if (!t.length) return J.say(cur.B.inbox?.connected ? 'Nothing new since yesterday.' : 'Your Gmail is not linked yet.');
     run++; cur.after = true; cur.h?.brief?.highlight('inbox');
     return J.say(t.slice(0, 5).map((m, i) => `${i + 1}. ${m.from}: ${m.subject.replace(/^(re|fwd?):\s*/i, '')}${m.urgent ? ', flagged' : ''}.`).join(' '));
   });
@@ -320,7 +326,7 @@
     const t = tok();
     if (t) {
       try {
-        const r = await fetch('api/brief' + (fresh ? '?fresh=1' : ''), { headers: { authorization: 'Bearer ' + t } });
+        const r = await fetch('api/brief?' + new URLSearchParams({ ...(fresh ? { fresh: '1' } : {}), ...(J.tz?.() ? { tz: J.tz() } : {}) }), { headers: { authorization: 'Bearer ' + t } });
         if (r.ok) return await r.json();
       } catch {}
     }
@@ -329,7 +335,7 @@
   // No server: weather (Open-Meteo is keyless and CORS-friendly) and the time, nothing private.
   async function localBrief() {
     const city = J.store.get('homeCity', 'London');
-    const B = { id: 'local' + Date.now(), at: Date.now(), greeting: new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening', date: new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), inbox: { connected: false, hint: 'Add your Jarvis token in settings to see email.' }, orders: { connected: false, hint: 'Add your Jarvis token in settings to see orders.' }, day: { calendar: false, items: [], tasks: [] }, news: [] };
+    const B = { id: 'local' + Date.now(), at: Date.now(), tz: J.tz?.(), greeting: hm(Date.now(), J.tz?.())[0] < 12 ? 'Good morning' : hm(Date.now(), J.tz?.())[0] < 18 ? 'Good afternoon' : 'Good evening', date: new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: J.tz?.() }), inbox: { connected: false, hint: 'Add your Jarvis token in settings to see email.' }, orders: { connected: false, hint: 'Add your Jarvis token in settings to see orders.' }, day: { calendar: false, items: [], tasks: [] }, news: [] };
     try {
       const g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name=' + encodeURIComponent(city))).json(), p = g.results[0];
       const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day&hourly=temperature_2m,precipitation_probability,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&forecast_days=2&timezone=auto`)).json();
