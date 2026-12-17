@@ -251,11 +251,23 @@ html[data-ps=holo] .win[data-kind=brief]{-webkit-mask-image:radial-gradient(elli
     const h = UI.open({ type: 'brief', id: 'brief', kind: 'brief', title: 'MORNING BRIEF', size: 'max', brief: B });
     h?.pin?.(true); // stays up while it plays, no touching needed
     if (!speak) { setTimeout(() => h?.pin?.(false), 1000); return }
-    await sleep(900);
+    if (!window.JLive?.on?.()) await sleep(900); // live: speak at once, while the brain's answer is still being gathered
     const L = { ...(B.lines || {}) };
     L.intro = `${B.greeting || 'Good morning'}, ${J.name()}. It's ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, ${B.date || ''}.`;
     const steps = ['intro', ...ORDER, 'focus'].filter(s => L[s]).map(s => ({ s, text: L[s] }));
     cur = { h, B, steps, pos: 0, run: me };
+    // Live voice on: hand the whole brief over in one go so it's spoken as one flowing answer (line by line it
+    // would queue separate "say this" cues that talk over each other), and move the highlight along with it.
+    if (window.JLive?.on?.()) {
+      J.say(steps.map(x => x.text).join(' '));
+      while (cur && cur.run === me && cur.pos < steps.length && h?.brief?.root?.isConnected) {
+        const { s, text } = steps[cur.pos]; h.brief.highlight(s === 'intro' ? null : s);
+        await sleep(Math.min(9000, 900 + text.length * 62)); // about the pace of speech
+        if (cur && cur.run === me) cur.pos++;
+      }
+      if (me === run) { h?.brief?.done(); h?.pin?.(false); if (cur?.run === me) cur.after = true }
+      return;
+    }
     while (cur && cur.run === me && cur.pos < steps.length) {
       if (!h?.brief?.root?.isConnected) break;
       const { s, text } = steps[cur.pos];
