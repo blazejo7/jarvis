@@ -67,7 +67,8 @@
   /* ---------- look ---------- */
   const css = document.createElement('style');
   css.textContent = `
-.hm{position:relative;height:100%;min-height:300px;box-sizing:border-box;padding:1% 7% 3%;display:flex;flex-direction:column;container-type:inline-size;--ok:#5df2c9;--warn:#ffb340}
+.hm{position:relative;height:100%;min-height:300px;box-sizing:border-box;padding:1% 6% 2%;display:flex;flex-direction:column;container-type:inline-size;--ok:#5df2c9;--warn:#ffb340;font-family:var(--hp-font)}
+.hm text{font-family:var(--hp-font);paint-order:stroke;stroke:var(--hp-plate);stroke-width:3.5px;stroke-linejoin:round}
 .hm svg.plan{flex:1;width:100%;min-height:0;overflow:visible;touch-action:manipulation}
 .hm .scan{fill:url(#hm-scan);animation:hmscan 6s linear infinite;pointer-events:none}
 @keyframes hmscan{from{transform:translateY(-120px)}to{transform:translateY(780px)}}
@@ -75,14 +76,14 @@
 .hm .rm.out .wall{stroke-dasharray:10 8;animation:hmin .9s both;stroke-opacity:.6}
 .hm .rm.focus .wall{stroke-width:1.6;stroke-opacity:1;filter:drop-shadow(0 0 10px var(--c))}
 @keyframes hmdraw{to{stroke-dashoffset:0}}@keyframes hmin{from{opacity:0}}
-.hm .rn{font:500 11px Orbitron,sans-serif;letter-spacing:.32em;fill:#fff;opacity:.62;text-transform:uppercase}
-.hm .rt{font:300 15px Rajdhani,sans-serif;fill:#fff;opacity:.6}
+.hm .rn{font-weight:600;font-size:14px;letter-spacing:.14em;fill:var(--hp-hi);text-transform:uppercase}
+.hm .rt{font-weight:500;font-size:15px;fill:var(--hp-dim);font-variant-numeric:tabular-nums}
 .hm .glow{mix-blend-mode:screen;transition:opacity .9s ease;pointer-events:none}
 .hm .dv{cursor:pointer;animation:hmin .6s both}
 .hm .dv text{text-anchor:middle;pointer-events:none}
-.hm .dn{font:500 13px Rajdhani,sans-serif;letter-spacing:.04em;fill:#fff;opacity:.78}
-.hm .ds{font:400 9.5px Orbitron,sans-serif;letter-spacing:.2em;fill:#fff;opacity:.45}
-.hm .dv.on .ds{opacity:.9}
+.hm .dn{font-weight:500;font-size:16px;fill:var(--hp-ink)}
+.hm .ds{font-weight:600;font-size:13px;letter-spacing:.08em;fill:var(--hp-dim)}
+.hm .dv.on .ds{fill:rgba(var(--c2-rgb),1)}
 .hm .hit{fill:transparent}
 .hm .ico{stroke:var(--c);stroke-width:1.1;fill:rgba(0,0,0,.35);transition:fill .5s,stroke .5s}
 .hm .dv:hover .ico{filter:drop-shadow(0 0 8px var(--c))}
@@ -102,23 +103,28 @@
 @keyframes hmflick{0%,100%{opacity:1}45%{opacity:.82}50%{opacity:.95}70%{opacity:.88}}
 .hm .arc{fill:none;stroke-width:2.5;stroke-linecap:round;transition:stroke-dashoffset 1.2s ease,stroke .5s;transform:rotate(135deg)}
 .hm .ring{fill:none;stroke-width:1;stroke:rgba(255,255,255,.18);transform:rotate(135deg)}
-.hm .cur{font:300 17px Rajdhani,sans-serif;letter-spacing:.04em;fill:#fff;text-anchor:middle}
+.hm .cur{font-weight:500;font-size:16px;fill:var(--hp-hi);text-anchor:middle;font-variant-numeric:tabular-nums;stroke:none}
 .hm .heat{fill:none;stroke:var(--warn);stroke-width:.8;opacity:0}
 .hm .dv.heating .heat{animation:hmpulse 2s ease-out infinite}
 .hm .dv.heating .heat:nth-of-type(2){animation-delay:1s}
 @keyframes hmpulse{0%{opacity:.9;r:30}100%{opacity:0;r:52}}
-.hm .val{font:300 22px Rajdhani,sans-serif;fill:#fff}
+.hm .val{font-weight:400;font-size:24px;fill:var(--hp-hi);font-variant-numeric:tabular-nums}
 .hm .radar{fill:none;stroke:var(--warn);stroke-width:.8;opacity:0}
 .hm .dv.on .radar{animation:hmpulse 1.4s ease-out infinite}
 .hm .rip{fill:none;stroke:#fff;stroke-width:1;animation:hmrip 1.2s ease-out forwards;pointer-events:none}
 @keyframes hmrip{from{r:8;opacity:1}to{r:90;opacity:0}}
 .hm .ask .ds{fill:var(--warn);opacity:1;animation:blink 1s steps(2) infinite}
-.hm-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;padding:6px 4px 2px;font:400 10px Orbitron,sans-serif;letter-spacing:.26em}
-.hm-bar .sum{flex:1 1 260px;font:300 16px Rajdhani,sans-serif;letter-spacing:.02em;opacity:.8;color:#fff}
-.hm-bar .say{opacity:.42;color:#fff}
-.hm-bar .mode{color:var(--warn);opacity:.9}.hm-bar .mode.live{color:var(--ok)}
-.hm.narrow{padding:1% 2% 2%}
-.hm.narrow .rn{font-size:15px}.hm.narrow .dn{font-size:19px}.hm.narrow .ds{font-size:15px}.hm.narrow .rt{font-size:20px}
+.hm-bar{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 20px;padding:12px 4px 2px;border-top:.5px solid var(--hp-line);margin-top:8px}
+.hm-bar .mode{font:600 11px/1.3 var(--hp-font);letter-spacing:.14em;color:var(--warn)}.hm-bar .mode.live{color:var(--ok)}
+.hm-bar .sum{flex:1 1 300px;font:400 15px/1.45 var(--hp-font);color:var(--hp-ink)}
+.hm-bar .say{font:400 12.5px/1.4 var(--hp-font);color:var(--hp-dim)}
+.hm.narrow{height:auto;min-height:0;padding:0 2px 8px}
+.hm.narrow svg.plan{flex:none;height:auto}
+.hm.narrow .hm-bar{order:-1;display:block;margin:0 0 8px;padding:0 4px 10px;border-top:0;border-bottom:.5px solid var(--hp-line)}
+.hm.narrow .hm-bar .mode{margin-right:8px}
+.hm.narrow .hm-bar .say{display:none}
+.hm.narrow text{stroke-width:5px}
+.hm.narrow .rn{font-size:21px}.hm.narrow .dn{font-size:23px}.hm.narrow .ds{font-size:20px;letter-spacing:.05em}.hm.narrow .rt{font-size:22px}
 @media(prefers-reduced-motion:reduce){.hm .scan,.hm .dv.on .rays,.hm .dv.on .blades{animation:none}}`;
   document.head.append(css);
 
@@ -155,11 +161,11 @@
   const isOn = d => ['on', 'open', 'playing', 'heat', 'cool', 'auto', 'heat_cool', 'cleaning', 'unlocked'].includes(d.state);
 
   function placeDevices(room, devs, narrow) {
-    const top = narrow ? 62 : 48, pad = 14;
+    const top = narrow ? 52 : 48, pad = narrow ? 8 : 14;
     const W = room.w - pad * 2, H = room.h - top - pad, n = devs.length;
     const cols = narrow ? Math.min(n, room.w > 400 ? 4 : 2) : Math.max(1, Math.min(n, Math.round(Math.sqrt(n * W / Math.max(H, 1)))));
     const rows = Math.ceil(n / cols);
-    return devs.map((d, i) => ({ d, x: room.x + pad + W * ((i % cols) + .5) / cols, y: room.y + top + H * (Math.floor(i / cols) + .5) / rows - 6 }));
+    return devs.map((d, i) => ({ d, cw: W / cols, x: room.x + pad + W * ((i % cols) + .5) / cols, y: room.y + top + H * (Math.floor(i / cols) + .5) / rows - (narrow ? 14 : 10) }));
   }
 
   function build(root, home, c, narrow) {
@@ -170,6 +176,7 @@
     const svg = root.querySelector('svg.plan');
     const H = Math.max(...rooms.map(r => r.y + r.h), 100);
     svg.setAttribute('viewBox', `-12 -12 ${W + 24} ${H + 24}`);
+    svg.style.aspectRatio = narrow ? `${W + 24} / ${H + 24}` : '';
     const tempOf = r => home.devices.find(x => x.room === r.id && x.domain === 'sensor' && x.attrs?.kind === 'temperature') || home.devices.find(x => x.room === r.id && x.domain === 'climate');
     let html = `<defs>
       <pattern id="hm-grid" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="rgba(0,0,0,.35)"/><path d="M24 0H0V24" fill="none" stroke="var(--c)" stroke-opacity=".07"/></pattern>
@@ -179,24 +186,44 @@
       ${home.devices.filter(d => d.domain === 'light').map(d => `<radialGradient id="hm-g-${cssId(d.id)}"><stop offset="0" stop-opacity=".75"/><stop offset=".45" stop-opacity=".22"/><stop offset="1" stop-opacity="0"/></radialGradient>`).join('')}
     </defs>`;
     html += rooms.map((r, i) => { const t = tempOf(r); const tv = t ? (t.domain === 'climate' ? t.attrs.current : t.state) : null;
-      return `<g class="rm${r.outdoor ? ' out' : ''}" data-room="${esc(r.id)}"><rect class="wall" x="${r.x + 3}" y="${r.y + 3}" width="${r.w - 6}" height="${r.h - 6}" style="animation-delay:${i * .12}s"/><text class="rn" x="${r.x + 16}" y="${r.y + (narrow ? 36 : 28)}">${esc(r.name)}</text>${tv != null ? `<text class="rt" data-temp="${esc(t.id)}" x="${r.x + r.w - 14}" y="${r.y + (narrow ? 36 : 28)}" text-anchor="end">${esc(tv)}°</text>` : ''}</g>` }).join('');
-    const placed = rooms.flatMap(r => placeDevices(r, home.devices.filter(d => d.room === r.id), narrow));
+      return `<g class="rm${r.outdoor ? ' out' : ''}" data-room="${esc(r.id)}"><rect class="wall" x="${r.x + 3}" y="${r.y + 3}" width="${r.w - 6}" height="${r.h - 6}" style="animation-delay:${i * .12}s"/><text class="rn" x="${r.x + 16}" y="${r.y + (narrow ? 36 : 30)}">${esc(r.name)}</text>${tv != null ? `<text class="rt" data-temp="${esc(t.id)}" x="${r.x + r.w - 14}" y="${r.y + (narrow ? 36 : 30)}" text-anchor="end">${esc(tv)}°</text>` : ''}</g>` }).join('');
+    const placed = rooms.flatMap(r => placeDevices(r, home.devices.filter(d => d.room === r.id && !(narrow && dupTemp(home, d))), narrow));
     html += placed.filter(p => p.d.domain === 'light').map(p => { const room = rooms.find(r => r.id === p.d.room); const rad = Math.max(room.w, room.h) * .62;
       return `<circle class="glow" data-glow="${esc(p.d.id)}" cx="${p.x}" cy="${p.y}" r="${rad}" fill="url(#hm-g-${cssId(p.d.id)})" clip-path="url(#hm-clip-${esc(room.id)})"/>` }).join('');
     html += `<rect class="scan" x="-12" y="0" width="${W + 24}" height="120"/>`;
-    const s = narrow ? 1.35 : 1;
-    html += placed.map((p, i) => `<g class="dv dv-${p.d.domain}" data-id="${esc(p.d.id)}" transform="translate(${p.x} ${p.y})" style="animation-delay:${.6 + i * .04}s" role="button" tabindex="0" aria-label="${esc(p.d.name)}"><rect class="hit" x="-56" y="-34" width="112" height="${narrow ? 96 : 84}"/><g transform="scale(${s})">${(ICONS[p.d.domain] || ICONS.vacuum)(p.d)}</g><text class="dn" y="${narrow ? 54 : 38}">${esc(p.d.name)}</text><text class="ds" y="${narrow ? 74 : 53}"></text></g>`).join('');
+    const s = narrow ? 1.1 : 1;
+    html += placed.map((p, i) => `<g class="dv dv-${p.d.domain}" data-id="${esc(p.d.id)}" transform="translate(${p.x} ${p.y})" style="animation-delay:${.6 + i * .04}s" role="button" tabindex="0" aria-label="${esc(p.d.name)}"><rect class="hit" x="-56" y="-34" width="112" height="${narrow ? 130 : 100}"/><g transform="scale(${s})">${(ICONS[p.d.domain] || ICONS.vacuum)(p.d)}</g>${label(p, narrow)}</g>`).join('');
     svg.innerHTML = html;
     root._pos = Object.fromEntries(placed.map(p => [p.d.id, [p.x, p.y]]));
   }
   const cssId = id => id.replace(/[^a-z0-9_-]/gi, '_');
+  // Greedy word wrap for SVG labels: at most two lines, so names never run into the next device.
+  function wrap(t, max) {
+    const words = String(t).split(' '), out = [''];
+    for (const w of words) { const l = out[out.length - 1]; if (l && (l + ' ' + w).length > max && out.length < 2) out.push(w); else out[out.length - 1] = l ? l + ' ' + w : w }
+    return out;
+  }
+  // Name (one or two lines) and a state line under the icon. The state's line count is fixed at build time.
+  function label(p, narrow) {
+    const fs = narrow ? 23 : 16, lh = fs * 1.12, y0 = narrow ? 44 : 40;
+    const lines = wrap(p.d.name, Math.max(6, Math.floor(p.cw / (fs * .56))));
+    const name = `<text class="dn" y="${y0}">${lines.map((l, i) => `<tspan x="0" dy="${i ? lh : 0}">${esc(l)}</tspan>`).join('')}</text>`;
+    return name + `<text class="ds" y="${y0 + (lines.length - 1) * lh + (narrow ? 24 : 19)}" data-max="${Math.max(6, Math.floor(p.cw / ((narrow ? 20 : 13) * .7)))}" data-lh="${narrow ? 23 : 16}"></text>`;
+  }
+  function setState(g, txt) {
+    const el = g.querySelector('.ds'), max = +el.dataset.max || 99, lh = +el.dataset.lh || 16;
+    const parts = txt.length > max && txt.includes(' · ') ? txt.split(' · ') : [txt];
+    el.innerHTML = parts.map((l, i) => `<tspan x="0" dy="${i ? lh : 0}">${esc(l)}</tspan>`).join('');
+  }
   // Phones: two rooms per row, each row as tall as its busiest room needs.
+  // On phones a room's temperature sensor is already shown in the room header, so it doesn't get its own tile.
+  const dupTemp = (home, d) => d.domain === 'sensor' && d.attrs?.kind === 'temperature' && home.devices.find(x => x.room === d.room && x.domain === 'sensor' && x.attrs?.kind === 'temperature') === d;
   function layoutNarrow(home, W) {
     const list = home.rooms.filter(r => home.devices.some(x => x.room === r.id));
-    const count = r => home.devices.filter(x => x.room === r.id).length;
+    const count = r => home.devices.filter(x => x.room === r.id && !dupTemp(home, x)).length;
     const out = []; let y = 0;
     for (let i = 0; i < list.length; i += 2) {
-      const pair = list.slice(i, i + 2), h = 70 + 128 * Math.max(...pair.map(r => Math.ceil(count(r) / 2)));
+      const pair = list.slice(i, i + 2), h = 60 + 140 * Math.max(...pair.map(r => Math.ceil(count(r) / 2)));
       pair.forEach((r, j) => out.push({ ...r, x: pair.length === 1 ? 0 : j * W / 2, y, w: pair.length === 1 ? W : W / 2, h }));
       y += h;
     }
@@ -209,7 +236,7 @@
       const g = root.querySelector(`.dv[data-id="${CSS.escape(d.id)}"]`); if (!g) continue;
       const a = d.attrs || {}, on = isOn(d);
       g.classList.toggle('on', on && d.domain !== 'lock');
-      g.querySelector('.ds').textContent = stateText(d);
+      setState(g, stateText(d));
       if (d.domain === 'light') {
         const col = rgb(a.color), b = (a.brightness ?? 100) / 100;
         g.style.setProperty('--lc', col);
@@ -252,7 +279,7 @@
   let view = null; // { root, handle, home, timer }
   UI.registerPanel('home', async (body, spec, handle) => {
     const c = await loadCore();
-    body.innerHTML = `<div class="hm"><svg class="plan" xmlns="${NS}" preserveAspectRatio="xMidYMid meet"></svg><div class="hm-bar"><span class="mode"></span><span class="sum"></span><span class="say">SAY “MOVIE MODE” · “GOOD NIGHT HOUSE” · “I’M LEAVING”</span></div></div>`;
+    body.innerHTML = `<div class="hm"><svg class="plan" xmlns="${NS}" preserveAspectRatio="xMidYMid meet"></svg><div class="hm-bar"><span class="mode"></span><span class="sum"></span><span class="say">Say “movie mode”, “good night house” or “I’m leaving”</span></div></div>`;
     const root = body.firstChild;
     const v = view = { root, handle, c, home: spec.home, narrow: null };
     const render = () => { v.narrow = root.clientWidth < 560; root.classList.toggle('narrow', v.narrow); build(root, v.home, c, v.narrow); root._prev = null; paint(root, v.home); focusRoom(spec.room); (spec.highlight || []).forEach(id => setTimeout(() => ripple(root, id), 900)) };
@@ -274,7 +301,7 @@
   function setMode(h) {
     const m = view?.root.querySelector('.mode'); if (!m) return;
     const live = h.mode === 'live';
-    m.className = 'mode' + (live ? ' live' : ''); m.textContent = live ? '● LIVE · HOME ASSISTANT' : (h.error ? '◌ DEMO · HOME ASSISTANT UNREACHABLE' : '◌ DEMO HOUSE');
+    m.className = 'mode' + (live ? ' live' : ''); m.textContent = live ? '● LIVE · HOME ASSISTANT' : (h.error ? '◌ DEMO · HA UNREACHABLE' : '◌ DEMO HOUSE');
     m.title = live ? '' : 'Add HA_URL and HA_TOKEN to the Jarvis server to control your real home.';
     view.handle.setTitle(live ? 'HOME · LIVE' : 'HOME · DEMO');
   }
@@ -287,6 +314,8 @@
   function focusRoom(room) {
     if (!view) return;
     view.root.querySelectorAll('.rm').forEach(g => g.classList.toggle('focus', !!room && g.querySelector('.rn').textContent.toLowerCase().includes(String(room).toLowerCase())));
+    // phones scroll the plan: bring the room that was asked about into view
+    if (room && view.narrow) view.root.querySelector('.rm.focus')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
 
   const pending = {};
@@ -297,7 +326,7 @@
     const action = dev.domain === 'lock' ? (dev.state === 'locked' ? 'unlock' : 'lock') : dev.domain === 'cover' ? (dev.state === 'closed' || !dev.attrs?.position ? 'open' : 'close') : 'toggle';
     const risky = c.RISKY(action, [dev]);
     const live = view.home.mode === 'live';
-    if (risky && live && !pending[id]) { pending[id] = setTimeout(() => { delete pending[id]; g.classList.remove('ask'); paint(view.root, view.home) }, 4000); g.classList.add('ask'); g.querySelector('.ds').textContent = `TAP AGAIN TO ${action.toUpperCase()}`; return }
+    if (risky && live && !pending[id]) { pending[id] = setTimeout(() => { delete pending[id]; g.classList.remove('ask'); paint(view.root, view.home) }, 4000); g.classList.add('ask'); setState(g, `TAP AGAIN · TO ${action.toUpperCase()}`); return }
     clearTimeout(pending[id]); delete pending[id]; g.classList.remove('ask');
     J.sfx?.click?.();
     const r = await act({ id, action, confirm: true });

@@ -16,104 +16,114 @@
   /* ---------------- styles ---------------- */
   const css = document.createElement('style');
   css.textContent = `
-.bf{position:absolute;inset:0;overflow:auto;padding:14px 22px 26px;color:#f3e6e8;--bf-font:var(--ui-font,-apple-system,BlinkMacSystemFont,'SF Pro Display','Segoe UI Variable Display','Segoe UI',Inter,Roboto,'Helvetica Neue',sans-serif);font-family:var(--bf-font);font-weight:300;-webkit-font-smoothing:antialiased;scrollbar-width:none;--g:rgba(var(--c-rgb,255,60,80),1);--g2:rgba(var(--c2-rgb,255,170,180),1);--gl:rgba(var(--c-rgb,255,60,80),.35)}
+.bf{position:absolute;inset:0;overflow:auto;padding:10px clamp(16px,2.4vw,34px) 22px;color:var(--hp-ink);--bf-font:var(--hp-font);font-family:var(--bf-font);font-weight:400;font-size:15px;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;scrollbar-width:none;--g:rgba(var(--c-rgb,255,60,80),1);--g2:rgba(var(--c2-rgb,255,170,180),1);--gl:rgba(var(--c-rgb,255,60,80),.35);--line:rgba(var(--c-rgb,255,60,80),.2)}
 .bf::-webkit-scrollbar{display:none}
-.bf-hd{display:flex;align-items:center;gap:22px;margin:4px 0 16px;flex-wrap:wrap}
-.bf-clock{font:200 clamp(46px,7vw,84px)/1 var(--bf-font);letter-spacing:.04em;color:var(--g2);text-shadow:0 0 26px var(--g),0 0 60px var(--gl)}
-.bf-clock i{font-style:normal;animation:bfblink 1s steps(1) infinite}
+.bf-hd{display:flex;align-items:center;justify-content:center;gap:24px;margin:0 0 8px;flex-wrap:wrap}
+.bf-clock{font:300 clamp(48px,4.8vw,66px)/1 var(--bf-font);letter-spacing:.02em;color:var(--hp-hi);text-shadow:0 0 28px rgba(var(--c-rgb,255,60,80),.55)}
+.bf-clock i{font-style:normal;opacity:.6;animation:bfblink 1s steps(1) infinite}
 @keyframes bfblink{50%{opacity:.15}}
-.bf-hi b{display:block;font:300 clamp(16px,1.8vw,22px) var(--bf-font);letter-spacing:.2em;white-space:nowrap;overflow:hidden;width:0;animation:bftype 1.4s steps(30,end) .2s forwards}
+.bf-hi{min-width:0}
+.bf-hi b{display:block;font:600 clamp(19px,1.8vw,24px)/1.2 var(--bf-font);letter-spacing:.06em;color:var(--hp-hi);white-space:nowrap;overflow:hidden;width:0;animation:bftype 1.2s steps(30,end) .2s forwards}
 @keyframes bftype{to{width:100%}}
-.bf-hi span{display:block;font:500 13px var(--bf-font);letter-spacing:.3em;opacity:.65;margin-top:6px}
-.bf-steps{margin-left:auto;display:flex;gap:7px}
+.bf-hi span{display:block;font:500 13px/1.3 var(--bf-font);letter-spacing:.14em;color:var(--hp-dim);margin-top:7px}
+.bf-steps{position:absolute;right:28px;top:18px;display:flex;gap:7px}
 .bf-steps i{width:22px;height:1px;background:var(--gl);transition:background .4s,box-shadow .4s}
 .bf-steps i.on{background:var(--g);box-shadow:0 0 10px var(--g)}
-.bf-grid{display:grid;grid-template-columns:1.05fr 1fr 1fr;grid-template-areas:"w d d" "i o n";gap:20px 28px}
-.bf-sec{position:relative;min-width:0;padding:12px 4px 6px;opacity:0;transform:translateY(18px) scale(.97);filter:blur(10px);transition:opacity .8s,transform .8s cubic-bezier(.2,.8,.2,1),filter .8s}
+.bf-grid{display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-areas:"w d d" "i o n";gap:8px 30px}
+.bf-sec{position:relative;min-width:0;padding:14px 12px 8px;margin:0 -12px;border-radius:12px;opacity:0;transform:translateY(18px);filter:blur(10px);transition:opacity .8s,transform .8s cubic-bezier(.2,.8,.2,1),filter .8s,background .6s}
 .bf-sec.in{opacity:1;transform:none;filter:none}
-.bf.reading .bf-sec.in{opacity:.5}
-.bf.reading .bf-sec.live{opacity:1;transform:scale(1.015)}
-.bf-sec::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,transparent,var(--g),transparent);opacity:.5}
-.bf-sec.live::after{content:"";position:absolute;left:0;right:0;top:0;height:40%;background:linear-gradient(180deg,rgba(var(--c-rgb,255,60,80),.13),transparent);pointer-events:none;animation:bfscan 2.2s ease-in-out infinite}
-@keyframes bfscan{0%{transform:translateY(0);opacity:0}20%{opacity:1}100%{transform:translateY(180%);opacity:0}}
-.bf-sec h4{margin:0 0 10px;font:500 12px var(--bf-font);letter-spacing:.32em;color:var(--g2);display:flex;align-items:center;gap:8px}
-.bf-sec h4::before{content:"";width:7px;height:7px;background:var(--g);box-shadow:0 0 8px var(--g);transform:rotate(45deg)}
+.bf.reading .bf-sec.in{opacity:.62}
+.bf.reading .bf-sec.live{opacity:1;background:var(--hp-plate-soft)}
+.bf-sec::before{content:"";position:absolute;left:12px;right:12px;top:0;height:1px;background:linear-gradient(90deg,var(--gl),transparent);opacity:.9}
+.bf-sec.live::before{background:linear-gradient(90deg,var(--g),transparent);opacity:1}
+.bf-sec.live::after{content:"";position:absolute;left:0;right:0;top:0;height:30%;border-radius:12px 12px 0 0;background:linear-gradient(180deg,rgba(var(--c-rgb,255,60,80),.1),transparent);pointer-events:none;animation:bfscan 2.6s ease-in-out infinite}
+@keyframes bfscan{0%{transform:translateY(0);opacity:0}20%{opacity:1}100%{transform:translateY(200%);opacity:0}}
+.bf-sec h4{margin:0 0 12px;font:600 12px/1.2 var(--bf-font);letter-spacing:.18em;color:var(--g2);display:flex;align-items:center;gap:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bf-sec h4::before{content:"";flex:none;width:6px;height:6px;background:var(--g);box-shadow:0 0 8px var(--g);transform:rotate(45deg)}
+.bf-sec h4 small{font:500 12px var(--bf-font);letter-spacing:.04em;color:var(--hp-dim);text-transform:none}
 .bf-sec.live h4::before{animation:bfpulse 1s ease-in-out infinite}
 @keyframes bfpulse{50%{transform:rotate(45deg) scale(1.7);opacity:.5}}
 .bf-sec[data-s=weather]{grid-area:w}.bf-sec[data-s=day]{grid-area:d}.bf-sec[data-s=inbox]{grid-area:i}.bf-sec[data-s=orders]{grid-area:o}.bf-sec[data-s=news]{grid-area:n}
-.bf-big{font:200 clamp(38px,4.6vw,58px)/1 var(--bf-font);color:#fff;text-shadow:0 0 22px var(--g)}
-.bf-big small{font-size:.38em;opacity:.7;margin-left:4px}
-.bf-sub{font-size:15px;opacity:.82;text-transform:capitalize}
-.bf-wx{display:flex;align-items:center;gap:14px}
-.bf-wx .wi{width:78px;height:78px;flex:none;filter:drop-shadow(0 0 10px var(--g))}
-.bf-hl{display:flex;gap:14px;font:500 12px var(--bf-font);letter-spacing:.08em;margin-top:6px;opacity:.85;flex-wrap:wrap}
-.bf-curve{width:100%;height:96px;margin-top:10px;overflow:visible}
-.bf-curve .ln{fill:none;stroke:var(--g2);stroke-width:1.2;filter:drop-shadow(0 0 5px var(--g));stroke-dasharray:1200;stroke-dashoffset:1200;animation:bfdraw 2.4s .5s ease-out forwards}
+.bf-big{font:300 clamp(40px,4vw,54px)/1 var(--bf-font);color:var(--hp-hi);letter-spacing:-.01em}
+.bf-big small{font:500 15px var(--bf-font);color:var(--hp-dim);margin-left:4px;letter-spacing:.02em}
+.bf-sub{font:400 15px/1.35 var(--bf-font);color:var(--hp-ink);margin-top:4px}
+.bf-sub::first-letter{text-transform:uppercase}
+.bf-wx{display:flex;align-items:center;gap:16px}
+.bf-wx .wi{width:68px;height:68px;flex:none;filter:drop-shadow(0 0 10px var(--gl))}
+.bf-hl{display:flex;gap:6px 16px;font:500 13px/1.3 var(--bf-font);color:var(--hp-ink);margin-top:10px;flex-wrap:wrap}
+.bf-hl span{white-space:nowrap}.bf-hl i{font-style:normal;color:var(--hp-dim);margin-right:4px;font-weight:500}
+.bf-cw{position:relative;height:110px;margin-top:8px}
+.bf-curve{position:absolute;left:0;right:0;top:16px;width:100%;height:68px;overflow:visible}
+.bf-curve .ln{fill:none;stroke:var(--g2);stroke-width:1.2;vector-effect:non-scaling-stroke;stroke-dasharray:1200;stroke-dashoffset:1200;animation:bfdraw 2.4s .5s ease-out forwards}
 .bf-curve .ar{fill:url(#bfgrad);opacity:0;animation:bffade 1.4s 1.6s forwards}
-.bf-curve .rn{fill:rgba(120,180,255,.55);transform-origin:bottom;transform-box:fill-box;transform:scaleY(0);animation:bfgrow .7s cubic-bezier(.2,.8,.2,1) forwards}
-.bf-curve text{fill:#f3e6e8;font:500 9px var(--bf-font);opacity:.7}
-.bf-curve .tv{fill:#fff;opacity:0;animation:bffade .5s forwards}
+.bf-curve .rn{fill:rgba(120,180,255,.6);transform-origin:bottom;transform-box:fill-box;transform:scaleY(0);animation:bfgrow .7s cubic-bezier(.2,.8,.2,1) forwards}
+.bf-cw .tv,.bf-cw .tt{position:absolute;transform:translateX(-50%);white-space:nowrap;font:600 12px/1 var(--bf-font)}
+.bf-cw .tv{color:var(--hp-hi);opacity:0;animation:bffade .5s forwards}
+.bf-cw .tt{bottom:0;font-weight:500;color:var(--hp-dim)}
+.bf-cw .tv:first-of-type,.bf-cw .tt:first-of-type{transform:none}
 @keyframes bfdraw{to{stroke-dashoffset:0}}@keyframes bffade{to{opacity:1}}@keyframes bfgrow{to{transform:scaleY(1)}}
-.bf-rainmark{fill:rgba(120,180,255,.9);animation:bfpulse2 1.4s ease-in-out infinite}
-@keyframes bfpulse2{50%{opacity:.3}}
-.bf-ring{display:flex;align-items:center;gap:16px}
-.bf-ring svg{width:96px;height:96px;flex:none;overflow:visible}
-.bf-ring .tr{fill:none;stroke:var(--gl);stroke-width:1}
-.bf-ring .ar2{fill:none;stroke:var(--g);stroke-width:1.6;stroke-linecap:round;filter:drop-shadow(0 0 6px var(--g));transition:stroke-dashoffset 2s cubic-bezier(.2,.8,.2,1);transform:rotate(-90deg);transform-origin:50% 50%}
-.bf-ring .num{font:200 26px var(--bf-font);fill:#fff;text-anchor:middle;dominant-baseline:central}
-.bf-ring .lb{font:500 7px var(--bf-font);fill:#f3e6e8;opacity:.7;text-anchor:middle;letter-spacing:.2em}
-.bf-accts{display:flex;flex-direction:column;gap:5px;font-size:13px;min-width:0;flex:1}
-.bf-accts div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
-.bf-accts span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85}
-.bf-accts u{grid-column:1/-1;height:2px;background:var(--gl);text-decoration:none;position:relative;overflow:hidden}
+@keyframes bfpulse2{50%{opacity:.35}}
+.bf-ring{display:flex;align-items:center;gap:18px}
+.bf-rg{position:relative;width:92px;height:92px;flex:none}
+.bf-rg svg{width:100%;height:100%;overflow:visible}
+.bf-rg .tr{fill:none;stroke:var(--gl);stroke-width:1}
+.bf-rg .ar2{fill:none;stroke:var(--g);stroke-width:1.6;stroke-linecap:round;filter:drop-shadow(0 0 6px var(--g));transition:stroke-dashoffset 2s cubic-bezier(.2,.8,.2,1);transform:rotate(-90deg);transform-origin:50% 50%}
+.bf-rg .c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.bf-rg .c b{font:300 34px/1 var(--bf-font);color:var(--hp-hi)}
+.bf-rg .c small{font:600 11px/1 var(--bf-font);letter-spacing:.14em;color:var(--hp-dim);margin-top:5px}
+.bf-accts{display:flex;flex-direction:column;gap:8px;font-size:14px;min-width:0;flex:1}
+.bf-accts div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:baseline}
+.bf-accts span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--hp-ink)}
+.bf-accts b{font-weight:600;color:var(--hp-hi)}
+.bf-accts u{grid-column:1/-1;height:2px;background:var(--line);text-decoration:none;position:relative;overflow:hidden;border-radius:2px}
 .bf-accts u::after{content:"";position:absolute;inset:0;width:var(--w);background:var(--g);box-shadow:0 0 6px var(--g);transform-origin:left;transform:scaleX(0);animation:bfbar 1.4s .4s cubic-bezier(.2,.8,.2,1) forwards}
+.bf-accts .urg{font:600 13px var(--bf-font);color:#ff9aa3}
 @keyframes bfbar{to{transform:scaleX(1)}}
-.bf-rows{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
-.bf-rows li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:9px;align-items:baseline;padding:5px 0;border-bottom:.5px solid rgba(var(--c-rgb,255,60,80),.12);font-size:14px;opacity:0;transform:translateX(-14px);animation:bfslide .6s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:calc(.25s + var(--i) * .12s)}
+.bf-rows{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column}
+.bf-rows li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:6px 0;border-bottom:.5px solid var(--line);font:400 15px/1.35 var(--bf-font);opacity:0;transform:translateX(-14px);animation:bfslide .6s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:calc(.25s + var(--i) * .12s)}
+.bf-rows li:last-child{border-bottom:0}
 @keyframes bfslide{to{opacity:1;transform:none}}
-.bf-rows li b{font-weight:500;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:12em}
-.bf-rows li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.82}
-.bf-rows li em{font:500 10px var(--bf-font);font-style:normal;opacity:.6;white-space:nowrap}
-.bf-rows li.urgent b::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#ff3045;box-shadow:0 0 8px #ff3045;margin-right:6px;vertical-align:1px;animation:bfpulse2 1s infinite}
-.bf-rows li.over span{color:#ff8a95}
-.bf-rows li[data-url]{cursor:pointer}.bf-rows li[data-url]:hover span{opacity:1;color:#fff}
-.bf-tag{font:500 9px var(--bf-font);letter-spacing:.18em;color:var(--g2);white-space:nowrap;opacity:.8}
-.bf-tl{position:relative;height:92px;margin:6px 4px 4px}
-.bf-tl .axis{position:absolute;left:0;right:0;top:56px;height:1px;background:linear-gradient(90deg,transparent,var(--g) 6%,var(--g) 94%,transparent);opacity:.6}
-.bf-tl .tick{position:absolute;top:60px;font:500 9px var(--bf-font);opacity:.55;transform:translateX(-50%)}
-.bf-tl .tick::before{content:"";position:absolute;left:50%;top:-7px;width:1px;height:5px;background:var(--g)}
-.bf-tl .ev{position:absolute;top:47px;height:5px;min-width:8px;background:linear-gradient(90deg,rgba(var(--c-rgb,255,60,80),.85),rgba(var(--c-rgb,255,60,80),.35));box-shadow:0 0 12px var(--g);border-radius:2px;transform-origin:left;transform:scaleX(0);animation:bfgrowx .9s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:calc(.4s + var(--i) * .15s)}
+.bf-rows li b{font-weight:600;color:var(--hp-hi);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:11em}
+.bf-rows li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--hp-ink)}
+.bf-rows li em{font:500 12.5px var(--bf-font);font-style:normal;color:var(--hp-dim);white-space:nowrap}
+.bf-rows li.urgent b::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#ff3045;box-shadow:0 0 8px #ff3045;margin-right:7px;vertical-align:1px;animation:bfpulse2 1.2s infinite}
+.bf-rows li.over b{color:#ff9aa3}
+.bf-rows li[data-url]{cursor:pointer}.bf-rows li[data-url]:hover span{color:var(--hp-hi)}
+.bf-rows.tm li b{font-variant-numeric:tabular-nums;min-width:3.1em}
+.bf-tag{font:600 11px var(--bf-font);letter-spacing:.12em;color:var(--g2);white-space:nowrap;min-width:6.2em}
+.bf-tl{position:relative;height:50px;margin:0 2px 2px}
+.bf-tl .axis{position:absolute;left:0;right:0;top:22px;height:1px;background:linear-gradient(90deg,transparent,var(--g) 6%,var(--g) 94%,transparent);opacity:.5}
+.bf-tl .tick{position:absolute;top:31px;font:500 11.5px var(--bf-font);color:var(--hp-dim);transform:translateX(-50%)}
+.bf-tl .tick::before{content:"";position:absolute;left:50%;top:-8px;width:1px;height:5px;background:var(--gl)}
+.bf-tl .ev{position:absolute;top:15px;height:5px;min-width:8px;background:linear-gradient(90deg,rgba(var(--c-rgb,255,60,80),.9),rgba(var(--c-rgb,255,60,80),.4));box-shadow:0 0 10px var(--gl);border-radius:3px;transform-origin:left;transform:scaleX(0);animation:bfgrowx .9s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:calc(.4s + var(--i) * .15s)}
 @keyframes bfgrowx{to{transform:scaleX(1)}}
-.bf-tl .lbl{position:absolute;bottom:58px;transform:translateX(-4px);font-size:12px;white-space:nowrap;max-width:30%;overflow:hidden;text-overflow:ellipsis;opacity:0;animation:bffade .6s forwards;animation-delay:calc(.8s + var(--i) * .15s)}
-.bf-tl .lbl b{font:500 10px var(--bf-font);color:var(--g2);margin-right:5px}
-.bf-tl .dia{position:absolute;top:42px;width:10px;height:10px;margin-left:-5px;background:#ffd0d5;box-shadow:0 0 10px #fff;transform:rotate(45deg) scale(0);animation:bfpop .5s forwards;animation-delay:calc(.6s + var(--i) * .15s)}
+.bf-tl .dia{position:absolute;top:13px;width:9px;height:9px;margin-left:-4.5px;background:var(--g2);box-shadow:0 0 8px var(--g);transform:rotate(45deg) scale(0);animation:bfpop .5s forwards;animation-delay:calc(.6s + var(--i) * .15s)}
 @keyframes bfpop{to{transform:rotate(45deg) scale(1)}}
-.bf-tl .now{position:absolute;top:22px;bottom:18px;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 12px #fff,0 0 24px var(--g);transition:left 1s}
-.bf-tl .now::before{content:"NOW";position:absolute;top:-14px;left:50%;transform:translateX(-50%);font:500 9px var(--bf-font);letter-spacing:.2em;color:#fff}
-.bf-tl .now::after{content:"";position:absolute;left:-5px;top:30px;width:12px;height:12px;border-radius:50%;border:1px solid #fff;animation:bfring 1.8s ease-out infinite}
-@keyframes bfring{from{transform:scale(.4);opacity:1}to{transform:scale(3);opacity:0}}
-.bf-cols{display:grid;grid-template-columns:1fr 1fr;gap:4px 24px}
-.bf-ord{display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap}
-.bf-ord .rev{font:500 18px var(--bf-font);color:var(--g2)}
-.bf-ship{display:inline-block;margin-top:6px;font:500 10px var(--bf-font);letter-spacing:.18em;color:#ffb3ba;animation:bfpulse2 1.6s infinite}
-.bf-ship::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#ff3045;box-shadow:0 0 8px #ff3045;margin-right:7px;vertical-align:1px}
-.bf-bars{display:flex;align-items:flex-end;gap:6px;height:74px;margin-top:10px}
-.bf-bars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font:500 9px var(--bf-font)}
-.bf-bars i{display:block;width:100%;height:var(--h);min-height:2px;background:linear-gradient(0deg,rgba(var(--c-rgb,255,60,80),.25),var(--g));box-shadow:0 0 10px var(--gl);transform-origin:bottom;transform:scaleY(0);animation:bfgrow .9s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:calc(.3s + var(--i) * .08s)}
-.bf-bars div.today i{background:linear-gradient(0deg,rgba(255,255,255,.3),#fff);box-shadow:0 0 14px var(--g)}
-.bf-bars b{font-weight:700;margin-bottom:3px;color:#fff;opacity:0;animation:bffade .4s forwards;animation-delay:calc(1s + var(--i) * .08s)}
-.bf-bars span{opacity:.55;margin-top:4px}
-.bf-off{display:flex;align-items:center;gap:14px;opacity:.55;font-size:14px}
-.bf-off svg{width:58px;height:58px;flex:none}
-.bf-off circle{fill:none;stroke:var(--g);stroke-width:2;stroke-dasharray:4 6;animation:bfspin 14s linear infinite;transform-origin:50% 50%}
+.bf-tl .now{position:absolute;top:2px;height:30px;width:1.5px;margin-left:-.75px;background:var(--hp-hi);box-shadow:0 0 10px rgba(255,255,255,.7);transition:left 1s}
+.bf-tl .now::before{content:"NOW";position:absolute;top:-1px;left:6px;font:600 11px/1 var(--bf-font);letter-spacing:.12em;color:var(--hp-hi)}
+.bf-cols{display:grid;grid-template-columns:1.15fr 1fr;gap:0 28px}
+.bf-cols .bf-rows{margin-top:6px}
+.bf-ord{display:flex;align-items:flex-end;gap:10px 22px;flex-wrap:wrap}
+.bf-ord .rev{font:600 20px/1.2 var(--bf-font);color:var(--g2);margin-top:6px}
+.bf-ship{font:600 12.5px/1 var(--bf-font);letter-spacing:.08em;color:#ffc2c8;padding:6px 10px;border:.5px solid rgba(255,80,95,.55);border-radius:20px;margin-bottom:4px;white-space:nowrap}
+.bf-ship::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#ff3045;box-shadow:0 0 8px #ff3045;margin-right:7px;vertical-align:1px;animation:bfpulse2 1.6s infinite}
+.bf-bars{display:flex;align-items:flex-end;gap:7px;height:66px;margin-top:8px}
+.bf-bars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
+.bf-bars i{display:block;width:100%;height:var(--h);min-height:2px;background:linear-gradient(0deg,rgba(var(--c-rgb,255,60,80),.2),rgba(var(--c-rgb,255,60,80),.85));border-radius:2px 2px 0 0;transform-origin:bottom;transform:scaleY(0);animation:bfgrow .9s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:calc(.3s + var(--i) * .08s)}
+.bf-bars div.today i{background:linear-gradient(0deg,rgba(255,255,255,.25),#fff);box-shadow:0 0 12px var(--gl)}
+.bf-bars b{font:600 12px var(--bf-font);margin-bottom:4px;color:var(--hp-hi);opacity:0;animation:bffade .4s forwards;animation-delay:calc(1s + var(--i) * .08s)}
+.bf-bars span{font:500 11px var(--bf-font);letter-spacing:.06em;color:var(--hp-dim);margin-top:5px}
+.bf-bars div.today span{color:var(--hp-hi)}
+.bf-off{display:flex;align-items:center;gap:14px;font:400 15px/1.4 var(--bf-font);color:var(--hp-dim)}
+.bf-off b{font-weight:600;color:var(--hp-ink)}
+.bf-off svg{width:46px;height:46px;flex:none}
+.bf-off circle{fill:none;stroke:var(--gl);stroke-width:1;stroke-dasharray:3 5;animation:bfspin 14s linear infinite;transform-origin:50% 50%}
 @keyframes bfspin{to{transform:rotate(360deg)}}
-.bf-focus{margin:18px auto 0;max-width:900px;text-align:center;font:300 clamp(15px,1.7vw,20px) var(--bf-font);letter-spacing:.04em;padding:10px 18px;color:#fff;opacity:0;transform:translateY(10px);transition:opacity .8s,transform .8s}
+.bf-focus{margin:16px auto 0;max-width:860px;text-align:center;font:500 clamp(16px,1.4vw,19px)/1.45 var(--bf-font);padding:12px 22px;color:var(--hp-hi);border-radius:12px;opacity:0;transform:translateY(10px);transition:opacity .8s,transform .8s,background .6s}
 .bf-focus.in{opacity:1;transform:none}
-.bf-focus b{font:500 11px var(--bf-font);letter-spacing:.3em;color:var(--g2);display:block;margin-bottom:4px}
-.bf-focus.live{text-shadow:0 0 16px var(--g)}
-html[data-ps=holo] .win[data-kind=brief]{-webkit-mask-image:radial-gradient(ellipse 80% 78% at 50% 50%,#000 72%,transparent 100%);mask-image:radial-gradient(ellipse 80% 78% at 50% 50%,#000 72%,transparent 100%)}
-.bf-hd{justify-content:center}.bf-steps{position:absolute;right:22px;top:18px}
-@media(max-width:900px){html[data-ps=holo] .win[data-kind=brief]{-webkit-mask-image:linear-gradient(transparent,#000 4%,#000 94%,transparent);mask-image:linear-gradient(transparent,#000 4%,#000 94%,transparent)}.bf-hd{justify-content:flex-start}.bf-grid{grid-template-columns:1fr;grid-template-areas:"w" "d" "i" "o" "n"}.bf{padding:10px 14px 30px}.bf-steps{display:none}.bf-cols{grid-template-columns:1fr}.bf-tl .lbl{display:none}.bf-tl{height:74px;margin-top:-10px}}
+.bf-focus b{font:600 12px var(--bf-font);letter-spacing:.18em;color:var(--g2);display:block;margin-bottom:6px}
+.bf-focus.live{background:var(--hp-plate-soft)}
+@media(max-width:900px){.bf-hd{justify-content:flex-start;gap:6px 18px}.bf-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"w" "d" "i" "o" "n";gap:18px}.bf{padding:6px 18px 40px}.bf-steps{display:none}.bf-cols{grid-template-columns:minmax(0,1fr)}.bf-hi b{white-space:normal;width:auto;animation:none}.bf-hi span{letter-spacing:.08em}.bf-clock{font-size:54px}.bf-sec{margin:0 -10px;padding:14px 10px 8px}.bf-rows li b{max-width:9em}}
 `;
   document.head.append(css);
 
@@ -130,30 +140,30 @@ html[data-ps=holo] .win[data-kind=brief]{-webkit-mask-image:radial-gradient(elli
   /* ---------------- sections ---------------- */
   function weatherHTML(w) {
     if (!w || w.error) return `<h4>WEATHER</h4>${off('Weather unavailable', w?.error || '')}`;
-    const H = w.hourly || [], n = H.length, W = 300, Hh = 70;
+    const H = w.hourly || [], n = H.length, W = 300, Hc = 62, VH = 90, PH = 74, TOP = 16; // curve in 0..62, rain bars below
     const tMin = Math.min(...H.map(h => h.temp)) - 1, tMax = Math.max(...H.map(h => h.temp)) + 1;
-    const x = i => n > 1 ? i * W / (n - 1) : 0, y = t => 8 + (Hh - 16) * (1 - (t - tMin) / Math.max(1, tMax - tMin));
+    const x = i => n > 1 ? i * W / (n - 1) : 0, y = t => 6 + (Hc - 12) * (1 - (t - tMin) / Math.max(1, tMax - tMin));
+    const px = i => (x(i) / W * 100).toFixed(2) + '%', py = t => (TOP + y(t) / VH * PH);
     const line = H.map((h, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(h.temp).toFixed(1)}`).join(' ');
-    const rain = H.map((h, i) => h.pop > 5 ? `<rect class="rn" x="${(x(i) - 5).toFixed(1)}" y="${(Hh + 22 - h.pop * .2).toFixed(1)}" width="10" height="${(h.pop * .2).toFixed(1)}" style="animation-delay:${(.8 + i * .05).toFixed(2)}s"/>` : '').join('');
-    const lbl = H.map((h, i) => i % 3 === 0 ? `<text x="${x(i).toFixed(1)}" y="${Hh + 34}" text-anchor="middle">${esc(h.t)}</text><text class="tv" x="${x(i).toFixed(1)}" y="${(y(h.temp) - 6).toFixed(1)}" text-anchor="middle" style="animation-delay:${(1 + i * .08).toFixed(2)}s">${h.temp}°</text>` : '').join('');
-    const ri = w.rainFrom ? H.findIndex(h => h.t === w.rainFrom) : -1;
+    const rain = H.map((h, i) => h.pop > 5 ? `<rect class="rn" x="${(x(i) - 5).toFixed(1)}" y="${(VH - h.pop * .25).toFixed(1)}" width="10" height="${(h.pop * .25).toFixed(1)}" style="animation-delay:${(.8 + i * .05).toFixed(2)}s"/>` : '').join('');
+    const edge = i => i === 0 ? 'transform:none;' : i === n - 1 ? 'transform:translateX(-100%);' : '';
+    const lbl = H.map((h, i) => i % 3 === 0 ? `<span class="tt" style="left:${px(i)};${edge(i)}">${esc(h.t)}</span><span class="tv" style="left:${px(i)};top:${(py(h.temp) - 17).toFixed(1)}px;${edge(i)}animation-delay:${(1 + i * .08).toFixed(2)}s">${h.temp}°</span>` : '').join('');
     return `<h4>WEATHER · ${esc(String(w.place).toUpperCase())}</h4>
-      <div class="bf-wx">${UI.weatherIcon ? UI.weatherIcon(w.code, w.isDay) : ''}<div><div class="bf-big"><span data-count="${w.temp}">0</span>°<small>C</small></div><div class="bf-sub">${esc(w.desc)} · feels ${w.feels}°</div></div></div>
-      <div class="bf-hl"><span>▲ ${w.hi}°</span><span>▼ ${w.lo}°</span><span>☂ ${w.rain}%</span><span>≋ ${w.wind} KM/H</span><span>☀ ${esc(w.sunrise || '')}–${esc(w.sunset || '')}</span></div>
-      <svg class="bf-curve" viewBox="0 0 ${W} ${Hh + 38}" preserveAspectRatio="none"><defs><linearGradient id="bfgrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="rgba(var(--c-rgb,255,60,80),.35)"/><stop offset="1" stop-color="rgba(var(--c-rgb,255,60,80),0)"/></linearGradient></defs>
-        <path class="ar" d="${line} L${W},${Hh} L0,${Hh} Z"/><path class="ln" d="${line}"/>${rain}${lbl}
-        ${ri >= 0 ? `<circle class="bf-rainmark" cx="${x(ri).toFixed(1)}" cy="${y(H[ri].temp).toFixed(1)}" r="4"/><text x="${x(ri).toFixed(1)}" y="${(y(H[ri].temp) + 16).toFixed(1)}" text-anchor="middle" style="fill:#9cc8ff">RAIN</text>` : ''}
-      </svg>`;
+      <div class="bf-wx">${UI.weatherIcon ? UI.weatherIcon(w.code, w.isDay) : ''}<div><div class="bf-big"><span data-count="${w.temp}">0</span>°<small>C</small></div><div class="bf-sub">${esc(w.desc)} · feels like ${w.feels}°</div></div></div>
+      <div class="bf-hl"><span><i>High</i>${w.hi}°</span><span><i>Low</i>${w.lo}°</span><span><i>Rain</i>${w.rain}%${w.rainFrom ? ` <i>from</i>${esc(w.rainFrom)}` : ''}</span><span><i>Wind</i>${w.wind} km/h</span><span><i>Sun</i>${esc(w.sunrise || '')}–${esc(w.sunset || '')}</span></div>
+      <div class="bf-cw"><svg class="bf-curve" viewBox="0 0 ${W} ${VH}" preserveAspectRatio="none" style="height:${PH}px;top:${TOP}px"><defs><linearGradient id="bfgrad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="rgba(var(--c-rgb,255,60,80),.3)"/><stop offset="1" stop-color="rgba(var(--c-rgb,255,60,80),0)"/></linearGradient></defs>
+        <path class="ar" d="${line} L${W},${Hc} L0,${Hc} Z"/><path class="ln" d="${line}"/>${rain}</svg>${lbl}
+      </div>`;
   }
 
   function inboxHTML(i) {
     if (!i || !i.connected) return `<h4>INBOX</h4>${off('Gmail not linked', i?.hint || 'Connect the server to see your inboxes.')}`;
-    const C = 2 * Math.PI * 40, max = Math.max(1, ...i.accounts.map(a => a.unread || 0));
+    const C = 2 * Math.PI * 46, max = Math.max(1, ...i.accounts.map(a => a.unread || 0));
     const frac = Math.min(1, (i.unread || 0) / 40);
     return `<h4>INBOX</h4>
-      <div class="bf-ring"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="40"/><circle class="ar2" cx="50" cy="50" r="40" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${C.toFixed(1)}" data-off="${(C * (1 - Math.max(.04, frac))).toFixed(1)}"/><text class="num" x="50" y="46" data-count="${i.unread || 0}">0</text><text class="lb" x="50" y="66">UNREAD</text></svg>
-        <div class="bf-accts">${i.accounts.map(a => `<div><span>${esc(a.label)}${a.error ? ' ⚠' : ''}</span><b>${a.unread || 0}</b><u style="--w:${Math.round(100 * (a.unread || 0) / max)}%"></u></div>`).join('')}${i.urgent ? `<div><span style="color:#ff8a95">${i.urgent} look${i.urgent === 1 ? 's' : ''} urgent</span></div>` : ''}</div></div>
-      <ul class="bf-rows">${i.top.map((m, k) => `<li class="${m.urgent ? 'urgent' : ''}" style="--i:${k}"><b>${esc(m.from)}</b><span>${esc(m.subject)}</span><em>${esc(i.accounts.length > 1 ? String(m.account).split('@')[0].slice(0, 10) : '')}</em></li>`).join('') || '<li style="--i:0"><b>Inbox zero</b><span>nothing unread</span><em></em></li>'}</ul>`;
+      <div class="bf-ring"><div class="bf-rg"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="46"/><circle class="ar2" cx="50" cy="50" r="46" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${C.toFixed(1)}" data-off="${(C * (1 - Math.max(.04, frac))).toFixed(1)}"/></svg><div class="c"><b data-count="${i.unread || 0}">0</b><small>UNREAD</small></div></div>
+        <div class="bf-accts">${i.accounts.map(a => `<div><span>${esc(a.label)}${a.error ? ' ⚠' : ''}</span><b>${a.unread || 0}</b><u style="--w:${Math.round(100 * (a.unread || 0) / max)}%"></u></div>`).join('')}${i.urgent ? `<div><span class="urg">${i.urgent} look${i.urgent === 1 ? 's' : ''} urgent</span></div>` : ''}</div></div>
+      <ul class="bf-rows">${i.top.slice(0, 3).map((m, k) => `<li class="${m.urgent ? 'urgent' : ''}" style="--i:${k}"><b>${esc(m.from)}</b><span>${esc(m.subject)}</span><em></em></li>`).join('') || '<li style="--i:0"><b>Inbox zero</b><span>nothing unread</span><em></em></li>'}</ul>`;
   }
 
   function dayHTML(d, at) {
@@ -165,13 +175,13 @@ html[data-ps=holo] .win[data-kind=brief]{-webkit-mask-image:radial-gradient(elli
     const pos = ms => Math.max(0, Math.min(100, (hourOf(ms) - h0) / (h1 - h0) * 100));
     const ticks = []; for (let h = h0; h <= h1; h += (h1 - h0 > 12 ? 3 : 2)) ticks.push(`<div class="tick" style="left:${((h - h0) / (h1 - h0) * 100).toFixed(2)}%">${pad(h % 24)}</div>`);
     const marks = timed.map((x, k) => x.kind === 'event'
-      ? `<div class="ev" style="--i:${k};left:${pos(x.start).toFixed(2)}%;width:${Math.max(1, pos(x.end || x.start + 36e5) - pos(x.start)).toFixed(2)}%"></div><div class="lbl" style="--i:${k};left:${pos(x.start).toFixed(2)}%;${k % 2 ? 'bottom:72px' : ''}"><b>${esc(x.time)}</b>${esc(x.title)}</div>`
-      : `<div class="dia" style="--i:${k};left:${pos(x.start).toFixed(2)}%"></div><div class="lbl" style="--i:${k};left:${pos(x.start).toFixed(2)}%;${k % 2 ? 'bottom:72px' : ''}"><b>${esc(x.time)}</b>${x.kind === 'alarm' ? '⏰ ' : '◆ '}${esc(x.title)}</div>`).join('');
-    const list = d.items.map((x, k) => `<li style="--i:${k}"><b>${esc(x.time)}</b><span>${esc(x.title)}${x.location ? ' · ' + esc(x.location) : ''}</span><em>${x.kind.toUpperCase()}</em></li>`).join('');
-    const tasks = d.tasks.map((t, k) => `<li class="${t.overdue ? 'over' : ''}" style="--i:${k + d.items.length}"><b>${t.overdue ? 'OVERDUE' : 'DUE'}</b><span>${esc(t.title)}</span><em>${esc(t.area || '')}</em></li>`).join('');
-    return `<h4>TODAY${d.calendar ? '' : ' · CALENDAR NOT LINKED'}</h4>
+      ? `<div class="ev" style="--i:${k};left:${pos(x.start).toFixed(2)}%;width:${Math.max(1, pos(x.end || x.start + 36e5) - pos(x.start)).toFixed(2)}%"></div>`
+      : `<div class="dia" style="--i:${k};left:${pos(x.start).toFixed(2)}%"></div>`).join(''); // titles live in the list below, so nothing overlaps
+    const list = d.items.map((x, k) => `<li style="--i:${k}"><b>${esc(x.time)}</b><span>${esc(x.title)}${x.location ? ' · ' + esc(x.location) : ''}</span><em>${x.kind === 'event' ? '' : esc(x.kind)}</em></li>`).join('');
+    const tasks = d.tasks.map((t, k) => `<li class="${t.overdue ? 'over' : ''}" style="--i:${k + d.items.length}"><b>${t.overdue ? 'Overdue' : 'Due'}</b><span>${esc(t.title)}</span><em>${esc(t.area || '')}</em></li>`).join('');
+    return `<h4>TODAY${d.calendar ? '' : ' <small>calendar not linked</small>'}</h4>
       <div class="bf-tl" data-h0="${h0}" data-h1="${h1}"><div class="axis"></div>${ticks.join('')}${marks}<div class="now" style="left:${pos(at || Date.now()).toFixed(2)}%"></div></div>
-      <div class="bf-cols"><ul class="bf-rows">${list || '<li style="--i:0"><b>CLEAR</b><span>Nothing scheduled</span><em></em></li>'}</ul><ul class="bf-rows">${tasks || '<li style="--i:1"><b>TASKS</b><span>Nothing due</span><em></em></li>'}</ul></div>`;
+      <div class="bf-cols"><ul class="bf-rows tm">${list || '<li style="--i:0"><b>Clear</b><span>Nothing scheduled</span><em></em></li>'}</ul><ul class="bf-rows">${tasks || '<li style="--i:1"><b>Tasks</b><span>Nothing due</span><em></em></li>'}</ul></div>`;
   }
 
   function ordersHTML(o) {
@@ -181,9 +191,9 @@ html[data-ps=holo] .win[data-kind=brief]{-webkit-mask-image:radial-gradient(elli
       const mx = Math.max(1, ...s.days.map(d => d.n));
       const dn = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
       return `<h4>${esc(String(s.label).toUpperCase())} · ORDERS</h4>
-        <div class="bf-ord"><div><div class="bf-big"><span data-count="${s.new}">0</span><small>NEW · 24H</small></div><div class="rev" data-count="${s.revenue}" data-money="${esc(s.currency)}">${money(0, s.currency)}</div></div>${s.unfulfilled ? `<div class="bf-ship">${s.unfulfilled} TO SHIP</div>` : ''}</div>
+        <div class="bf-ord"><div><div class="bf-big"><span data-count="${s.new}">0</span><small>new orders · 24h</small></div><div class="rev" data-count="${s.revenue}" data-money="${esc(s.currency)}">${money(0, s.currency)}</div></div>${s.unfulfilled ? `<div class="bf-ship">${s.unfulfilled} to ship</div>` : ''}</div>
         <div class="bf-bars">${s.days.map((d, k) => `<div class="${k === s.days.length - 1 ? 'today' : ''}"><b style="--i:${k}">${d.n}</b><i style="--i:${k};--h:${Math.round(100 * d.n / mx)}%"></i><span>${dn[new Date(d.day + 'T12:00').getDay()]}</span></div>`).join('')}</div>
-        <ul class="bf-rows">${s.recent.slice(0, 3).map((r, k) => `<li style="--i:${k}"><b>${esc(r.name)}</b><span>${esc(r.item)}${r.status ? ' · ' + esc(r.status) : ''}</span><em>${money(r.total, s.currency)}</em></li>`).join('')}</ul>`;
+        <ul class="bf-rows">${s.recent.slice(0, 3).map((r, k) => `<li style="--i:${k}"><b>${esc(r.name)}</b><span>${esc(r.item)}</span><em>${money(r.total, s.currency)}</em></li>`).join('')}</ul>`;
     }).join('');
   }
 
@@ -198,7 +208,7 @@ html[data-ps=holo] .win[data-kind=brief]{-webkit-mask-image:radial-gradient(elli
     const B = d.brief || {};
     const time = new Date();
     b.innerHTML = `<div class="bf">
-      <header class="bf-hd"><div class="bf-clock">${pad(time.getHours())}<i>:</i>${pad(time.getMinutes())}</div>
+      <header class="bf-hd hp-own-title"><div class="bf-clock">${pad(time.getHours())}<i>:</i>${pad(time.getMinutes())}</div>
         <div class="bf-hi"><b>${esc(`${B.greeting || 'Good morning'}, ${J.name()}`.toUpperCase())}</b><span>${esc(String(B.date || time.toDateString()).toUpperCase())}${B.weather?.place ? ' · ' + esc(String(B.weather.place).toUpperCase()) : ''}</span></div>
         <div class="bf-steps">${ORDER.map(s => `<i data-st="${s}"></i>`).join('')}</div></header>
       <div class="bf-grid">
