@@ -17,3 +17,17 @@ test('all() and find() see env accounts', () => {
   assert.equal(find('shopify').token, 't');
   delete process.env.SHOPIFY_STORE; delete process.env.SHOPIFY_ADMIN_TOKEN;
 });
+
+test('Shopify client ID + secret from another project get a token by client credentials, cached', async () => {
+  const { shopifyToken } = await import('../integrations/accounts.js');
+  const [acc] = envAccounts({ SHOPIFY_STORE_DOMAIN: 'steel-and-sap.myshopify.com', SHOPIFY_CLIENT_ID: 'cid', SHOPIFY_CLIENT_SECRET: 'csec' });
+  assert.equal(acc.client_id, 'cid'); assert.equal(acc.token, undefined);
+  const real = globalThis.fetch; let calls = 0, body;
+  globalThis.fetch = async (url, opts) => { calls++; assert.equal(String(url), 'https://steel-and-sap.myshopify.com/admin/oauth/access_token'); body = String(opts.body); return new Response(JSON.stringify({ access_token: 'shpat_new', scope: 'read_orders', expires_in: 86399 })) };
+  try {
+    assert.equal(await shopifyToken(acc), 'shpat_new');
+    assert.equal(await shopifyToken(acc), 'shpat_new');
+    assert.equal(calls, 1);
+    assert.match(body, /grant_type=client_credentials/); assert.match(body, /client_secret=csec/);
+  } finally { globalThis.fetch = real }
+});
