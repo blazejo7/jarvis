@@ -10,7 +10,33 @@ const SECRET_KEYS = ['password', 'refresh_token', 'access_token', 'token', 'priv
 const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 
 export function all(type) {
-  return vault.values('account:').filter(a => !type || a.type === type);
+  const saved = vault.values('account:');
+  const env = envAccounts().filter(e => !saved.some(a => a.type === e.type && (a.id === e.id || (e.shop && a.shop === e.shop))));
+  return [...saved, ...env].filter(a => !type || a.type === type);
+}
+
+// Accounts from Railway Variables, so secrets can live there instead of the Connections page:
+//   SHOPIFY_STORE + SHOPIFY_ADMIN_TOKEN (optional SHOPIFY_LABEL; a second store with the _2 suffix),
+//   RAILWAY_API_TOKEN, VERCEL_TOKEN (+ VERCEL_TEAM_ID), and <NAME>_DATABASE_URL for each database (e.g. BYLO_DATABASE_URL).
+// Google keeps using GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET plus the one-time sign-in on the Connections page.
+export function envAccounts(env = process.env) {
+  const out = [];
+  for (const sfx of ['', '_2', '_3']) {
+    const store = env['SHOPIFY_STORE' + sfx], token = env['SHOPIFY_ADMIN_TOKEN' + sfx] || env['SHOPIFY_ACCESS_TOKEN' + sfx];
+    if (!store || !token) continue;
+    let shop = String(store).trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '').toLowerCase();
+    if (!shop.includes('.')) shop += '.myshopify.com';
+    out.push({ type: 'shopify', id: 'env-shopify' + sfx.replace('_', '-'), label: env['SHOPIFY_LABEL' + sfx] || shop, shop, token, source: 'env' });
+  }
+  if (env.RAILWAY_API_TOKEN) out.push({ type: 'railway', id: 'env-railway', label: 'Railway', token: env.RAILWAY_API_TOKEN, source: 'env' });
+  if (env.VERCEL_TOKEN) out.push({ type: 'vercel', id: 'env-vercel', label: 'Vercel', token: env.VERCEL_TOKEN, ...(env.VERCEL_TEAM_ID ? { team_id: env.VERCEL_TEAM_ID } : {}), source: 'env' });
+  for (const [k, v] of Object.entries(env)) {
+    const m = k.match(/^([A-Z0-9]+(?:_[A-Z0-9]+)*)_DATABASE_URL$/);
+    if (!m || !/^(postgres(ql)?|mysql):\/\//.test(v || '')) continue;
+    const name = m[1].toLowerCase().replace(/_/g, ' ');
+    out.push({ type: 'db', id: 'env-' + slug(name), label: name.replace(/\b\w/g, c => c.toUpperCase()), url: v, source: 'env' });
+  }
+  return out;
 }
 export function find(type, ref) {
   const list = all(type);
@@ -60,4 +86,4 @@ export function save(input) {
   return publicView(a);
 }
 export const remove = id => vault.del('account:' + id);
-export const update = (id, patch) => { const a = vault.get('account:' + id); if (a) vault.set('account:' + id, { ...a, ...patch }); };
+export const update = (id, patch) => { const a = vault.get('account:' + id); if (a) vault.set('account:' + id, { ...a, ...patch }); }; // env accounts are read-only
