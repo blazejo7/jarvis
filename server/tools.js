@@ -21,7 +21,10 @@ export const serverTools = () => [...registry.values()].filter(t => !t.enabled |
 export const registeredTools = serverTools;
 export const getTool = name => registry.get(name);
 export const hasTool = name => registry.has(name);
-export const toolDefs = list => list.map(({ name, description, input_schema, strict }) => ({ name, description, input_schema, ...(strict ? { strict: true } : {}) }));
+// No strict mode for registered tools: the API allows at most 20 strict tools (and 24 optional parameters) per
+// request, and with ~40 registered tools every Claude call was rejected ("my brain link failed").
+// Only the handful of display tools in brain.js stay strict.
+export const toolDefs = list => list.map(({ name, description, input_schema }) => ({ name, description, input_schema }));
 export const toolSchemas = () => toolDefs(serverTools());
 export const isSideEffect = (t, input) => (typeof t.sideEffect === 'function' ? !!t.sideEffect(input) : !!t.sideEffect);
 

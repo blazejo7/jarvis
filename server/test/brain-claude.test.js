@@ -37,3 +37,13 @@ test('a bad time zone from the client is ignored', async () => {
   await converse({ sessionId: 'c2', text: 'hello there', where: { tz: 'Not/AZone' }, onSentence: () => {} });
   assert.doesNotMatch(bodies.at(-1).system[1].text, /Not\/AZone/);
 });
+
+test('requests stay inside the API limits for strict tools (20) and their optional parameters (24)', async () => {
+  await converse({ sessionId: 'c3', text: 'what can you do', onSentence: () => {} });
+  const strict = bodies.at(-1).tools.filter(t => t.strict);
+  assert.ok(strict.length <= 20, `${strict.length} strict tools`);
+  let optional = 0;
+  const walk = s => { if (!s || typeof s !== 'object') return; if (s.properties) { const req = new Set(s.required || []); for (const [k, v] of Object.entries(s.properties)) { if (!req.has(k)) optional++; walk(v) } } if (s.items) walk(s.items) };
+  for (const t of strict) walk(t.input_schema);
+  assert.ok(optional <= 24, `${optional} optional strict parameters`);
+});
