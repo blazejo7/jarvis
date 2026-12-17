@@ -126,11 +126,27 @@ registerTools([{
   async run({ message = '' }) { const sid = await callMe(String(message || 'You asked me to call.').slice(0, 500)); return { ok: true, callSid: sid, say: 'Calling you now.' } },
 }]);
 
-// One test call the first time the live phone line is ready (Szymon asked for it, 2026-12-17), so the new line gets heard.
-export function firstCallTest() {
-  if (Date.now() > Date.parse('2026-12-17T10:00:00Z')) return; // one-off, in case storage doesn't survive deploys
+// Test call until the live phone line has really worked once (Szymon 2026-12-17: "it can call me whenever").
+// The flag is set only after Twilio reports the call connected, so a deploy that restarts mid-wait just tries again.
+// Each attempt's outcome (Twilio status and error code) shows on /api/health as phoneLast.
+export function firstCallTest(delay = 60e3) {
+  if (kv.get('phoneLiveOk')) return;
   if (!canCallMe() || !phoneLiveReady() || !base()) return note(`test call skipped: ${!env('MY_PHONE_NUMBER') ? 'MY_PHONE_NUMBER missing' : !phoneReady() ? 'Twilio vars missing' : !base() ? 'no public URL' : 'live voice off'}`);
-  if (kv.get('phoneLiveTested2')) return;
-  kv.set('phoneLiveTested2', Date.now());
-  setTimeout(() => callMe('This is your test call on my new phone line, using my live voice. Talk to me like on the screen, and tell me how I sound.').catch(e => note('test call failed: ' + (e.code ? e.code + ' ' : '') + e.message)), 60e3);
+  const day = new Date().toISOString().slice(0, 10), tries = kv.get('phoneTestTries') || {};
+  if ((tries[day] || 0) >= 4) return note('test call: 4 tries today, waiting until tomorrow');
+  setTimeout(async () => {
+    if (kv.get('phoneLiveOk')) return;
+    kv.set('phoneTestTries', { [day]: (tries[day] || 0) + 1 });
+    let sid;
+    try { sid = await callMe('This is your test call on my new phone line, using my live voice. Talk to me like on the screen, and tell me how I sound.') }
+    catch (e) { note('test call failed: ' + (e.code ? e.code + ' ' : '') + e.message + (e.moreInfo ? ' ' + e.moreInfo : '')); return firstCallTest(15 * 60e3) }
+    setTimeout(async () => {
+      try {
+        const c = await twilio(env('TWILIO_ACCOUNT_SID'), env('TWILIO_AUTH_TOKEN')).calls(sid).fetch();
+        note(`test call ${sid}: ${c.status}${c.errorCode ? ' error ' + c.errorCode + ' ' + (c.errorMessage || '') : ''}${c.duration ? ' ' + c.duration + 's' : ''}`);
+        if (c.status === 'in-progress' || (c.status === 'completed' && +c.duration > 0)) kv.set('phoneLiveOk', Date.now());
+        else firstCallTest(15 * 60e3);
+      } catch (e) { note('test call status unknown: ' + e.message) }
+    }, 75e3);
+  }, delay);
 }
