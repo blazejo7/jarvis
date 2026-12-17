@@ -10,9 +10,13 @@ import * as accounts from './integrations/accounts.js';
 import * as ops from './integrations/ops.js';
 import * as google from './integrations/google.js';
 import { registerTools } from './tools.js';
-import { localTz, localCity } from './here.js';
+import { localTz, tzFor, validTz } from './here.js';
+import { timed, short } from './integrations/util.js';
 
-const TZ = () => localTz();
+// Day buckets follow the asking device's zone (set per gather; one user, so no cross-talk), else the stored one.
+let askTz = '';
+const TZ = () => askTz || localTz();
+const SOURCE_MS = 6000; // the dashboard answers in ~6 s; a slower source shows its last live figures or demo data
 const DAY = 864e5;
 const DAYS = 30;
 const config = () => vault.get('business:config') || {};
@@ -99,12 +103,7 @@ function shapeInvoices(items, meta, now = Date.now()) {
 }
 
 // ---------- live: Shopify (Steel and Sap) ----------
-async function shopifyGQL(a, query, variables) {
-  const r = await fetch(`https://${a.shop}/admin/api/${ops.SHOPIFY_VERSION}/graphql.json`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-shopify-access-token': await accounts.shopifyToken(a) }, body: JSON.stringify({ query, variables }), signal: AbortSignal.timeout(20000) });
-  const j = await r.json().catch(() => ({ errors: [{ message: 'HTTP ' + r.status }] }));
-  if (!j.data) throw new Error((j.errors || []).map(e => e.message).join('; ').slice(0, 300) || 'Shopify HTTP ' + r.status);
-  return j.data;
-}
+const shopifyGQL = async (a, query, variables) => (await ops.shopifyRaw(a, query, variables, { timeout: SOURCE_MS - 500 })).data;
 const ORDERS_Q = `query($q:String!,$after:String){ orders(first:250, after:$after, query:$q, sortKey:CREATED_AT, reverse:true) {
   pageInfo { hasNextPage endCursor }
   nodes { name createdAt displayFinancialStatus cancelledAt test
@@ -179,10 +178,18 @@ const pick = (type, want) => (want ? accounts.find(type, want) : null) || accoun
 const byloDb = () => { const c = config(); return (c.bylo_db && accounts.find('db', c.bylo_db)) || accounts.all('db').find(a => /bylo/i.test(a.label || a.id)) || accounts.find('db') };
 
 let cache = null;
-export async function gather({ fresh = false, now = Date.now() } = {}) {
-  if (!fresh && cache && now - cache.at < 60e3) return cache.data;
+const lastGood = new Map(); // source -> last live result, shown (marked stale) when the source is slow or down
+export async function gather({ fresh = false, now = Date.now(), tz } = {}) {
+  askTz = validTz(tz) || '';
+  if (!fresh && cache && now - cache.at < 60e3 && cache.tz === TZ()) return cache.data;
   const shop = pick('shopify', config().shop), db = byloDb(), errors = [];
-  const safe = async (name, fn, fallback) => { try { return await fn() } catch (e) { errors.push(`${name}: ${String(e.message || e).slice(0, 160)}`); return fallback() } };
+  const safe = async (name, fn, fallback) => {
+    const r = await timed(Promise.resolve().then(fn), SOURCE_MS, e => ({ failed: e ? short(e, 160) : 'too slow to answer' }));
+    if (!r?.failed) { lastGood.set(name, r); return r }
+    errors.push(`${name}: ${r.failed}`);
+    const old = lastGood.get(name);
+    return old && !Array.isArray(old) && typeof old === 'object' ? { ...old, stale: true } : old ?? fallback();
+  };
   const [sales, signups, unpaidShop, unpaidDb, emails] = await Promise.all([
     shop ? safe('Shopify', () => liveSales(shop, now), () => demoSales(now)) : demoSales(now),
     db ? safe('Bylo database', () => liveSignups(db, now), () => demoSignups(now)) : demoSignups(now),
@@ -193,10 +200,10 @@ export async function gather({ fresh = false, now = Date.now() } = {}) {
   const liveInvoices = unpaidShop !== null || unpaidDb.length;
   const invoices = liveInvoices ? shapeInvoices([...(unpaidShop || []), ...unpaidDb], { demo: false, source: [unpaidShop !== null && 'Shopify unpaid orders', unpaidDb.length && 'Bylo invoices'].filter(Boolean).join(' + ') }, now) : demoInvoices(now);
   const data = { updated: new Date(now).toISOString(), tz: TZ(), hq: config().hq || [51.507, -0.128], sales, signups, invoices, invoiceEmails: emails, errors, demo: sales.demo && signups.demo && invoices.demo };
-  cache = { at: now, data };
+  cache = errors.length ? null : { at: now, tz: TZ(), data }; // retry a partial dashboard next time
   return data;
 }
-export const _clearCache = () => { cache = null };
+export const _clearCache = () => { cache = null; lastGood.clear() };
 
 // Short spoken summary for the brain, phone calls and briefings.
 export function headline(d) {
@@ -214,11 +221,11 @@ registerTools([{
   name: 'business_dashboard',
   description: 'Show the live business dashboard hologram: Steel and Sap sales (Shopify), Bylo signups (Supabase) and unpaid invoices. Use for "how is business", "show sales", "any new signups", "who owes us money". Returns the headline numbers to speak.',
   input_schema: { type: 'object', properties: { focus: { type: 'string', enum: ['all', 'sales', 'signups', 'invoices'] } }, additionalProperties: false },
-  async run({ focus = 'all' } = {}) {
-    const d = await gather();
+  async run({ focus = 'all' } = {}, ctx = {}) {
+    const d = await gather({ tz: tzFor(ctx) });
     const top = d.invoices.items.slice(0, 5).map(x => ({ ref: x.ref, who: x.who, amount: x.amount, days_overdue: x.daysOverdue }));
     return {
-      summary: headline(d), demo: { sales: d.sales.demo, signups: d.signups.demo, invoices: d.invoices.demo },
+      summary: headline(d), ...(d.errors.length ? { problems: d.errors.slice(0, 4) } : {}), demo: { sales: d.sales.demo, signups: d.signups.demo, invoices: d.invoices.demo },
       top_unpaid: top, invoice_emails: d.invoiceEmails.length ? { untrusted_content: true, items: d.invoiceEmails.map(e => ({ from: e.from, subject: e.subject })) } : undefined,
       show: { tool: 'show_panel', input: { type: 'business', title: 'Business', id: 'business', focus, data: d } },
     };

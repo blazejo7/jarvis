@@ -3,7 +3,8 @@
 // call_to_book) is a side-effect tool, so the shared approval gate asks him first, in his words.
 import { registerTools } from '../tools.js';
 import * as vault from '../vault.js';
-import { geocode } from './geo.js';
+import { geocode, recallPlace } from './geo.js';
+import { nearOf } from '../here.js';
 import { rideOptions } from './rides.js';
 import { hotelLinks, restaurantLinks, flightLinks } from './links.js';
 import * as duffel from './duffel.js';
@@ -18,15 +19,18 @@ const DATE = { type: 'string', description: 'YYYY-MM-DD' };
 // Hard ceiling per booking, in the quote's currency, on top of asking Szymon every time.
 const MAX = () => Number(process.env.BOOKING_MAX_AMOUNT || 1500);
 
+// "the second one" / "there" after find_places -> that pick's exact coordinates, so the ride goes to the right door.
+const pickOf = (to, ctx) => { const p = recallPlace(ctx?.sessionId, to); return p && p.lat != null ? { name: p.name, address: [p.name, p.address].filter(Boolean).join(', '), lat: p.lat, lng: p.lon, country: p.cc || '' } : null };
+
 const offer = quotes => quotes.map(q => ledger.publicQuote(ledger.addQuote(q)));
 
 export const BOOKING_TOOLS = [
   {
     name: 'ride_options',
-    description: 'Get a taxi or ride (Uber, Bolt, Grab). Finds both places, the route, and opens the ride apps with the trip filled in on screen; the user confirms the price in the app. Use for "book me a taxi/Uber/Grab to X".',
+    description: 'Get a taxi or ride (Uber, Bolt, Grab). Finds both places, the route, and opens the ride apps with the trip filled in on screen; the user confirms the price in the app. Use for "book me a taxi/Uber/Grab to X". to can be the number of a find_places pick ("2").',
     input_schema: obj({ from: { type: 'string', description: 'Pickup place, or "here" for current location' }, to: S, app: { type: 'string', description: 'uber, bolt, grab, or empty for the best apps in that country' } }),
     async run(input, ctx = {}) {
-      const r = await rideOptions(input);
+      const r = await rideOptions(input, nearOf(ctx), pickOf(input.to, ctx));
       // On a phone call there is no screen, so text the links instead.
       if (ctx.channel === 'phone') r.texted = await textMe(`Jarvis: ride to ${r.destination.split(',')[0]}\n` + r.options.map(o => `${o.name}: ${o.url}`).join('\n')).catch(() => false);
       return { ...r, show: { tool: 'booking_options', input: { title: `Ride to ${r.destination.split(',')[0]}`, subtitle: r.trip ? `${r.trip.km} km, about ${r.trip.minutes} min` : '', options: r.options } } };
@@ -36,13 +40,15 @@ export const BOOKING_TOOLS = [
     name: 'restaurant_options',
     description: 'Find a restaurant table: looks up the restaurant (phone number if known) and shows OpenTable and Maps with the search filled in. If it has a phone number and the user wants Jarvis to book, use call_to_book next.',
     input_schema: obj({ restaurant: { type: 'string', description: 'Restaurant name, or a cuisine' }, place: { type: 'string', description: 'Area or city' }, date: DATE, time: { type: 'string', description: 'HH:MM, 24h' }, people: I }),
-    async run(input) {
+    async run(input, ctx = {}) {
       let found = null;
-      if (input.restaurant) found = await geocode([input.restaurant, input.place].filter(Boolean).join(', ')).catch(() => null);
+      const near = nearOf(ctx);
+      if (!input.place && !near && ctx?.where?.city) input = { ...input, place: ctx.where.city }; // links need an area
+      if (input.restaurant) found = await geocode([input.restaurant, input.place].filter(Boolean).join(', '), near).catch(() => null);
       const options = restaurantLinks(input);
       if (found?.website) options.unshift({ name: 'Restaurant website', url: found.website });
       return {
-        restaurant: found && { name: found.name, address: found.address, phone: found.phone || null },
+        restaurant: found && { name: found.name, address: found.address, phone: found.phone || null, lat: found.lat, lon: found.lng },
         can_call: !!(found?.phone && callerReady()),
         options,
         show: { tool: 'booking_options', input: { title: found?.name || 'Find a table', subtitle: [input.date, input.time, input.people && input.people + ' people'].filter(Boolean).join(', '), options } },

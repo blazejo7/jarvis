@@ -40,7 +40,7 @@ test('buildBrief works with nothing connected and no network', async () => {
     return new Response(RSS);
   };
   try {
-    const r = await b.buildBrief({ fresh: true });
+    const r = await b.buildBrief({ fresh: true, city: 'London' }); // no default city any more: never London by accident
     assert.equal(r.weather.temp, 8);
     assert.equal(r.weather.rainFrom, '10:00');
     assert.equal(r.inbox.connected, false);

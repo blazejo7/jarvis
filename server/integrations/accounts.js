@@ -94,15 +94,24 @@ export const update = (id, patch) => { const a = vault.get('account:' + id); if 
 
 // Shopify Admin token for an account: a stored admin token, or one fetched with the app's client credentials
 // (Dev Dashboard apps in the same organization as the store). Those last 24 hours and are re-fetched a minute early.
-const shopTokens = new Map();
+const shopTokens = new Map(), shopFetching = new Map();
+export const dropShopifyToken = a => shopTokens.delete(a.shop); // after a 401: the cached grant was revoked early
 export async function shopifyToken(a) {
   if (a.token) return a.token;
   if (!a.client_id || !a.client_secret) throw new Error('Shopify account has no admin token or client credentials.');
   const hit = shopTokens.get(a.shop);
   if (hit && hit.until > Date.now()) return hit.token;
-  const r = await fetch(`https://${a.shop}/admin/oauth/access_token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'client_credentials', client_id: a.client_id, client_secret: a.client_secret }), signal: AbortSignal.timeout(15000) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.access_token) throw new Error(`Shopify refused the app's client credentials (${j.error || 'HTTP ' + r.status}${j.error === 'shop_not_permitted' ? ': the app and the store must be in the same Shopify organization' : ''}).`);
-  shopTokens.set(a.shop, { token: j.access_token, until: Date.now() + Math.max(60, (+j.expires_in || 86399) - 60) * 1000 });
-  return j.access_token;
+  if (shopFetching.has(a.shop)) return shopFetching.get(a.shop); // brief + dashboard ask at once: one grant, not three
+  const p = (async () => {
+    let r;
+    try { r = await fetch(`https://${a.shop}/admin/oauth/access_token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'client_credentials', client_id: a.client_id, client_secret: a.client_secret }), signal: AbortSignal.timeout(8000) }) }
+    catch (e) { throw new Error(`Couldn't reach Shopify (${a.shop}) for a token: ${e.name === 'TimeoutError' ? 'timed out' : e.message}.`) }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.access_token) throw new Error(`Shopify refused the app's client credentials (${j.error || 'HTTP ' + r.status}${j.error === 'shop_not_permitted' ? ': the app and the store must be in the same Shopify organization' : ''}).`);
+    shopTokens.set(a.shop, { token: j.access_token, until: Date.now() + Math.max(60, (+j.expires_in || 86399) - 60) * 1000 });
+    return j.access_token;
+  })().finally(() => shopFetching.delete(a.shop));
+  shopFetching.set(a.shop, p);
+  return p;
 }
+export const _resetShopTokens = () => { shopTokens.clear(); shopFetching.clear() };

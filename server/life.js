@@ -5,12 +5,15 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { registerTools } from './tools.js';
 import { BY_COUNTRY, DEFAULT_RIDES, rideLink } from './bookings/rides.js';
-import { localTz, localCity } from './here.js';
+import { localTz, localCity, nearOf } from './here.js';
+import { geocode, route, rememberPlaces, recallPlace } from './bookings/geo.js';
 
 const client = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
 const MODEL = () => process.env.LIFE_MODEL || process.env.VOICE_MODEL || 'claude-haiku-5-5';
 const UA = { 'user-agent': 'Jarvis/1.0 (personal assistant)' };
 const getJSON = async (url, ms = 7000) => { const r = await fetch(url, { signal: AbortSignal.timeout(ms), headers: UA }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() };
+// Photon answers in the local script without lang=en ("ตำบลศรีภูมิ, เชียงใหม่"), which the scout and the TTS mangle.
+const latin = s => s && /^[\p{Script=Latin}\d\s,.'’()-]+$/u.test(s) ? s : '';
 
 const str = (description) => ({ type: 'string', description });
 const PICKS = {
@@ -43,15 +46,16 @@ const PICKS = {
 const PRICE = { GB: '£', TH: '฿', US: '$', PL: 'zł', EU: '€' };
 async function reverse(lat, lon) {
   try {
-    const g = await getJSON(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&limit=1`);
+    const g = await getJSON(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&limit=1&lang=en`);
     const p = g.features?.[0]?.properties || {};
-    return { area: [p.district || p.locality || p.suburb, p.city || p.county].filter(Boolean).join(', '), city: p.city || p.county || '', cc: (p.countrycode || '').toUpperCase(), country: p.country || '' };
+    const city = latin(p.city) || latin(p.county) || '';
+    return { area: [latin(p.district) || latin(p.locality) || latin(p.suburb), city].filter(Boolean).join(', '), city, cc: (p.countrycode || '').toUpperCase(), country: p.country || '' };
   } catch { return {} }
 }
 async function locate(place, near) {
   const bias = near ? `&lat=${near.lat}&lon=${near.lon}` : '';
   try {
-    const g = await getJSON(`https://photon.komoot.io/api/?limit=1${bias}&q=${encodeURIComponent(place)}`);
+    const g = await getJSON(`https://photon.komoot.io/api/?limit=1&lang=en${bias}&q=${encodeURIComponent(place)}`);
     const f = g.features?.[0]; if (!f) return null;
     return { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], cc: (f.properties.countrycode || '').toUpperCase() };
   } catch { return null }
@@ -83,7 +87,9 @@ export async function findPlaces({ what, area = '', mode = 'picks', near = null,
   }
   // No trusted position: the city from the device's time zone (Europe/London -> London), then HOME_CITY.
   const tzCity = /^(Europe|Asia|America|Africa|Australia|Pacific)\//.test(tz || '') ? tz.split('/').pop().replace(/_/g, ' ') : '';
-  if (!where) where = home || localCity() || tzCity || 'London';
+  if (!where) where = home || localCity() || tzCity || (center ? `around ${center.lat.toFixed(4)}, ${center.lon.toFixed(4)}` : '');
+  // Never guess a city (it used to fall back to London while Szymon was in Chiang Mai): ask instead.
+  if (!where) throw new Error("I don't know where you are yet. Which area or city should I look in?");
   if (!center) { const c = await locate(where); if (c) { center = { lat: c.lat, lon: c.lon }; cc = c.cc } }
   const key = [mode, what.toLowerCase(), where.toLowerCase()].join('|');
   const hit = cache.get(key); if (hit && hit.until > Date.now()) return hit.v;
@@ -98,7 +104,9 @@ export async function findPlaces({ what, area = '', mode = 'picks', near = null,
   const tools = [{ type: 'web_search_20260318', name: 'web_search', max_uses: 3 }, PICKS];
   let picks = null;
   for (let step = 0; step < 4 && !picks; step++) {
-    const res = await client.messages.create({ model: MODEL(), max_tokens: 3000, output_config: { effort: 'low' }, system: 'You are Jarvis\'s local-expert scout. You find great real places quickly and hand them over with the picks tool. Never invent venues.', tools, messages });
+    // The SDK's default timeout is 10 minutes; the user is standing there waiting, so give up well before that.
+    const res = await client.messages.create({ model: MODEL(), max_tokens: 3000, output_config: { effort: 'low' }, system: 'You are Jarvis\'s local-expert scout. You find great real places quickly and hand them over with the picks tool. Never invent venues.', tools, messages }, { timeout: 45000, maxRetries: 1 })
+      .catch(e => { throw new Error(/timeout|timed out/i.test(e?.message) ? 'the search for places took too long, try again in a moment' : 'my places search is unavailable right now') });
     const call = res.content.find(b => b.type === 'tool_use' && b.name === 'picks');
     if (call) { picks = call.input; break }
     messages.push({ role: 'assistant', content: res.content });
@@ -129,7 +137,29 @@ export function ridesTo(place, apps, from) {
   return apps.map(a => { try { return rideLink(a, pick, drop) } catch { return null } }).filter(Boolean);
 }
 
-const nearOf = ctx => (ctx?.where && isFinite(+ctx.where.lat) && isFinite(+ctx.where.lon)) ? { lat: +ctx.where.lat, lon: +ctx.where.lon } : null;
+const cut = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s };
+const r5 = x => x == null ? null : Math.round(x * 1e5) / 1e5;
+
+/** Walking and driving directions from where the user is to a place, a "lat,lon", or a pick ("2", "the second one"). */
+export async function directionsTo(to, ctx = {}, by = '') {
+  const from = nearOf(ctx);
+  let dest = recallPlace(ctx.sessionId, to);
+  if (dest?.lat == null) {
+    if (!String(to || '').trim()) return { error: 'Where to? Give me a place, or ask for places first and pick one.' };
+    try { const g = await geocode(dest?.name ? `${dest.name}, ${dest.address}` : to, from); dest = { name: dest?.name || g.name, address: dest?.address || g.address, lat: g.lat, lon: g.lng, cc: g.country } }
+    catch (e) { return { error: e.message } }
+  }
+  const [walk, drive] = await Promise.all([by === 'drive' ? null : route(from, dest, 'foot'), by === 'walk' ? null : route(from, dest, 'driving')]);
+  const mode = by === 'drive' || (!by && walk && walk.minutes > 25) ? 'driving' : 'walking';
+  const url = 'https://www.google.com/maps/dir/?api=1' + (from ? `&origin=${from.lat},${from.lon}` : '') + `&destination=${r5(dest.lat)},${r5(dest.lon)}&travelmode=${mode}`;
+  const rides = from ? ridesTo(dest, BY_COUNTRY[dest.cc] || DEFAULT_RIDES, from) : [];
+  return {
+    to: { name: cut(dest.name, 80), address: cut(dest.address, 140), lat: r5(dest.lat), lon: r5(dest.lon) },
+    walk, drive, maps_url: url,
+    ...(from ? {} : { note: "I don't have the user's location, so the maps link starts from wherever their phone is. Say so." }),
+    show: { tool: 'booking_options', input: { title: 'To ' + cut(dest.name, 40), subtitle: [walk && `${walk.minutes} min walk`, drive && `${drive.minutes} min drive (${drive.km} km)`].filter(Boolean).join(' · '), options: [{ name: 'Google Maps directions', url }, ...rides] } },
+  };
+}
 
 registerTools([{
   name: 'find_places', strict: true,
@@ -137,8 +167,18 @@ registerTools([{
   input_schema: { type: 'object', additionalProperties: false, required: ['what', 'area', 'mode'], properties: { what: str('What they want, in their words, with any details (cuisine, budget, vibe, who with, when)'), area: str('Place name, or empty for near the user'), mode: { type: 'string', enum: ['picks', 'plan', 'takeaway'] } } },
   async run(input, ctx) {
     const v = await findPlaces({ ...input, near: nearOf(ctx), home: ctx?.where?.city, tz: ctx?.where?.tz });
-    return { show: { tool: 'show_panel', input: v }, said_for_you: v.say, picks: v.places.map(p => `${p.n}. ${p.name} (${p.tag}${p.price ? ', ' + p.price : ''}${p.km != null ? ', ' + p.km + ' km' : ''}): ${p.why}`), note: 'The map and cards are on screen. Say the said_for_you line (or your own short version) and offer to take them to one.' };
+    rememberPlaces(ctx?.sessionId, v.places, v.cc);
+    // Compact, so it fits the brain's 6000-character tool-result cap whole: everything a follow-up needs
+    // ("directions to the second one", "is it far", "book a Grab there") and nothing it doesn't.
+    return { show: { tool: 'show_panel', input: v }, said_for_you: cut(v.say, 300), area: v.area,
+      picks: v.places.map(p => ({ n: p.n, name: cut(p.name, 60), tag: cut(p.tag, 30), why: cut(p.why, 110), address: cut(p.address, 120), price: p.price || undefined, rating: p.rating || undefined, km: p.km ?? undefined, lat: r5(p.lat), lon: r5(p.lon) })),
+      note: 'The map and cards are on screen. Say the said_for_you line (or your own short version) and offer to take them to one. For "directions to number N / there" call directions with to = N.' };
   },
+}, {
+  name: 'directions',
+  description: 'Directions from where the user is right now: walking and driving time, a Google Maps link and ride apps, shown on screen. Use for "directions to X", "take me there", "how far is the second one", "how do I get to X". to = a place, an address, or the number of a find_places pick ("1" for the first; "there" means the top pick). by = walk, drive or empty.',
+  input_schema: { type: 'object', additionalProperties: false, required: ['to'], properties: { to: str('Place, address, "lat,lon", or a pick number like "2"'), by: { type: 'string', enum: ['walk', 'drive', ''] } } },
+  run: (input, ctx) => directionsTo(input.to, ctx, input.by || ''),
 }]);
 
 export function mountLife(app, auth) {

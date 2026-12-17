@@ -83,10 +83,10 @@ const clock = (ms, tz) => new Date(ms).toLocaleTimeString('en-GB', { timeZone: t
 
 export async function dayContext(where = {}) {
   const tz = where.tz || TZ();
-  const city = where.city || localCity() || (kv.get('initiative') || {}).city || 'London';
+  const city = where.city || localCity() || (kv.get('initiative') || {}).city || '';
   const [day, wx] = await Promise.all([
     Promise.race([briefDay().catch(() => null), new Promise(r => setTimeout(() => r(null), 1500))]),
-    Promise.race([weatherLine(city), new Promise(r => setTimeout(() => r(''), 1200))]),
+    Promise.race([city ? weatherLine(city) : Promise.resolve(''), new Promise(r => setTimeout(() => r(''), 1200))]),
   ]);
   const items = (day?.items || []).filter(x => x.start >= Date.now() - 30 * 60e3).slice(0, 8).map(x => `${x.allDay ? 'all day' : clock(x.start, tz)} ${x.kind}: ${x.title}${x.location ? ' at ' + x.location : ''}`);
   const tasks = (day?.tasks || []).map(t => `${t.title}${t.overdue ? ' (overdue)' : ' (due today)'}`);
