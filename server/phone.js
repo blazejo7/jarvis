@@ -167,6 +167,10 @@ export function firstCallTest(delay = 60e3) {
           const mine = MINE();
           const tail = x => String(x || '').slice(-3);
           why += ` | account ${acct.type}/${acct.status}; called ${String(c.to || '').slice(0, 4)}…${tail(c.to)} (${String(c.to || '').length} chars) from …${tail(c.from)}; verified caller IDs ${ids.length}${acct.type === 'Trial' ? `, mine verified: ${ids.some(i => i.phoneNumber === mine)}` : ''}; raw MY_PHONE_NUMBER ${env('MY_PHONE_NUMBER').length} chars${/[^+\d]/.test(env('MY_PHONE_NUMBER')) ? ' with spaces/symbols' : ''}`;
+          // The carrier's reason: SIP response / Q.850 cause from Voice Insights, plus Twilio's own call events.
+          try { const sm = await tw.insights.v1.calls(sid).summary().fetch(); const p = sm.properties || {}, ce = sm.carrierEdge?.properties || sm.carrier_edge?.properties || {};
+            why += ` | insights: ${sm.callState || ''} sip ${p.last_sip_response_num || p.lastSipResponseNum || ce.last_sip_response_num || '?'} q850 ${ce.q850_cause || p.q850_cause || '?'} disconnected by ${p.disconnected_by || '?'} ${p.direction || ''}` } catch (e) { why += ' | insights n/a: ' + e.message.slice(0, 80) }
+          try { const evs = await tw.calls(sid).events.list({ limit: 5 }); why += ' | events: ' + evs.map(ev => `${ev.request?.method || ''} ${String(ev.request?.url || '').replace(/^https?:\/\/[^/]+/, '')} -> ${ev.response?.response_code || ev.response?.responseCode || ''}`).join(' ; ') } catch (e) { why += ' | events n/a' }
           const al = await tw.monitor.v1.alerts.list({ startDate: new Date(Date.now() - 3600e3), limit: 5 }).catch(() => []);
           if (al.length) why += ' | alerts last hour: ' + al.map(a => `${a.errorCode} ${String(a.alertText || '').replace(/\s+/g, ' ').slice(0, 120)}`).join(' ; ');
           else why += ' | no alerts in the last hour';
