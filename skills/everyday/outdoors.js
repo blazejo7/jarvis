@@ -128,7 +128,7 @@
   function weekView(d, W, H, anim) {
     const days = (d.daily || []).slice(0, Math.max(1, d.days || 7)), byDay = {};
     for (const h of d.hours || []) (byDay[h.t.slice(0, 10)] ||= []).push(h);
-    const narrow = W < 520, lw = narrow ? 58 : 84, rw = narrow ? 0 : 108, top = 30, gw = W - lw - rw, cw = gw / 24;
+    const narrow = W < 520, lw = narrow ? 72 : 84, rw = narrow ? 0 : 108, top = 30, gw = W - lw - rw, cw = gw / 24;
     const rh = Math.max(14, Math.min(40, (H - top - 18) / days.length)), gap = Math.min(6, rh * .22);
     let s = '';
     for (const hr of [0, 6, 12, 18]) s += `<text x="${lw + hr * cw}" y="${top - 12}" fill="${C(1)}" style="font:400 9px Inter;letter-spacing:.18em">${hr === 0 ? '12AM' : hr === 12 ? 'MIDDAY' : h12(hr).toUpperCase()}</text><line x1="${lw + hr * cw}" x2="${lw + hr * cw}" y1="${top - 6}" y2="${top + days.length * rh}" stroke="${C(.12)}" stroke-width=".5"/>`;
@@ -136,7 +136,7 @@
     days.forEach((dd, r) => {
       const y0 = top + r * rh, hs = byDay[dd.date] || [], ry = y0 + gap / 2, ch = rh - gap;
       const ic = dd.aqi > 120 ? g.haze() : dd.rain >= 50 ? g.drop(.9) : dd.rain >= 25 ? g.cloud() : g.sun();
-      s += `<g class="od-cell" style="animation-delay:${anim ? r * .08 : 0}s"><text x="0" y="${ry + ch / 2 + (narrow || ch < 26 ? 4 : 0)}" fill="${dd.word === 'today' ? '#fff' : S(.9)}" style="font:${dd.word === 'today' ? 500 : 300} 12px Inter">${esc(dname(dd, d))}</text>
+      s += `<g class="od-cell" style="animation-delay:${anim ? r * .08 : 0}s"><text x="0" y="${ry + ch / 2 + (narrow || ch < 26 ? 4 : 0)}" fill="${dd.word === 'today' ? '#fff' : S(.9)}" style="font:${dd.word === 'today' ? 600 : 400} 12px Inter">${esc(dname(dd, d))}</text>
         ${narrow || ch < 26 ? '' : `<text x="0" y="${ry + ch / 2 + 12}" fill="${S(.55)}" style="font:300 10px Inter">${dd.max ?? ''}° / ${dd.min ?? ''}°</text>`}
         <g transform="translate(${lw - 12} ${ry + ch / 2})">${ic}</g></g>`;
       hs.forEach(h => { const i = +h.t.slice(11, 13), k = h.s / 100, past = h.t < String(d.now).slice(0, 13); s += `<rect x="${lw + i * cw + .5}" y="${ry}" width="${cw - 1}" height="${ch}" rx="1.5" fill="${C(past ? .03 + k * .12 : .05 + k * .82)}" class="od-cell" style="animation-delay:${anim ? .15 + r * .08 + i * .012 : 0}s"/>` });
