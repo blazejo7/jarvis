@@ -1,6 +1,7 @@
-// Live business hologram: Steel and Sap sales (Shopify), Bylo signups (Supabase) and unpaid invoices.
-// Data comes from the server (/api/business, accounts on the Connections page). Without a server it shows
-// labelled demo data. While open it refreshes every 45 s and pings each new order on the radar.
+// Live business hologram: Steel and Sap sales (Shopify), unpaid invoices and, only once a Bylo database is
+// connected, Bylo signups. Data comes from the server (/api/business, accounts on the Connections page); a section
+// the server leaves out (null) is hidden. Only with no server token at all does it show labelled demo sales; a
+// server that stops answering keeps the last figures marked stale. Refreshes every 45 s, pings new orders on the radar.
 // Voice: "how's business", "business dashboard", "show sales", "Bylo signups", "unpaid invoices", "who owes us".
 (() => {
   const J = window.J, UI = window.JarvisUI; if (!J || !UI) return;
@@ -18,7 +19,10 @@
   const ago = t => { const m = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + 'd ago' };
   const dshort = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   const delta = v => v == null ? '' : `<span class="bz-d ${v >= 0 ? 'up' : 'dn'}">${v >= 0 ? '▲' : '▼'} ${Math.abs(v)}%</span>`;
-  const demoTag = (s, label) => s?.demo ? `<i class="bz-demo" title="${esc(s.source || '')}">DEMO</i>` : `<i class="bz-src" title="${esc(s?.source || '')}">${esc(label || 'LIVE')}</i>`;
+  const demoTag = (s, label) => {
+    const warn = s?.demo ? 'DEMO' : s?.unavailable ? 'UNAVAILABLE' : s?.stale ? 'STALE' : '';
+    return warn ? `<i class="bz-demo" title="${esc(s.error || s.source || '')}">${warn}</i>` : `<i class="bz-src" title="${esc(s?.source || '')}">${esc(label || 'LIVE')}</i>`;
+  };
 
   /* ---------- styles: borderless hologram, fades into black ---------- */
   const css = document.createElement('style');
@@ -33,7 +37,7 @@
 .bz-hd .bz-sl{color:var(--hp-dim);font-weight:400}.bz-hd .live{display:flex;align-items:center;gap:7px;font:600 12px/1 var(--bzf);letter-spacing:.14em;color:rgba(var(--c2-rgb),1);padding:5px 10px;border:.5px solid rgba(var(--c-rgb),.45);border-radius:20px}
 .bz-hd .live b{width:8px;height:8px;border-radius:50%;background:rgba(var(--c-rgb),1);box-shadow:0 0 10px rgba(var(--c-rgb),1);animation:bzpulse 1.6s infinite}
 .bz-hd small{margin-left:auto;font:500 var(--hp-t-meta) var(--bzf);letter-spacing:.02em;color:var(--hp-dim)}
-.bz-k{grid-area:k;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 26px}
+.bz-k{grid-area:k;display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:18px 26px}
 .bz-kpi{display:flex;align-items:center;gap:14px;min-width:0;animation:bzin .8s var(--ease) both;animation-delay:calc(var(--i)*.12s)}
 .bz-kpi svg{flex:none;width:52px;height:52px;transform:rotate(-90deg);overflow:visible}
 .bz-kpi circle{fill:none;stroke-width:1.5}
@@ -86,6 +90,10 @@
 .bz-bars i{flex:1;min-width:2px;background:linear-gradient(to top,rgba(var(--c-rgb),.12),rgba(var(--c2-rgb),.7));transform-origin:bottom;transform:scaleY(0);animation:bzgrow .9s var(--ease) forwards;animation-delay:calc(var(--i)*.03s);border-radius:2px 2px 0 0}
 .bz-bars i.today{background:linear-gradient(to top,rgba(var(--c-rgb),.3),#fff);animation:bzgrow .9s var(--ease) forwards,bzglow 1.6s 1.2s infinite}
 .bz-bars i:hover{background:#fff}
+.bz.no-sig{grid-template-areas:"hd hd hd" "k k k" "rev rev rad" "inv inv inv"}.bz.no-inv{grid-template-areas:"hd hd hd" "k k k" "rev rev rad" "sig sig sig"}
+.bz.no-sig.no-inv{grid-template-rows:auto auto minmax(260px,1fr);grid-template-areas:"hd hd hd" "k k k" "rev rev rad"}
+.bz.no-sig .bz-sig,.bz.no-inv .bz-inv{display:none}
+.bz-na{flex:1;display:flex;align-items:center;justify-content:center;min-height:120px;font:400 15px/1.4 var(--bzf);color:var(--hp-dim);text-align:center}
 .bz-inv{grid-area:inv;display:flex;flex-direction:column;min-height:0}
 .bz-inv .sum{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 24px;font:500 var(--hp-t-meta) var(--bzf);color:var(--hp-dim);margin-bottom:8px}
 .bz-inv .sum b{font:400 24px var(--bzf);color:var(--hp-hi);margin-right:6px}
@@ -130,15 +138,21 @@
   if (!document.querySelector('link[href*="family=Inter"]')) { const f = document.createElement('link'); f.rel = 'stylesheet'; f.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap'; document.head.append(f) }
 
   /* ---------- data ---------- */
+  let last = null; // last answer from the server: shown (stale) if it stops answering, instead of made-up figures
   async function fetchData(fresh) {
     if (!tok()) return demo();
     try {
       const r = await fetch('api/business' + (fresh ? '?fresh=1' : ''), { headers: { authorization: 'Bearer ' + tok() }, cache: 'no-store' });
       if (!r.ok) throw new Error('HTTP ' + r.status);
-      return await r.json();
-    } catch { return demo() }
+      return (last = await r.json());
+    } catch (e) {
+      const err = 'Jarvis server: ' + (e.message || 'not answering');
+      const st = x => x && !x.unavailable ? { ...x, stale: true } : x;
+      return last ? { ...last, sales: st(last.sales), signups: st(last.signups), invoices: st(last.invoices), errors: [err] }
+        : { updated: new Date().toISOString(), hq: [51.507, -0.128], errors: [err], invoiceEmails: [], signups: null, invoices: null, sales: { unavailable: true, source: 'Jarvis server', error: err, currency: 'GBP' } };
+    }
   }
-  // Same shape as the server's data, for GitHub Pages or before a token is set.
+  // Demo sales in the server's shape, for GitHub Pages or before a token is set. No made-up signups or invoices.
   function demo() {
     const now = Date.now(), days = [...Array(30)].map((_, i) => new Date(now - (29 - i) * 864e5).toLocaleDateString('en-CA'));
     let s = [...days.at(-1)].reduce((h, c) => h * 31 + c.charCodeAt(0) >>> 0, 7); const r = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -146,31 +160,27 @@
     const items = ['Oak driveway gate', 'Steel swing gate', 'Sliding steel gate', 'Pedestrian gate', 'Gate automation kit'];
     const sd = days.map((d, i) => ({ d, v: Math.round((1.2 + r() * 3) * (900 + r() * 1500) * (1 + i / 60)) }));
     const recent = [...Array(12)].map((_, i) => { const c = cities[Math.floor(r() * cities.length)]; return { name: '#' + (2190 - i), at: new Date(now - (i * 5 + r() * 4) * 3600e3).toISOString(), total: Math.round(500 + r() * 3500), item: items[Math.floor(r() * items.length)], city: c[0], lat: c[1], lon: c[2] } });
-    const sg = days.map((d, i) => ({ d, v: Math.round(4 + i / 8 + r() * 9) }));
-    const last30 = sd.reduce((a, x) => a + x.v, 0), week = sg.slice(-7).reduce((a, x) => a + x.v, 0), lw = sg.slice(-14, -7).reduce((a, x) => a + x.v, 0);
-    const inv = [['INV-1042', 'Hartley Estates', 4820, 41], ['INV-1051', 'Greenway Builders', 2150, 18], ['INV-1057', 'M. Okafor', 1380, 6], ['INV-1060', 'Brookside Farm', 3960, -4], ['INV-1063', 'Kensal Lofts', 6200, -12]].map(([ref, who, amount, late]) => ({ ref, who, amount, currency: 'GBP', daysOverdue: late, source: 'Steel and Sap' }));
-    const od = inv.filter(x => x.daysOverdue > 0);
-    const src = 'Demo data: connect the Jarvis server and your accounts';
+    const last30 = sd.reduce((a, x) => a + x.v, 0);
+    const src = 'Demo data: connect the Jarvis server and Shopify';
     return {
-      updated: new Date(now).toISOString(), hq: [51.507, -0.128], demo: true, errors: [], invoiceEmails: [],
+      updated: new Date(now).toISOString(), hq: [51.507, -0.128], demo: true, errors: [], invoiceEmails: [], signups: null, invoices: null,
       sales: { demo: true, source: src, currency: 'GBP', today: sd.at(-1).v, todayOrders: 2, avgDay: Math.round(last30 / 30), last30, prev30: Math.round(last30 * .88), delta: 13.6, orders30: 61, aov: Math.round(last30 / 61), daily: sd, prevDaily: sd.map(x => Math.round(x.v * (.7 + r() * .4))), recent },
-      signups: { demo: true, source: src, total: 2214, today: sg.at(-1).v, week, lastWeek: lw, weekDelta: lw ? Math.round((week - lw) / lw * 1000) / 10 : null, last30: sg.reduce((a, x) => a + x.v, 0), daily: sg },
-      invoices: { demo: true, source: src, items: inv, count: inv.length, total: inv.reduce((a, x) => a + x.amount, 0), overdueCount: od.length, overdueTotal: od.reduce((a, x) => a + x.amount, 0) },
     };
   }
 
   /* ---------- pieces ---------- */
   const ring = (frac, warn) => { const C = 2 * Math.PI * 28, f = Math.max(0, Math.min(1, frac || 0)); return `<svg viewBox="0 0 64 64"><circle class="bg" cx="32" cy="32" r="28"/><circle class="fg" cx="32" cy="32" r="28" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${C * (1 - f)}"/></svg>` };
-  function kpis(d) {
-    const s = d.sales, u = d.signups, i = d.invoices, c = s.currency || 'GBP';
-    const k = [
-      { label: 'SALES TODAY', val: s.today, fmt: v => money(v, c, true), sub: `${s.todayOrders} order${s.todayOrders === 1 ? '' : 's'} · avg ${money(s.avgDay, c, true)}/day`, frac: s.avgDay ? s.today / s.avgDay / 1.5 : 0 },
-      { label: '30-DAY REVENUE', val: s.last30, fmt: v => money(v, c, true), sub: `${s.orders30} orders · ${money(s.aov, c)} avg` + delta(s.delta), frac: s.prev30 ? s.last30 / s.prev30 / 1.5 : .6 },
-      { label: 'BYLO SIGNUPS · 7 DAYS', val: u.week, fmt: int, sub: `${int(u.today)} today · ${int(u.total)} users` + delta(u.weekDelta), frac: u.lastWeek ? u.week / u.lastWeek / 1.5 : .6 },
-      { label: 'UNPAID INVOICES', val: i.total, fmt: v => money(v, c, true), sub: `${i.count} open · <span class="od">${i.overdueCount} overdue</span>`, frac: i.total ? i.overdueTotal / i.total : 0, warn: i.overdueCount > 0 },
-    ];
-    return k.map((x, n) => `<div class="bz-kpi${x.warn ? ' warn' : ''}" style="--i:${n}">${ring(x.frac, x.warn)}<div class="tx"><small>${x.label}</small><b data-to="${x.val}" data-k="${n}">${x.fmt(0)}</b><em>${x.sub}</em></div></div>`).join('');
+  // KPI tiles for the sections that exist; an unavailable source shows a dash, not a number.
+  function kpiList(d) {
+    const s = d.sales, u = d.signups, i = d.invoices, c = s.currency || 'GBP', na = x => x?.unavailable;
+    return [
+      { label: 'SALES TODAY', val: na(s) ? null : s.today, fmt: v => money(v, c, true), sub: na(s) ? 'unavailable' : `${s.todayOrders} order${s.todayOrders === 1 ? '' : 's'} · avg ${money(s.avgDay, c, true)}/day`, frac: s.avgDay ? s.today / s.avgDay / 1.5 : 0 },
+      { label: '30-DAY REVENUE', val: na(s) ? null : s.last30, fmt: v => money(v, c, true), sub: na(s) ? 'unavailable' : `${s.orders30} orders · ${money(s.aov, c)} avg` + delta(s.delta), frac: na(s) ? 0 : s.prev30 ? s.last30 / s.prev30 / 1.5 : .6 },
+      u && { label: 'BYLO SIGNUPS · 7 DAYS', val: na(u) ? null : u.week, fmt: int, sub: na(u) ? 'unavailable' : `${int(u.today)} today · ${int(u.total)} users` + delta(u.weekDelta), frac: na(u) ? 0 : u.lastWeek ? u.week / u.lastWeek / 1.5 : .6 },
+      i && { label: 'UNPAID INVOICES', val: na(i) ? null : i.total, fmt: v => money(v, c, true), sub: na(i) ? 'unavailable' : `${i.count} open · <span class="od">${i.overdueCount} overdue</span>`, frac: i.total ? i.overdueTotal / i.total : 0, warn: i.overdueCount > 0 },
+    ].filter(Boolean);
   }
+  const kpis = k => k.map((x, n) => `<div class="bz-kpi${x.warn ? ' warn' : ''}" style="--i:${n}">${ring(x.frac, x.warn)}<div class="tx"><small>${x.label}</small>${x.val == null ? '<b>—</b>' : `<b data-to="${x.val}" data-k="${n}">${x.fmt(0)}</b>`}<em>${x.sub}</em></div></div>`).join('');
 
   function chart(host, s) {
     const pts = s.daily.map(x => x.v), prev = (s.prevDaily || []).slice(-pts.length);
@@ -221,10 +231,11 @@
       ${[30, 58, 88].map(r => `<circle class="ring" cx="100" cy="100" r="${r}"/>`).join('')}
       <line class="axis" x1="100" y1="10" x2="100" y2="190"/><line class="axis" x1="10" y1="100" x2="190" y2="100"/>
       <g class="sweep"><path d="M100,100 L100,12 A88,88 0 0,1 162.2,37.8 Z" fill="url(#bzsw)" transform="rotate(-45 100 100)"/><line x1="100" y1="100" x2="100" y2="12" stroke="rgb(var(--c2-rgb))" stroke-width=".8"/></g>
-      ${blips}<circle class="hq" cx="100" cy="100" r="3"/></svg>${lbls}</div></div><ul class="bz-feed">${feed || '<li>No orders yet</li>'}</ul>`;
+      ${blips}<circle class="hq" cx="100" cy="100" r="3"/></svg>${lbls}</div></div><ul class="bz-feed">${feed || `<li>${d.sales.unavailable ? 'Orders unavailable right now' : 'No orders yet'}</li>`}</ul>`;
   }
 
   function signups(host, u) {
+    if (u.unavailable) { host.innerHTML = `<h3>BYLO SIGNUPS · 30 DAYS ${demoTag(u)}</h3><div class="bz-na">Signups are unavailable right now.</div>`; return }
     const max = Math.max(1, ...u.daily.map(x => x.v));
     host.innerHTML = `<h3>BYLO SIGNUPS · 30 DAYS ${demoTag(u)}</h3>
       <div class="big"><b data-to="${u.last30}">0</b> <span>new this month</span>${delta(u.prev30 ? Math.round((u.last30 - u.prev30) / u.prev30 * 1000) / 10 : null)} <span class="tot">${int(u.total)} total users</span></div>
@@ -232,6 +243,7 @@
   }
 
   function invoices(host, inv, emails, c) {
+    if (inv.unavailable) { host.innerHTML = `<h3>UNPAID INVOICES ${demoTag(inv)}</h3><div class="bz-na">Invoices are unavailable right now.</div>`; return }
     const col = x => x.daysOverdue > 30 ? '#ff3b4e' : x.daysOverdue > 0 ? '#ffb347' : 'rgba(var(--c2-rgb),.6)';
     const when = x => x.daysOverdue == null ? '' : x.daysOverdue > 0 ? `${x.daysOverdue}d late` : x.daysOverdue === 0 ? 'due today' : `due in ${-x.daysOverdue}d`;
     host.innerHTML = `<h3>UNPAID INVOICES ${demoTag(inv, 'LIVE')}</h3>
@@ -268,16 +280,19 @@
       const c = d.sales.currency || 'GBP';
       const fresh = new Set(first ? [] : (d.sales.recent || []).filter(o => !seen.has(o.name)).map(o => o.name));
       (d.sales.recent || []).forEach(o => seen.add(o.name));
-      $('.bz-hd').innerHTML = `<span>Steel and Sap</span><span class="bz-sl">/</span><span>Bylo</span><span class="live"><b></b>${d.demo ? 'DEMO' : 'LIVE'}</span><small>updated ${new Date(d.updated).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small>`;
-      $('.bz-k').innerHTML = kpis(d);
+      root.classList.toggle('no-sig', !d.signups); root.classList.toggle('no-inv', !d.invoices);
+      $('.bz-hd').innerHTML = `<span>Steel and Sap</span>${d.signups ? '<span class="bz-sl">/</span><span>Bylo</span>' : ''}<span class="live"><b></b>${d.demo ? 'DEMO' : d.sales.unavailable ? 'UNAVAILABLE' : d.sales.stale ? 'STALE' : 'LIVE'}</span><small>updated ${new Date(d.updated).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small>`;
+      const k = kpiList(d);
+      $('.bz-k').style.setProperty('--n', k.length); $('.bz-k').innerHTML = kpis(k);
       $('.bz-rev').innerHTML = `<h3>STEEL AND SAP · REVENUE ${demoTag(d.sales, 'SHOPIFY')}</h3><div style="flex:1;display:flex;flex-direction:column;min-height:0"></div>`;
-      chart($('.bz-rev > div'), d.sales);
+      if (d.sales.unavailable) $('.bz-rev > div').innerHTML = '<div class="bz-na">Sales are unavailable right now. They will show again as soon as Shopify answers.</div>';
+      else chart($('.bz-rev > div'), d.sales);
       radar($('.bz-rad'), d, fresh);
-      signups($('.bz-sig'), d.signups);
-      invoices($('.bz-inv'), d.invoices, d.invoiceEmails, c);
+      if (d.signups) signups($('.bz-sig'), d.signups); else $('.bz-sig').innerHTML = '';
+      if (d.invoices) invoices($('.bz-inv'), d.invoices, d.invoiceEmails, c); else $('.bz-inv').innerHTML = '';
       root.querySelector('.bz-err')?.remove();
       if (d.errors?.length) root.insertAdjacentHTML('beforeend', `<div class="bz-err">⚠ ${d.errors.map(esc).join(' · ')}</div>`);
-      animateNumbers(root, prevVals, { 0: v => money(v, c, true), 1: v => money(v, c, true), 2: int, 3: v => money(v, c, true) });
+      animateNumbers(root, prevVals, Object.fromEntries(k.map((x, n) => [n, x.fmt])));
       if (fresh.size) {
         const o = d.sales.recent.find(x => fresh.has(x.name));
         J.sfx?.open?.();
@@ -299,14 +314,22 @@
   /* ---------- voice ---------- */
   function spoken(d) {
     const s = d.sales, u = d.signups, i = d.invoices, c = s.currency || 'GBP';
-    return `${money(s.today, c)} in sales today, ${money(s.last30, c)} this month${s.delta != null ? `, ${s.delta >= 0 ? 'up' : 'down'} ${Math.round(Math.abs(s.delta))} percent` : ''}. Bylo has ${u.week} new signups this week. ${i.overdueCount ? `${i.overdueCount} invoice${i.overdueCount === 1 ? ' is' : 's are'} overdue, ${money(i.overdueTotal, c)} in total.` : 'No overdue invoices.'}${d.demo ? ' These are demo figures until your accounts are connected.' : ''}`;
+    return [
+      s.unavailable ? 'Sales are unavailable right now.' : `${money(s.today, c)} in sales today, ${money(s.last30, c)} this month${s.delta != null ? `, ${s.delta >= 0 ? 'up' : 'down'} ${Math.round(Math.abs(s.delta))} percent` : ''}.`,
+      u && !u.unavailable && `Bylo has ${u.week} new signups this week.`,
+      i && !i.unavailable && (i.overdueCount ? `${i.overdueCount} invoice${i.overdueCount === 1 ? ' is' : 's are'} overdue, ${money(i.overdueTotal, c)} in total.` : 'No overdue invoices.'),
+      s.stale && 'These are the last figures I had; the source is not answering right now.',
+      s.demo && 'Sales are demo figures until Shopify is connected.',
+    ].filter(Boolean).join(' ');
   }
   async function open(focus = 'all') {
     const d = await fetchData(true);
     const existing = UI.get?.('business');
     if (existing) existing.update({ data: d, focus }); else UI.show({ type: 'business', id: 'business', title: 'Business', kind: 'business', size: 'max', focus, data: d });
-    const s = spoken(d);
-    J.say(focus === 'invoices' ? (d.invoices.overdueCount ? `${d.invoices.overdueCount} overdue, ${money(d.invoices.overdueTotal, d.sales.currency)}. The oldest is ${d.invoices.items[0].who}.` : 'Nobody is overdue.') : focus === 'signups' ? `Bylo: ${d.signups.today} signups today, ${d.signups.week} this week.` : s);
+    const i = d.invoices, u = d.signups;
+    J.say(focus === 'invoices' ? (!i ? 'No invoice source is connected.' : i.unavailable ? 'Invoices are unavailable right now.' : i.overdueCount ? `${i.overdueCount} overdue, ${money(i.overdueTotal, d.sales.currency)}. The oldest is ${i.items[0].who}.` : 'Nobody is overdue.')
+      : focus === 'signups' ? (!u ? 'No signups database is connected.' : u.unavailable ? 'Signups are unavailable right now.' : `Bylo: ${u.today} signups today, ${u.week} this week.`)
+      : spoken(d));
   }
   window.JarvisBusiness = { open, fetchData, spoken };
 

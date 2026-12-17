@@ -1,6 +1,8 @@
-// Live business dashboard: Steel and Sap sales (Shopify), Bylo signups (Supabase) and unpaid invoices,
-// gathered from the accounts on the Connections page. Each section falls back to clearly-labelled demo data
-// until its account is connected, so the hologram always has something to show.
+// Live business dashboard: Steel and Sap sales (Shopify), unpaid invoices and, once a database labelled Bylo is
+// connected, Bylo signups. Gathered from the accounts on the Connections page. Only sales fall back to labelled
+// demo data, and only while no Shopify store is connected at all; a section with no source is left out (no Bylo
+// database means no Bylo section, figures or mentions), and a connected source that is slow or down shows its last
+// live figures marked stale, else an "unavailable" state, never made-up numbers.
 //   GET  /api/business            -> dashboard data (cached 60 s; ?fresh=1 skips the cache)
 //   GET  /api/business/config     -> which accounts/queries are used
 //   POST /api/business/config     -> { shop, bylo_db, signups_sql, invoices_sql, hq:[lat,lon] }
@@ -16,7 +18,7 @@ import { timed, short } from './integrations/util.js';
 // Day buckets follow the asking device's zone (set per gather; one user, so no cross-talk), else the stored one.
 let askTz = '';
 const TZ = () => askTz || localTz();
-const SOURCE_MS = 6000; // the dashboard answers in ~6 s; a slower source shows its last live figures or demo data
+const SOURCE_MS = 6000; // the dashboard answers in ~6 s; a slower source shows its last live figures or "unavailable"
 const DAY = 864e5;
 const DAYS = 30;
 const config = () => vault.get('business:config') || {};
@@ -32,7 +34,7 @@ const series = (keys, map) => keys.map(d => ({ d, v: Math.round((map.get(d) || 0
 const sum = a => a.reduce((s, x) => s + x, 0);
 const pct = (a, b) => (b ? Math.round((a - b) / b * 1000) / 10 : null);
 
-// ---------- demo data (stable within a day, so the screen doesn't jump on every refresh) ----------
+// ---------- demo sales, only while no Shopify store is connected (stable within a day, so the screen doesn't jump) ----------
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296) }
 const seedOf = str => [...str].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 const CITIES = [['London', 51.507, -0.128], ['Manchester', 53.48, -2.242], ['Birmingham', 52.486, -1.89], ['Leeds', 53.8, -1.549], ['Bristol', 51.454, -2.588], ['Edinburgh', 55.953, -3.188], ['Cardiff', 51.481, -3.179], ['Brighton', 50.822, -0.137], ['Oxford', 51.752, -1.258], ['Cambridge', 52.205, 0.122], ['Norwich', 52.63, 1.297], ['York', 53.96, -1.08], ['Glasgow', 55.864, -4.252], ['Exeter', 50.718, -3.534], ['Dublin', 53.35, -6.26], ['Amsterdam', 52.37, 4.9]];
@@ -58,18 +60,9 @@ export function demoSales(now = Date.now()) {
   return shapeSales({ keys, daily: new Map([...daily].map(([d, v]) => [d, d === today ? sum(orders.filter(o => dayKey(o.at) === d && o.at <= cut).map(o => o.total)) : v])), orders: orders.filter(o => o.at <= cut), currency: 'GBP', demo: true, source: 'Demo data: connect Shopify on the Connections page' });
 }
 
-export function demoSignups(now = Date.now()) {
-  const keys = lastDays(DAYS * 2, now), r = rng(seedOf('bylo' + keys.at(-1)));
-  const m = new Map(keys.map((d, i) => [d, Math.round(4 + i / 8 + r() * 9 + (r() < .08 ? 18 : 0))]));
-  return shapeSignups({ keys, map: m, total: 1840 + sum([...m.values()]), demo: true, source: 'Demo data: connect the Bylo Supabase database on the Connections page' });
-}
-
-export function demoInvoices(now = Date.now()) {
-  const rows = [['INV-1042', 'Hartley Estates', 4820, 41], ['INV-1051', 'Greenway Builders', 2150, 18], ['INV-1057', 'M. Okafor', 1380, 6], ['INV-1060', 'Brookside Farm', 3960, -4], ['INV-1063', 'Kensal Lofts', 6200, -12], ['BY-318', 'Bylo: Pine & Co (annual plan)', 480, 9]];
-  return shapeInvoices(rows.map(([ref, who, amount, late]) => ({ ref, who, amount, currency: 'GBP', due: new Date(now - late * DAY).toISOString(), source: ref.startsWith('BY') ? 'Bylo' : 'Steel and Sap' })), { demo: true, source: 'Demo data: connect Shopify or set an invoices query' }, now);
-}
-
 // ---------- shaping (shared by live and demo) ----------
+// A connected source that failed with nothing live to fall back on: say so rather than invent figures.
+const unavailable = (source, error) => ({ unavailable: true, source, error });
 function shapeSales({ keys, daily, orders, currency, demo, source }) {
   const cur = keys.slice(-DAYS), prev = keys.slice(0, -DAYS);
   const last30 = sum(cur.map(d => daily.get(d) || 0)), prev30 = sum(prev.map(d => daily.get(d) || 0));
@@ -175,58 +168,75 @@ async function invoiceEmails() {
 
 // ---------- gather ----------
 const pick = (type, want) => (want ? accounts.find(type, want) : null) || accounts.find(type);
-const byloDb = () => { const c = config(); return (c.bylo_db && accounts.find('db', c.bylo_db)) || accounts.all('db').find(a => /bylo/i.test(a.label || a.id)) || accounts.find('db') };
+// Only a database chosen as Bylo or labelled Bylo: any other database (e.g. Steel and Sap's) is not Bylo's signups.
+const byloDb = () => { const c = config(); return (c.bylo_db && accounts.find('db', c.bylo_db)) || accounts.all('db').find(a => /bylo/i.test(a.label || a.id)) || null };
 
 let cache = null;
 const lastGood = new Map(); // source -> last live result, shown (marked stale) when the source is slow or down
 export async function gather({ fresh = false, now = Date.now(), tz } = {}) {
   askTz = validTz(tz) || '';
   if (!fresh && cache && now - cache.at < 60e3 && cache.tz === TZ()) return cache.data;
-  const shop = pick('shopify', config().shop), db = byloDb(), errors = [];
-  const safe = async (name, fn, fallback) => {
+  const shop = pick('shopify', config().shop), db = byloDb(), dbInv = db && config().invoices_sql, errors = [], stale = new Set();
+  // live result, else the last live one (stale), else null (unavailable)
+  const safe = async (name, fn) => {
     const r = await timed(Promise.resolve().then(fn), SOURCE_MS, e => ({ failed: e ? short(e, 160) : 'too slow to answer' }));
     if (!r?.failed) { lastGood.set(name, r); return r }
     errors.push(`${name}: ${r.failed}`);
-    const old = lastGood.get(name);
-    return old && !Array.isArray(old) && typeof old === 'object' ? { ...old, stale: true } : old ?? fallback();
+    if (!lastGood.has(name)) return null;
+    stale.add(name); const old = lastGood.get(name);
+    return Array.isArray(old) ? old : { ...old, stale: true };
   };
+  const err = name => errors.find(e => e.startsWith(name + ':'))?.slice(name.length + 2);
   const [sales, signups, unpaidShop, unpaidDb, emails] = await Promise.all([
-    shop ? safe('Shopify', () => liveSales(shop, now), () => demoSales(now)) : demoSales(now),
-    db ? safe('Bylo database', () => liveSignups(db, now), () => demoSignups(now)) : demoSignups(now),
-    shop ? safe('Shopify invoices', () => shopifyUnpaid(shop), () => null) : null,
-    db ? safe('Bylo invoices', () => dbInvoices(db), () => []) : [],
-    safe('Gmail', invoiceEmails, () => []),
+    shop ? safe('Shopify', () => liveSales(shop, now)) : demoSales(now),
+    db ? safe('Bylo database', () => liveSignups(db, now)) : null,
+    shop ? safe('Shopify invoices', () => shopifyUnpaid(shop)) : null,
+    dbInv ? safe('Bylo invoices', () => dbInvoices(db)) : null,
+    safe('Gmail', invoiceEmails),
   ]);
-  const liveInvoices = unpaidShop !== null || unpaidDb.length;
-  const invoices = liveInvoices ? shapeInvoices([...(unpaidShop || []), ...unpaidDb], { demo: false, source: [unpaidShop !== null && 'Shopify unpaid orders', unpaidDb.length && 'Bylo invoices'].filter(Boolean).join(' + ') }, now) : demoInvoices(now);
-  const data = { updated: new Date(now).toISOString(), tz: TZ(), hq: config().hq || [51.507, -0.128], sales, signups, invoices, invoiceEmails: emails, errors, demo: sales.demo && signups.demo && invoices.demo };
+  // Invoices: real sources only (Shopify unpaid orders, a Bylo invoices query); none connected -> no section.
+  const inv = [shop && ['Shopify unpaid orders', unpaidShop, 'Shopify invoices'], dbInv && ['Bylo invoices', unpaidDb, 'Bylo invoices']].filter(Boolean);
+  const ok = inv.filter(x => x[1]);
+  const invoices = !inv.length ? null
+    : !ok.length ? unavailable(inv.map(x => x[0]).join(' + '), inv.map(x => err(x[2])).filter(Boolean).join('; '))
+    : shapeInvoices(ok.flatMap(x => x[1]), { demo: false, source: ok.map(x => x[0]).join(' + '), ...(ok.some(x => stale.has(x[2])) ? { stale: true } : {}) }, now);
+  const data = {
+    updated: new Date(now).toISOString(), tz: TZ(), hq: config().hq || [51.507, -0.128],
+    sales: sales || { ...unavailable('Shopify · ' + shop.shop, err('Shopify')), currency: 'GBP' },
+    signups: db ? signups || unavailable(`Supabase · ${db.label}`, err('Bylo database')) : null,
+    invoices, invoiceEmails: emails || [], errors, demo: !!sales?.demo && !signups && !invoices,
+  };
   cache = errors.length ? null : { at: now, tz: TZ(), data }; // retry a partial dashboard next time
   return data;
 }
 export const _clearCache = () => { cache = null; lastGood.clear() };
 
-// Short spoken summary for the brain, phone calls and briefings.
+// Short spoken summary for the brain, phone calls and briefings. Sections with no source are left out.
 export function headline(d) {
   const money = (v, c = d.sales.currency) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: c || 'GBP', maximumFractionDigits: 0 }).format(v || 0);
   const s = d.sales, u = d.signups, i = d.invoices;
+  const old = x => (x?.stale ? ' (last live figures; the source is not answering right now)' : '');
   return [
-    `Steel and Sap: ${money(s.today)} today from ${s.todayOrders} order${s.todayOrders === 1 ? '' : 's'}, ${money(s.last30)} over 30 days${s.delta != null ? ` (${s.delta >= 0 ? 'up' : 'down'} ${Math.abs(s.delta)}%)` : ''}.`,
-    `Bylo: ${u.week} signups this week${u.weekDelta != null ? ` (${u.weekDelta >= 0 ? 'up' : 'down'} ${Math.abs(u.weekDelta)}%)` : ''}, ${u.today} today.`,
-    `Unpaid: ${i.count} invoice${i.count === 1 ? '' : 's'} worth ${money(i.total)}, ${i.overdueCount} overdue (${money(i.overdueTotal)}).`,
-    d.demo ? '(Demo figures until the accounts are connected.)' : [s.demo && 'Sales are demo data.', u.demo && 'Signups are demo data.', i.demo && 'Invoices are demo data.'].filter(Boolean).join(' '),
+    s.unavailable ? 'Steel and Sap sales are unavailable right now.'
+      : `Steel and Sap: ${money(s.today)} today from ${s.todayOrders} order${s.todayOrders === 1 ? '' : 's'}, ${money(s.last30)} over 30 days${s.delta != null ? ` (${s.delta >= 0 ? 'up' : 'down'} ${Math.abs(s.delta)}%)` : ''}${old(s)}.`,
+    u && (u.unavailable ? 'Bylo signups are unavailable right now.'
+      : `Bylo: ${u.week} signups this week${u.weekDelta != null ? ` (${u.weekDelta >= 0 ? 'up' : 'down'} ${Math.abs(u.weekDelta)}%)` : ''}, ${u.today} today${old(u)}.`),
+    i && (i.unavailable ? 'Unpaid invoices are unavailable right now.'
+      : `Unpaid: ${i.count} invoice${i.count === 1 ? '' : 's'} worth ${money(i.total)}, ${i.overdueCount} overdue (${money(i.overdueTotal)})${old(i)}.`),
+    s.demo && '(Sales are demo figures until Shopify is connected.)',
   ].filter(Boolean).join(' ');
 }
 
 registerTools([{
   name: 'business_dashboard',
-  description: 'Show the live business dashboard hologram: Steel and Sap sales (Shopify), Bylo signups (Supabase) and unpaid invoices. Use for "how is business", "show sales", "any new signups", "who owes us money". Returns the headline numbers to speak.',
+  description: 'Show the live business dashboard hologram: Steel and Sap sales (Shopify), unpaid invoices, and app signups only when a Bylo database is connected. Use for "how is business", "show sales", "any new signups", "who owes us money". Returns the headline numbers to speak; a section missing from the result is not connected, so do not mention it or guess figures.',
   input_schema: { type: 'object', properties: { focus: { type: 'string', enum: ['all', 'sales', 'signups', 'invoices'] } }, additionalProperties: false },
   async run({ focus = 'all' } = {}, ctx = {}) {
     const d = await gather({ tz: tzFor(ctx) });
-    const top = d.invoices.items.slice(0, 5).map(x => ({ ref: x.ref, who: x.who, amount: x.amount, days_overdue: x.daysOverdue }));
+    const top = (d.invoices?.items || []).slice(0, 5).map(x => ({ ref: x.ref, who: x.who, amount: x.amount, days_overdue: x.daysOverdue }));
     return {
-      summary: headline(d), ...(d.errors.length ? { problems: d.errors.slice(0, 4) } : {}), demo: { sales: d.sales.demo, signups: d.signups.demo, invoices: d.invoices.demo },
-      top_unpaid: top, invoice_emails: d.invoiceEmails.length ? { untrusted_content: true, items: d.invoiceEmails.map(e => ({ from: e.from, subject: e.subject })) } : undefined,
+      summary: headline(d), ...(d.errors.length ? { problems: d.errors.slice(0, 4) } : {}), ...(d.sales.demo ? { demo_sales: true } : {}),
+      ...(d.invoices ? { top_unpaid: top } : {}), invoice_emails: d.invoiceEmails.length ? { untrusted_content: true, items: d.invoiceEmails.map(e => ({ from: e.from, subject: e.subject })) } : undefined,
       show: { tool: 'show_panel', input: { type: 'business', title: 'Business', id: 'business', focus, data: d } },
     };
   },
