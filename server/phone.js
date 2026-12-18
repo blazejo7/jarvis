@@ -142,14 +142,14 @@ registerTools([{
 // Test call until the live phone line has really worked once (Szymon 2026-12-17: "it can call me whenever").
 // The flag is set only after Twilio reports the call connected, so a deploy that restarts mid-wait just tries again.
 // Each attempt's outcome (Twilio status and error code) shows on /api/health as phoneLast.
-export function firstCallTest(delay = 60e3) {
+export function firstCallTest(delay = 20e3) {
   if (kv.get('phoneLiveOk')) return;
   if (!canCallMe() || !phoneLiveReady() || !base()) return note(`test call skipped: ${!env('MY_PHONE_NUMBER') ? 'MY_PHONE_NUMBER missing' : !phoneReady() ? 'Twilio vars missing' : !base() ? 'no public URL' : 'live voice off'}`);
-  const day = new Date().toISOString().slice(0, 10), tries = kv.get('phoneTestTries4') || {};
+  const day = new Date().toISOString().slice(0, 10), tries = kv.get('phoneTestTries5') || {};
   if ((tries[day] || 0) >= 12) return; // enough for one day
   setTimeout(async () => {
     if (kv.get('phoneLiveOk')) return;
-    kv.set('phoneTestTries4', { [day]: (tries[day] || 0) + 1 });
+    kv.set('phoneTestTries5', { [day]: (tries[day] || 0) + 1 });
     let sid;
     try { sid = await callMe('This is your test call on my new phone line, using my live voice. Talk to me like on the screen, and tell me how I sound.') }
     catch (e) { note('test call failed: ' + (e.code ? e.code + ' ' : '') + e.message + (e.moreInfo ? ' ' + e.moreInfo : '')); return firstCallTest(15 * 60e3) }
