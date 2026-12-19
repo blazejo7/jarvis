@@ -8,6 +8,7 @@
 //   gemini: Gemini Live 1 (gemini-live-1), Live Interactions over WebRTC, one ask_jarvis function. GEMINI_API_KEY.
 // The browser sends its WebRTC offer here and gets the answer back, so API keys never leave the server.
 import { converse } from './brain.js';
+import { logVoiceTurns } from './turnlog.js';
 import { kv, facts, logEvent } from './memory.js';
 import { briefDay } from './brief.js';
 import { getWeather, registerTools } from './tools.js';
@@ -175,6 +176,7 @@ export function saveTurns(list) {
   if (!clean.length) return 0;
   kv.set('voiceTurns', [...turns(), ...clean].slice(-40));
   for (const t of clean) logEvent('voice', `${t.role === 'user' ? 'user' : 'jarvis'}: ${t.text}`);
+  logVoiceTurns(clean); // for the nightly self-improvement review (turnlog.js)
   return clean.length;
 }
 // Recent conversation (last 6 hours), as text messages the voice model starts with.

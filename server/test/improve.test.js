@@ -56,3 +56,20 @@ test('converse logs each turn even with no brain configured', async () => {
   assert.equal(t.at(-1).user, 'hello there');
   assert.ok(t.at(-1).said.length > 0);
 });
+
+test('live voice transcripts are logged as turns, without the bare wake word or asks the brain already logged', async () => {
+  const { logVoiceTurns } = await import('../turnlog.js');
+  const before = readTurns(localDate()).length;
+  logTurn({ sessionId: 'web:live1', live: true, user: 'show me the weather in Chiang Mai tomorrow', said: 'Sunny, 31.', ms: 2000, firstMs: 900 });
+  const r = logVoiceTurns([
+    { role: 'user', text: 'Jarvis.' },
+    { role: 'user', text: 'how are you doing' }, { role: 'assistant', text: 'Good, thanks.' },
+    { role: 'user', text: 'show me the weather in Chiang Mai tomorrow' }, { role: 'assistant', text: 'Sunny, 31.' },
+    { role: 'user', text: "no, I said Bangkok" }, { role: 'assistant', text: "Sorry, I didn't catch that." },
+  ]);
+  assert.deepEqual(r.map(t => t.user), ['how are you doing', 'no, I said Bangkok']);
+  assert.equal(r[0].channel, 'voice'); assert.deepEqual(r[0].signals, []);
+  assert.ok(r[1].signals.includes('correction') && r[1].signals.includes('misheard'));
+  assert.equal(readTurns(localDate()).length, before + 3);
+  assert.deepEqual(logVoiceTurns('junk'), []);
+});

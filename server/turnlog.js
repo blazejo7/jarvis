@@ -59,6 +59,7 @@ function sweep() {
 export function logTurn({ sessionId = '', channel = 'web', live = false, user = '', said = '', tier = '', ms = 0, firstMs = 0, tools = [], shown = [], error = '' }) {
   try {
     if (String(sessionId).startsWith('selftest:') || process.env.TURNLOG === 'off') return null;
+    if (live && !String(sessionId).startsWith('voice:')) { brainAsks.push({ text: String(user), at: Date.now() }); if (brainAsks.length > 50) brainAsks.shift() }
     const prev = last.get(sessionId);
     const signals = signalsFor({ user, said, firstMs, ms, tools, error }, prev);
     last.set(sessionId, { user, at: Date.now(), said });
@@ -75,6 +76,30 @@ export function logTurn({ sessionId = '', channel = 'web', live = false, user = 
     sweep();
     return rec;
   } catch (e) { console.error('[turnlog]', e.message); return null }
+}
+
+// Live voice: the speech model answers small talk itself and only hands real asks to the brain (converse(), logged
+// above). Without this, everything it says on its own, and every "no, I said..." to it, is invisible to the review.
+const brainAsks = []; // recent live asks the brain already logged, so a handed-over ask isn't counted twice
+const WAKE_ONLY = /^\s*(hey\s+|ok(ay)?\s+)?jarvis[\s.,!?]*$/i;
+/** Log a live voice conversation (the transcript the device saves at the end of a session) as turns. Never throws. */
+export function logVoiceTurns(list) {
+  try {
+    const out = [], items = (Array.isArray(list) ? list : []).filter(t => t && typeof t.text === 'string' && t.text.trim());
+    for (let i = 0; i < items.length;) {
+      if (items[i].role !== 'user') { i++; continue }
+      const user = [], said = [];
+      while (i < items.length && items[i].role === 'user') { const t = items[i++].text.trim(); if (!WAKE_ONLY.test(t)) user.push(t) }
+      while (i < items.length && items[i].role !== 'user') said.push(items[i++].text.trim());
+      const u = user.join(' ');
+      if (!u) continue;
+      const cut = Date.now() - 10 * 60e3;
+      if (brainAsks.some(a => a.at > cut && (similar(a.text, u) >= 0.6 || a.text.trim().toLowerCase() === u.toLowerCase()))) continue;
+      const r = logTurn({ sessionId: 'voice:live', channel: 'voice', live: true, user: u, said: said.join(' '), tier: 'live' });
+      if (r) out.push(r);
+    }
+    return out;
+  } catch (e) { console.error('[turnlog] voice', e.message); return [] }
 }
 const hash = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return (h >>> 0).toString(36).slice(0, 5) };
 
