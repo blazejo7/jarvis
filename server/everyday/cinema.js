@@ -45,6 +45,8 @@ const HANDOVER = {
   },
 };
 
+const NO_TIMES = 'If that day\'s times are not published yet (early morning, a holiday), still hand over the films your search shows are running at those cinemas now, with times empty, and say the times are not up yet.';
+
 async function reverse(lat, lon) {
   try {
     const g = await getJSON(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&limit=1&lang=en`);
@@ -106,13 +108,19 @@ export async function cinemaTimes({ film = '', area = '', day = '', near = null,
   const ask = film
     ? `Where is "${film}" showing ${day} near ${where}? It is now ${now}. List the nearest cinemas showing it with that day's showtimes.`
     : `What's on at the cinemas near ${where} ${day}? It is now ${now}. Pick the 3-6 best films actually showing, each at the nearest good cinema, with that day's showtimes.`;
-  const messages = [{ role: 'user', content: `${ask} Use the cinemas' own listings sites where possible (e.g. Major Cineplex, SF Cinema, Odeon, Cineworld, Vue, Picturehouse). Note the audio language and subtitles (Thai dub vs original English soundtrack matters). Search, then call showings. Never invent showtimes: if you could not confirm times, leave times empty.` }];
+  const messages = [{ role: 'user', content: `${ask} Use the cinemas' own listings sites where possible (e.g. Major Cineplex, SF Cinema, Odeon, Cineworld, Vue, Picturehouse). Note the audio language and subtitles (Thai dub vs original English soundtrack matters). Search, then call showings. Never invent showtimes: if you could not confirm times, leave times empty.${film ? '' : ` ${NO_TIMES}`}` }];
   const tools = [{ type: 'web_search_20260318', name: 'web_search', max_uses: 2 }, HANDOVER];
-  let got = null;
+  let got = null, again = false;
   for (let step = 0; step < 4 && !got; step++) {
     const res = await c.messages.create({ model: MODEL(), max_tokens: 3000, output_config: { effort: 'low' }, system: 'You are Jarvis\'s cinema scout. You find real current showtimes fast and hand them over with the showings tool.', tools, messages }, { timeout: 45000, maxRetries: 1 })
       .catch(e => { throw new Error(/timeout|timed out/i.test(e?.message) ? 'the cinema search took too long, try again in a moment' : 'my cinema search is unavailable right now') });
     const call = res.content.find(b => b.type === 'tool_use' && b.name === 'showings');
+    // "What's on" handed over empty (early morning or a holiday, times not up yet): one more look for what's running.
+    if (call && !film && !call.input?.films?.length && !again) {
+      again = true;
+      messages.push({ role: 'assistant', content: res.content }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: call.id, content: `No films came through. ${NO_TIMES} Search once more if you need to, then call showings again.` }] });
+      continue;
+    }
     if (call) { got = call.input; break }
     messages.push({ role: 'assistant', content: res.content });
     if (res.stop_reason !== 'pause_turn') messages.push({ role: 'user', content: 'Now call showings with what you found.' });
